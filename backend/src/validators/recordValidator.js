@@ -1,0 +1,275 @@
+// Validator for Tender records
+const Joi = require('joi');
+const {
+  isPlCodeRequired,
+  PL_CODE_REGEX,
+  PL_CODE_HELP_TEXT,
+  normalizePlCode
+} = require('../utils/plCodeRule');
+
+// PL Code format: one letter (A-Z) followed by 4 digits
+const plCodeRegex = PL_CODE_REGEX;
+const clerk1TenderRegex = /^WPSII\/[TQ]\/\d{4}\/\d+$/i;
+
+// Helper to parse dates that may be empty/null
+function parseDateValue(val) {
+  if (!val) return null;
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * Validate PL Code according to business rules:
+ * - Format check applies ONLY when a value is given (must be one letter + 4 digits).
+ * - Required check applies only when category requires it (Materials, Goods, Stores, etc.).
+ * - For other categories, PL Code is optional (can be empty / null / omitted).
+ */
+function validatePlCode(pl, category, isCreate, isClerk1) {
+  const plStr = pl !== undefined && pl !== null ? normalizePlCode(pl) : '';
+
+  // Format check applies ONLY when a non-empty value is provided
+  if (plStr !== '') {
+    if (!plCodeRegex.test(plStr)) {
+      return "PL Code must be one letter followed by 4 digits (for example A0012)";
+    }
+  }
+
+  // Required check when category mandates it
+  if (category && isPlCodeRequired(category)) {
+    if (!plStr) {
+      const catLabel = String(category).trim();
+      return `PL Code is required for ${catLabel} tenders`;
+    }
+  }
+
+  return null;
+}
+
+function validateRecordBusinessRules(body, userRole, isCreate = false) {
+  const pl = body.plCode !== undefined ? body.plCode : body.pl_code;
+  const tender = body.tenderNumber !== undefined ? body.tenderNumber : body.tender_number;
+  const cleanRole = (userRole || '').toLowerCase().trim().replace(/\s+/g, '');
+  const isClerk1 = cleanRole === 'clerk1';
+
+  // Check if draft mode requested
+  const isDraft = body.isDraft === true || body.is_draft === true;
+
+  // PL Code validation:
+  // - If isDraft is true, only format is checked IF pl code is provided.
+  // - Required check is skipped during draft.
+  if (isDraft) {
+    if (pl !== undefined && pl !== null && String(pl).trim() !== '') {
+      const plStr = normalizePlCode(pl);
+      if (!plCodeRegex.test(plStr)) {
+        return "PL Code must be one letter followed by 4 digits (for example A0012)";
+      }
+    }
+  } else {
+    const touchesPart1 = isCreate || isClerk1 || body._adminPartUpdate === 'part1' || body.category !== undefined;
+    if (touchesPart1 || (pl !== undefined && pl !== null && String(pl).trim() !== '')) {
+      const plError = validatePlCode(pl, body.category, isCreate, isClerk1);
+      if (plError) return plError;
+    }
+  }
+
+  // Clerk 1 specific validations
+  if (isClerk1) {
+    if (isDraft) {
+      // In draft mode, tenderNumber is optional or can be partial.
+      // If supplied and not a temporary DRAFT number, check format if user finished it or allow draft.
+    } else {
+      if (isCreate) {
+        if (!tender || !clerk1TenderRegex.test(String(tender).trim())) {
+          return 'Tender Number must follow the format WPSII/{T|Q}/{yyyy}/{xxxx}';
+        }
+        if (!body.category || String(body.category).trim() === '') {
+          return 'Category is required';
+        }
+        if (!body.description || String(body.description).trim() === '') {
+          return 'Description is required';
+        }
+      } else {
+        if (tender && !clerk1TenderRegex.test(String(tender).trim())) {
+          return 'Tender Number must follow the format WPSII/{T|Q}/{yyyy}/{xxxx}';
+        }
+      }
+    }
+  }
+
+  // Date ordering validation
+  const bidStart = parseDateValue(body.bidStartDate || body.bid_start_date);
+  const bidClosing = parseDateValue(body.bidClosingDate || body.bid_closing_date);
+  const bidOpen = parseDateValue(body.bidOpenDate || body.bid_open_date);
+  const fileSent = parseDateValue(body.fileSentToTecDate || body.file_sent_to_tec_date);
+
+  // If bidClosing is present (e.g. from older records or admin), check against start and open
+  if (bidStart && bidClosing && bidClosing < bidStart) {
+    return 'Bid Closing Date must be on or after Bid Start Date';
+  }
+  if (bidClosing && bidOpen && bidOpen < bidClosing) {
+    return 'Tender Open Date must be on or after Bid Closing Date';
+  }
+  // When bidClosingDate is omitted (Clerk 1), validate bidOpen against bidStart directly
+  if (!bidClosing && bidStart && bidOpen && bidOpen < bidStart) {
+    return 'Tender Open Date must be on or after Bid Start Date';
+  }
+  if (bidOpen && fileSent && fileSent < bidOpen) {
+    return 'File Sent to BEC Date must be on or after Tender Open Date';
+  }
+
+  return null;
+}
+
+function validate(schema, isCreate = false) {
+  return (req, res, next) => {
+    const { error } = schema.validate(req.body, { abortEarly: false, allowUnknown: true });
+    if (error) {
+      const message = error.details.map(d => d.message).join(', ');
+      return res.status(400).json({ message });
+    }
+    const businessError = validateRecordBusinessRules(req.body, req.user?.role, isCreate);
+    if (businessError) {
+      return res.status(400).json({ message: businessError });
+    }
+    next();
+  };
+}
+
+const dateOrString = Joi.alternatives().try(Joi.date(), Joi.string().allow('', null));
+
+const createRecordSchema = Joi.object({
+  tenderNumber: Joi.string().trim().allow('', null),
+  plCode: Joi.string().trim().allow('', null),
+  pl_code: Joi.string().trim().allow('', null),
+  relevantTo: Joi.string().allow('', null),
+  category: Joi.string().allow('', null),
+  description: Joi.string().allow('', null),
+  other: Joi.string().allow('', null),
+  bidStartDate: dateOrString,
+  paperNoticeDate: dateOrString,
+  paper_notice_date: dateOrString,
+  bidOpenDate: dateOrString,
+  bidClosingDate: dateOrString,
+  approvedDate: dateOrString,
+  fileSentToTecDate: dateOrString,
+  fileSentToTecSecondTime: dateOrString,
+  openingSheetType: Joi.string().allow('', null),
+  openingSheetRemarks: Joi.string().allow('', null),
+  openingSheetData: Joi.object().unknown(true).allow(null),
+  bidBondRequired: Joi.boolean().allow(null),
+  bidBondAmount: Joi.alternatives().try(Joi.number(), Joi.string().allow('', null)),
+  bidBondValidityDays: Joi.alternatives().try(Joi.number(), Joi.string().allow('', null)),
+  bidBondExpiryDate: dateOrString,
+  bidBondIssuer: Joi.string().allow('', null),
+  bidBondRemarks: Joi.string().allow('', null),
+  bidBonds: Joi.array().items(Joi.object().unknown(true)).allow(null),
+  bidBondNumber: Joi.string().allow('', null),
+  bidBondBank: Joi.string().allow('', null),
+  bidBondBranch: Joi.string().allow('', null),
+  bidValidityPeriod: dateOrString,
+  bidValidityDate: dateOrString,
+  remark: Joi.string().allow('', null),
+  status: Joi.string().allow('', null),
+  tecCommitteeNumber: Joi.string().allow('', null),
+  tecChairman: Joi.string().allow('', null),
+  tecMember1: Joi.string().allow('', null),
+  tecMember2: Joi.string().allow('', null),
+  tecMember3: Joi.string().allow('', null),
+  awardedTo: Joi.string().allow('', null),
+  awardedSupplier: Joi.any().allow(null, ''),
+  awarded_supplier: Joi.any().allow(null, ''),
+  serviceAgreementStartDate: dateOrString,
+  serviceAgreementEndDate: dateOrString,
+  agreementStartDate: dateOrString,
+  agreementEndDate: dateOrString,
+  bidderTenderType: Joi.string().valid('service_civil', 'material', '').allow('', null),
+  bidder_tender_type: Joi.string().valid('service_civil', 'material', '').allow('', null),
+  dateOfAward: dateOrString,
+  date_of_award: dateOrString,
+  awardedDate: dateOrString,
+  deliveryPeriod: Joi.string().max(100).allow('', null),
+  delivery_period: Joi.string().max(100).allow('', null),
+  performanceBondNumber: Joi.string().allow('', null),
+  performanceBondBank: Joi.string().allow('', null),
+  performanceBondBranch: Joi.string().allow('', null),
+  performanceBondExpiry: dateOrString,
+  performanceBondExpiryDate: dateOrString,
+  performanceBondRemark: Joi.string().allow('', null),
+  finalRemark: Joi.string().allow('', null),
+  final_remark: Joi.string().allow('', null),
+  workflowStage: Joi.string().valid('clerk1_pending', 'clerk2_pending', 'clerk3_pending', 'completed').allow('', null),
+  workflow_stage: Joi.string().valid('clerk1_pending', 'clerk2_pending', 'clerk3_pending', 'completed').allow('', null),
+  _adminPartUpdate: Joi.string().allow('', null),
+  delay: Joi.number().allow(null)
+});
+
+const updateRecordSchema = Joi.object({
+  tenderNumber: Joi.string().trim().allow('', null),
+  plCode: Joi.string().trim().allow('', null),
+  pl_code: Joi.string().trim().allow('', null),
+  relevantTo: Joi.string().allow('', null),
+  category: Joi.string().allow('', null),
+  description: Joi.string().allow('', null),
+  other: Joi.string().allow('', null),
+  bidStartDate: dateOrString,
+  paperNoticeDate: dateOrString,
+  paper_notice_date: dateOrString,
+  bidOpenDate: dateOrString,
+  bidClosingDate: dateOrString,
+  approvedDate: dateOrString,
+  fileSentToTecDate: dateOrString,
+  fileSentToTecSecondTime: dateOrString,
+  openingSheetType: Joi.string().allow('', null),
+  openingSheetRemarks: Joi.string().allow('', null),
+  openingSheetData: Joi.object().unknown(true).allow(null),
+  bidBondRequired: Joi.boolean().allow(null),
+  bidBondAmount: Joi.alternatives().try(Joi.number(), Joi.string().allow('', null)),
+  bidBondValidityDays: Joi.alternatives().try(Joi.number(), Joi.string().allow('', null)),
+  bidBondExpiryDate: dateOrString,
+  bidBondIssuer: Joi.string().allow('', null),
+  bidBondRemarks: Joi.string().allow('', null),
+  bidBonds: Joi.array().items(Joi.object().unknown(true)).allow(null),
+  bidBondNumber: Joi.string().allow('', null),
+  bidBondBank: Joi.string().allow('', null),
+  bidBondBranch: Joi.string().allow('', null),
+  bidValidityPeriod: dateOrString,
+  bidValidityDate: dateOrString,
+  remark: Joi.string().allow('', null),
+  status: Joi.string().allow('', null),
+  tecCommitteeNumber: Joi.string().allow('', null),
+  tecChairman: Joi.string().allow('', null),
+  tecMember1: Joi.string().allow('', null),
+  tecMember2: Joi.string().allow('', null),
+  tecMember3: Joi.string().allow('', null),
+  awardedTo: Joi.string().allow('', null),
+  awardedSupplier: Joi.any().allow(null, ''),
+  awarded_supplier: Joi.any().allow(null, ''),
+  serviceAgreementStartDate: dateOrString,
+  serviceAgreementEndDate: dateOrString,
+  agreementStartDate: dateOrString,
+  agreementEndDate: dateOrString,
+  bidderTenderType: Joi.string().valid('service_civil', 'material', '').allow('', null),
+  bidder_tender_type: Joi.string().valid('service_civil', 'material', '').allow('', null),
+  dateOfAward: dateOrString,
+  date_of_award: dateOrString,
+  awardedDate: dateOrString,
+  deliveryPeriod: Joi.string().max(100).allow('', null),
+  delivery_period: Joi.string().max(100).allow('', null),
+  performanceBondNumber: Joi.string().allow('', null),
+  performanceBondBank: Joi.string().allow('', null),
+  performanceBondBranch: Joi.string().allow('', null),
+  performanceBondExpiry: dateOrString,
+  performanceBondExpiryDate: dateOrString,
+  performanceBondRemark: Joi.string().allow('', null),
+  finalRemark: Joi.string().allow('', null),
+  final_remark: Joi.string().allow('', null),
+  workflowStage: Joi.string().valid('clerk1_pending', 'clerk2_pending', 'clerk3_pending', 'completed').allow('', null),
+  workflow_stage: Joi.string().valid('clerk1_pending', 'clerk2_pending', 'clerk3_pending', 'completed').allow('', null),
+  _adminPartUpdate: Joi.string().allow('', null),
+  delay: Joi.number().allow(null)
+});
+
+exports.validateCreateRecord = validate(createRecordSchema, true);
+exports.validateUpdateRecord = validate(updateRecordSchema, false);
+exports.validatePlCode = validatePlCode;
+exports.validateRecordBusinessRules = validateRecordBusinessRules;

@@ -1,0 +1,203 @@
+const {
+  PRINTABLE_WIDTH_DXA,
+  thinBorder,
+  textCell,
+  buildTopBlock,
+  buildOfficialsAndReceipt,
+  buildFooter,
+  Paragraph,
+  TextRun,
+  TableRow,
+  Table,
+  TableCell,
+  WidthType,
+  AlignmentType
+} = require('./shared');
+
+function buildJanitorialServicesDocx(data) {
+  const fontName = 'Times New Roman';
+  const paragraphs = [];
+
+  const headingText = data.companyHeading || 'Electricity Distribution Lanka (Private) Limited';
+  paragraphs.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 0, after: 120 },
+      children: [
+        new TextRun({
+          text: headingText,
+          bold: true,
+          font: fontName,
+          size: 26
+        })
+      ]
+    })
+  );
+
+  paragraphs.push(buildTopBlock(data, { boldValues: true }));
+  paragraphs.push(new Paragraph({ spacing: { before: 60, after: 60 } }));
+
+  // 18 columns scaled to 15138 DXA (ratio 15138 / 16200 = ~0.9344)
+  const colDxa = [
+    1868, 654, 1028, 514, 607, 748, 794, 607, 981, 981, 1075, 748, 1028, 654, 654, 748, 514, 936
+  ]; // Sum = 15138
+
+  const bidSecurityAmt = data.bidSecurityAmount || 'Rs.50,000.00';
+  const totalRowLabelText = data.totalRowLabel || 'Total price for janitorial service per year including cost of materials, janitors and Supervisors (including VAT)';
+
+  const makeSpannedHeader = (colIdx, text) => {
+    return textCell(text, {
+      width: colDxa[colIdx],
+      rowSpan: 2,
+      bold: true,
+      font: fontName,
+      size: 13,
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 60, after: 60 }
+    });
+  };
+
+  const headerRow1 = [
+    makeSpannedHeader(0, 'NAME & ADDRESS OF\nTHE BIDDER'),
+    makeSpannedHeader(1, 'DUPLICATE\nRECEIVED'),
+    textCell('', { width: colDxa[2], rowSpan: 2 }),
+    textCell('No. of employees to be employed', {
+      width: colDxa[3] + colDxa[4],
+      columnSpan: 2,
+      bold: true,
+      font: fontName,
+      size: 13,
+      alignment: AlignmentType.CENTER
+    }),
+    textCell('Rate per day per 1 employee', {
+      width: colDxa[5] + colDxa[6],
+      columnSpan: 2,
+      bold: true,
+      font: fontName,
+      size: 13,
+      alignment: AlignmentType.CENTER
+    }),
+    makeSpannedHeader(7, 'No of Days\nper month'),
+    makeSpannedHeader(8, 'Total Price per\nmonth (Excluding\nVAT) (d)=a x c'),
+    makeSpannedHeader(9, 'Total Price for Materials\n& equipment per month\n(Excluding VAT) ( e )'),
+    makeSpannedHeader(10, 'Total Price for Janitorial\nServices (materials &\nemployees) (f) = d+e'),
+    makeSpannedHeader(11, 'Total VAT\nComponent\nper month (g)'),
+    makeSpannedHeader(12, 'Total Price per Year\nwith VAT in SL Rupees\nI=(f+g)x12'),
+    textCell(`Value of Bid Security ${bidSecurityAmt}`, {
+      width: colDxa[13] + colDxa[14] + colDxa[15],
+      columnSpan: 3,
+      bold: true,
+      font: fontName,
+      size: 13,
+      alignment: AlignmentType.CENTER
+    }),
+    makeSpannedHeader(16, 'No of\nPages'),
+    makeSpannedHeader(17, 'REMAKS')
+  ];
+
+  const headerRow2 = [
+    textCell('Janitors', { width: colDxa[3], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
+    textCell('Supervisors', { width: colDxa[4], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
+    textCell('With\ncommission', { width: colDxa[5], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
+    textCell('Without\ncommission', { width: colDxa[6], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
+    textCell('Bank/PIV', { width: colDxa[13], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
+    textCell('Bond No.', { width: colDxa[14], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
+    textCell('Bid Bond\nExpired Date', { width: colDxa[15], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER })
+  ];
+
+  const tableRows = [
+    new TableRow({ tableHeader: true, children: headerRow1 }),
+    new TableRow({ tableHeader: true, children: headerRow2 })
+  ];
+
+  const totalBlocks = Math.max(1, Math.min(6, parseInt(data.rowCount, 10) || 2));
+  const locationRows = Array.isArray(data.locationRows) && data.locationRows.length > 0
+    ? data.locationRows
+    : [
+        { name: 'Office of Area Engineer', janitors: '02', supervisors: '-', daysPerMonth: '26' },
+        { name: 'Area Maintenance Unit', janitors: '01', supervisors: '', daysPerMonth: '26' },
+        { name: 'Avissawell CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+        { name: 'Hanwella CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+        { name: 'Padukka CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+        { name: 'Avissawella Area', janitors: '-', supervisors: '01', daysPerMonth: '26' }
+      ];
+
+  const numLocRows = locationRows.length;
+  const rowsPerBlock = numLocRows + 1;
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+
+  for (let b = 0; b < totalBlocks; b++) {
+    const bData = bidders[b] || null;
+    const bidderName = bData?.nameAndAddress || bData?.name || '';
+    const dup = bData?.duplicateReceived || '';
+
+    for (let r = 0; r <= numLocRows; r++) {
+      const isFirst = r === 0;
+      const isTotal = r === numLocRows;
+      const rowCells = [];
+
+      if (isFirst) {
+        rowCells.push(textCell(bidderName, { width: colDxa[0], rowSpan: rowsPerBlock, font: fontName, size: 15 }));
+        rowCells.push(textCell(dup, { width: colDxa[1], rowSpan: rowsPerBlock, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
+      }
+
+      if (!isTotal) {
+        const loc = locationRows[r];
+        rowCells.push(textCell(loc.name || '', { width: colDxa[2], font: fontName, size: 12 }));
+        rowCells.push(textCell(loc.janitors || '', { width: colDxa[3], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
+        rowCells.push(textCell(loc.supervisors || '', { width: colDxa[4], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
+        rowCells.push(textCell('', { width: colDxa[5] }));
+        rowCells.push(textCell('', { width: colDxa[6] }));
+        rowCells.push(textCell(loc.daysPerMonth || '26', { width: colDxa[7], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
+        for (let c = 8; c <= 12; c++) {
+          rowCells.push(textCell('', { width: colDxa[c] }));
+        }
+      } else {
+        const totalSpanDxa = colDxa.slice(2, 12).reduce((a, b) => a + b, 0);
+        rowCells.push(textCell(totalRowLabelText, { width: totalSpanDxa, columnSpan: 10, bold: true, font: fontName, size: 13 }));
+        rowCells.push(textCell('', { width: colDxa[12] }));
+      }
+
+      if (isFirst) {
+        const bidSecVals = [
+          bData?.bankPiv || '',
+          bData?.bondNo || '',
+          bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || '',
+          bData?.noOfPages || '',
+          bData?.remarks || bData?.remaks || ''
+        ];
+        for (let s = 0; s < 5; s++) {
+          rowCells.push(textCell(bidSecVals[s], {
+            width: colDxa[13 + s],
+            rowSpan: rowsPerBlock,
+            alignment: s === 4 ? AlignmentType.LEFT : AlignmentType.CENTER,
+            font: fontName,
+            size: 15
+          }));
+        }
+      }
+
+      tableRows.push(new TableRow({ children: rowCells }));
+    }
+  }
+
+  paragraphs.push(
+    new Table({
+      rows: tableRows,
+      width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA }
+    })
+  );
+
+  paragraphs.push(new Paragraph({ spacing: { before: 120, after: 80 } }));
+  paragraphs.push(buildOfficialsAndReceipt(data));
+
+  const footer = buildFooter(data.footerText || 'WPSII');
+  if (footer) paragraphs.push(footer);
+
+  return paragraphs;
+}
+
+module.exports = {
+  buildJanitorialServicesDocx,
+  generateOpeningSheetDocx: buildJanitorialServicesDocx
+};

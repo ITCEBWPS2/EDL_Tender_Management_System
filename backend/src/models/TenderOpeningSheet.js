@@ -1,0 +1,152 @@
+const mongoose = require('mongoose');
+
+const committeeMemberSchema = new mongoose.Schema(
+  {
+    name: { type: String, default: '', trim: true },
+    designation: { type: String, default: '', trim: true },
+    order: { type: Number, default: 1 }
+  },
+  { _id: false }
+);
+
+const itemRowSchema = new mongoose.Schema(
+  {
+    description: { type: String, default: '', trim: true },
+    qty: { type: String, default: '', trim: true },
+    unit: { type: String, default: 'Nos', trim: true }
+  },
+  { _id: false }
+);
+
+const tenderOpeningSheetSchema = new mongoose.Schema(
+  {
+    tender_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Record',
+      required: true,
+      unique: true
+    },
+    opening_date: {
+      type: Date,
+      default: null
+    },
+    opening_time: {
+      type: String,
+      default: '10.00 A.M.',
+      trim: true
+    },
+    table_columns: {
+      type: [String],
+      default: [
+        'Name & Address of the Bidder',
+        'Monthly Rental',
+        'No. of sqft.',
+        'Remarks'
+      ]
+    },
+    row_count: {
+      type: Number,
+      default: 8,
+      min: 1,
+      max: 30
+    },
+    orientation: {
+      type: String,
+      enum: ['portrait', 'landscape'],
+      default: 'portrait'
+    },
+    committee: {
+      type: [committeeMemberSchema],
+      default: []
+    },
+    bidders: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: []
+    },
+    sheet_type: {
+      type: String,
+      enum: ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply'],
+      default: 'building_rental'
+    },
+    lot_count: {
+      type: Number,
+      default: 6,
+      min: 1,
+      max: 20
+    },
+    bid_security_amount: {
+      type: String,
+      default: '5,000/-',
+      trim: true
+    },
+    footer_text: {
+      type: String,
+      default: 'WPSII',
+      trim: true
+    },
+    description_row_a: {
+      type: String,
+      default: 'Per Person per 12 hr. shift Without firearms',
+      trim: true
+    },
+    description_row_b: {
+      type: String,
+      default: 'Total amount for 366 days & 4 Units(Excluding Taxes)',
+      trim: true
+    },
+    items: {
+      type: [itemRowSchema],
+      default: []
+    },
+    location_rows: {
+      type: [
+        {
+          name: { type: String, default: '' },
+          janitors: { type: String, default: '' },
+          supervisors: { type: String, default: '' },
+          daysPerMonth: { type: String, default: '26' }
+        }
+      ],
+      default: [
+        { name: 'Office of Area Engineer', janitors: '02', supervisors: '-', daysPerMonth: '26' },
+        { name: 'Area Maintenance Unit', janitors: '01', supervisors: '', daysPerMonth: '26' },
+        { name: 'Avissawell CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+        { name: 'Hanwella CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+        { name: 'Padukka CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+        { name: 'Avissawella Area', janitors: '-', supervisors: '01', daysPerMonth: '26' }
+      ]
+    },
+    total_row_label: {
+      type: String,
+      default: 'Total price for janitorial service per year including cost of materials, janitors and Supervisors (including VAT)',
+      trim: true
+    },
+    company_heading: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    sheet_description: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    generated_by: {
+      type: String,
+      default: ''
+    },
+    generated_at: {
+      type: Date,
+      default: Date.now
+    }
+  },
+  {
+    timestamps: {
+      createdAt: 'created_at',
+      updatedAt: 'updated_at'
+    },
+    versionKey: false
+  }
+);
+
+module.exports = mongoose.model('TenderOpeningSheet', tenderOpeningSheetSchema);

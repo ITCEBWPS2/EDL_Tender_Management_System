@@ -1,0 +1,282 @@
+/**
+ * Shared Tender Opening Sheet Templates Configuration
+ *
+ * Supports:
+ * 1. "building_rental"    (Building Rental)    - 4 customizable columns, A4 landscape, 1 page up to 5 rows
+ * 2. "vehicle_hiring"     (Vehicle Hiring)     - 14 columns with 2-level grouped headers,
+ *    BOC OFFICIALS block, Receipt block, WPSII footer, A4 landscape, 1 page up to 5 rows.
+ * 3. "security_services"   (Security Services)   - 18 columns with bid security group header,
+ *    two-row bidder block (Row A & Row B description), vertically merged cells,
+ *    BOC OFFICIALS block, Receipt block, A4 landscape, 1 page up to 4 blocks.
+ * 4. "janitorial_services" (Janitorial Services) - 17 columns with two-level grouped headers,
+ *    7-row bidder blocks (6 location rows + 1 total price row), vertically merged cells,
+ *    BOC OFFICIALS block, Receipt block, A4 landscape, 1 page up to 2 blocks.
+ * 5. "materials_supply"   (Materials Supply)   - 12 columns with bid security group header,
+ *    multi-item bidder blocks, BOC OFFICIALS block, Receipt block, A4 landscape.
+ * 6. "lot_wise_bids"      (Lot-wise Bids)      - 11 columns with two-level grouped headers
+ *    (BID PRICES and VALUE OF THE BID SECURITY), multi-lot bidder blocks (each lot 1..N has separate
+ *    prices and bid security cells; offer no, bidder name, duplicate, no of pages, remarks vertically merged),
+ *    BOC OFFICIALS block, Receipt block, WPSII footer, A4 landscape.
+ *
+ * Exactly preserves requested sheet spellings:
+ * - "DISCRIPTION"
+ * - "REGISTRA."
+ * - "EXPIERD"
+ * - "EXPIERED"
+ * - "saft." (Building Rental)
+ * - "Remaks" (Security Services)
+ * - "REMAKS" (Janitorial Services / Materials Supply / Lot-wise Bids)
+ */
+
+const TEMPLATES = {
+  building_rental: {
+    key: 'building_rental',
+    name: 'Building Rental',
+    isColumnsEditable: true,
+    defaultColumns: [
+      'Name & Address of the Bidder',
+      'Monthly Rental',
+      'No. of saft.',
+      'Remarks'
+    ],
+    minColumns: 2,
+    maxColumns: 6,
+    defaultRowCount: 3,
+    minRowCount: 1,
+    maxRowCount: 12,
+    committeeHeading: 'Tender Opening Committee:',
+    hasReceiptBlock: false,
+    hasFooterText: false
+  },
+  vehicle_hiring: {
+    key: 'vehicle_hiring',
+    name: 'Vehicle Hiring',
+    isColumnsEditable: false, // fixed grouped columns
+    companyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    descriptionLabel: 'DISCRIPTION OF THE TENDER', // exact sheet spelling
+    defaultBidSecurityAmount: '5,000/-',
+    defaultFooterText: 'WPSII',
+    defaultRowCount: 3,
+    minRowCount: 1,
+    maxRowCount: 10,
+    committeeHeading: 'BOC OFFICIALS',
+    hasReceiptBlock: true,
+    hasFooterText: true,
+    columns: [
+      { key: 'offer_no', label: 'OFFER NO', widthPct: 5.0, colSpan: 1, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 18.0, colSpan: 1, rowSpan: 2 },
+      { key: 'duplicate_received', label: 'DUPLICATE RECEIVED', widthPct: 6.5, colSpan: 1, rowSpan: 2 },
+      { key: 'capital_cost', label: 'CAPITAL COST (CC)', widthPct: 6.5, colSpan: 1, rowSpan: 2 },
+      { key: 'running_cost', label: 'RUNNING COST (RC)', widthPct: 6.5, colSpan: 1, rowSpan: 2 },
+      { key: 'fuel_economy', label: 'FUEL ECONOMY ( e )', widthPct: 6.5, colSpan: 1, rowSpan: 2 },
+      { key: 'bid_prices_2000km', label: 'BID PRICES PER.(2000KM)', widthPct: 7.0, colSpan: 1, rowSpan: 2 },
+      // Group: DETAILS OF THE VEHICLE (spans 3 cols: 8, 9, 10)
+      { key: 'vehicle_no', group: 'DETAILS OF THE VEHICLE', label: 'VEHICLE NO', widthPct: 7.0, colSpan: 1, rowSpan: 1 },
+      { key: 'year_of_registra', group: 'DETAILS OF THE VEHICLE', label: 'YEAR OF REGISTRA.', widthPct: 6.5, colSpan: 1, rowSpan: 1 }, // exact spelling
+      { key: 'vehicle_type', group: 'DETAILS OF THE VEHICLE', label: 'VEHICLE TYPE', widthPct: 6.5, colSpan: 1, rowSpan: 1 },
+      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (spans 3 cols: 11, 12, 13)
+      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'BANK / PIV', widthPct: 6.0, colSpan: 1, rowSpan: 1 },
+      { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'BOND NO:', widthPct: 6.0, colSpan: 1, rowSpan: 1 },
+      { key: 'bid_bond_expierd_on', group: 'VALUE OF THE BID SECURITY', label: 'BID BOND EXPIERD ON', widthPct: 6.0, colSpan: 1, rowSpan: 1 }, // exact spelling
+      { key: 'no_of_pages', label: 'NO OF PAGES', widthPct: 5.0, colSpan: 1, rowSpan: 2 }
+    ]
+  },
+  security_services: {
+    key: 'security_services',
+    name: 'Security Services',
+    isColumnsEditable: false,
+    companyHeading: 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED',
+    descriptionLabel: 'DISCRIPTION OF THE TENDER', // exact sheet spelling
+    defaultBidSecurityAmount: 'RS.70,000.00',
+    defaultDescriptionRowA: 'Per Person per 12 hr. shift Without firearms',
+    defaultDescriptionRowB: 'Total amount for 366 days & 4 Units(Excluding Taxes)',
+    defaultRowCount: 3, // bidder blocks
+    minRowCount: 1,
+    maxRowCount: 8,
+    committeeHeading: 'BOC OFFICIALS',
+    hasReceiptBlock: true,
+    hasFooterText: false,
+    columns: [
+      { key: 'offer_no', label: 'OFFER NO', widthPct: 4.0, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 15.0, rowSpan: 2 },
+      { key: 'duplicate_received', label: 'DUPLICATE RECEIVED', widthPct: 5.0, rowSpan: 2 },
+      { key: 'description', label: 'Description', widthPct: 13.0, rowSpan: 1 },
+      { key: 'price_with_commission', label: 'Price Per 12 hour shift (with commission)(b)', widthPct: 5.5, rowSpan: 1 },
+      { key: 'price_c', label: 'Price Per 12 hour shift (c)', widthPct: 5.5, rowSpan: 1 },
+      { key: 'epf_employee', label: 'EPF (Paid to employee) (d)', widthPct: 4.8, rowSpan: 1 },
+      { key: 'etf_employee', label: 'ETF (Paid to employee) (e)', widthPct: 4.8, rowSpan: 1 },
+      { key: 'epf_shift', label: 'EPF (Paid from shift) (f)', widthPct: 4.8, rowSpan: 1 },
+      { key: 'price_including_epf', label: 'Price Per 12 hour shift (Including EPF) (c-f)', widthPct: 5.5, rowSpan: 1 },
+      { key: 'commission_shift', label: 'Commission for 12 hrs shift (per 1 day)(b-(c+d+e))', widthPct: 6.0, rowSpan: 1 },
+      { key: 'total_cost_excl_vat', label: 'Total Cost excluding VAT', widthPct: 5.5, rowSpan: 1 },
+      { key: 'vat_component', label: 'VAT Component', widthPct: 4.8, rowSpan: 1 },
+      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (cols 14, 15, 16)
+      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'Bank / PIV', widthPct: 4.6, rowSpan: 1 },
+      { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'Bond No:', widthPct: 4.6, rowSpan: 1 },
+      { key: 'bid_bond_expired_on', group: 'VALUE OF THE BID SECURITY', label: 'Bid Bond Expired On', widthPct: 5.0, rowSpan: 1 },
+      { key: 'no_of_pages', label: 'NO OF PAGES', widthPct: 4.0, rowSpan: 2 },
+      { key: 'remarks', label: 'Remaks', widthPct: 4.7, rowSpan: 2 } // exact spelling "Remaks"
+    ]
+  },
+  janitorial_services: {
+    key: 'janitorial_services',
+    name: 'Janitorial Services',
+    isColumnsEditable: false,
+    companyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    // defaultCompanyHeading uses the exact spelling from the physical sheet (note: "Limied" not "Limited")
+    defaultCompanyHeading: 'Electricity Distribution Lanka (Private) Limied',
+    descriptionLabel: 'DISCRIPTION OF THE TENDER', // exact sheet spelling
+    defaultBidSecurityAmount: 'Rs.50,000.00',
+    defaultRowCount: 2, // bidder blocks
+    minRowCount: 1,
+    maxRowCount: 6,
+    committeeHeading: 'BOC OFFICIALS',
+    hasReceiptBlock: true,
+    hasFooterText: false,
+    defaultLocationRows: [
+      { name: 'Office of Area Engineer', janitors: '02', supervisors: '-', daysPerMonth: '26' },
+      { name: 'Area Maintenance Unit', janitors: '01', supervisors: '', daysPerMonth: '26' },
+      { name: 'Avissawell CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+      { name: 'Hanwella CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+      { name: 'Padukka CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+      { name: 'Avissawella Area', janitors: '-', supervisors: '01', daysPerMonth: '26' }
+    ],
+    defaultTotalRowLabel: 'Total price for janitorial service per year including cost of materials, janitors and Supervisors (including VAT)',
+    columns: [
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 15.0, rowSpan: 2 },
+      { key: 'duplicate_received', label: 'DUPLICATE RECEIVED', widthPct: 5.5, rowSpan: 2 },
+      // Group 1: No. of employees to be employed (cols 3, 4)
+      { key: 'janitors', group: 'No. of employees to be employed', label: 'Janitors', widthPct: 4.5, rowSpan: 1 },
+      { key: 'supervisors', group: 'No. of employees to be employed', label: 'Supervisors', widthPct: 5.0, rowSpan: 1 },
+      // Group 2: Rate per day per 1 employee (cols 5, 6)
+      { key: 'rate_with_comm', group: 'Rate per day per 1 employee', label: 'With commission', widthPct: 5.5, rowSpan: 1 },
+      { key: 'rate_without_comm', group: 'Rate per day per 1 employee', label: 'Without commission', widthPct: 5.5, rowSpan: 1 },
+      { key: 'days_per_month', label: 'No of Days per month', widthPct: 4.8, rowSpan: 2 },
+      { key: 'price_per_month_excl_vat', label: 'Total Price per month (Excluding VAT) (d)=a x c', widthPct: 6.8, rowSpan: 2 },
+      { key: 'materials_per_month', label: 'Total Price for Materials and equipment per month (Excluding VAT) ( e )', widthPct: 7.2, rowSpan: 2 },
+      { key: 'total_janitorial_per_month', label: 'Total Price for Janitorial Services (including expenses of materials & employees) per month (Excluding VAT) (f) = d+e', widthPct: 7.8, rowSpan: 2 },
+      { key: 'vat_per_month', label: 'Total VAT Component per month (g)', widthPct: 5.5, rowSpan: 2 },
+      { key: 'total_per_year_with_vat', label: 'Total Price per Year with VAT in SL Rupees I=(f+g)x12', widthPct: 7.5, rowSpan: 2 },
+      // Group 3: Value of Bid Security Rs.{bidSecurityAmount} (cols 13, 14, 15)
+      { key: 'bank_piv', group: 'Value of Bid Security', label: 'Bank/PIV', widthPct: 4.8, rowSpan: 1 },
+      { key: 'bond_no', group: 'Value of Bid Security', label: 'Bond No.', widthPct: 4.8, rowSpan: 1 },
+      { key: 'bid_bond_expired_date', group: 'Value of Bid Security', label: 'Bid Bond Expired Date', widthPct: 5.2, rowSpan: 1 },
+      { key: 'no_of_pages', label: 'No of Pages', widthPct: 4.0, rowSpan: 2 },
+      { key: 'remaks', label: 'REMAKS', widthPct: 4.6, rowSpan: 2 } // exact spelling "REMAKS"
+    ]
+  },
+  materials_supply: {
+    key: 'materials_supply',
+    name: 'Materials Supply',
+    isColumnsEditable: false,
+    companyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    defaultCompanyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    descriptionLabel: 'DISCRIPTION OF THE TENDER', // exact sheet spelling
+    defaultBidSecurityAmount: '20,000/-',
+    defaultFooterText: 'WPSII',
+    defaultRowCount: 2, // bidder blocks
+    minRowCount: 1,
+    maxRowCount: 8,
+    committeeHeading: 'BOC OFFICIALS',
+    hasReceiptBlock: true,
+    hasFooterText: true,
+    defaultItems: [
+      { description: 'Wearable Medium Voltage Detectors', qty: '15', unit: 'Nos' }
+    ],
+    columns: [
+      { key: 'offer_no', label: 'OFFER NO', widthPct: 5.5, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 22.0, rowSpan: 2 },
+      { key: 'item_description', label: 'Item Description', widthPct: 18.0, rowSpan: 2 },
+      { key: 'qty', label: 'Qty', widthPct: 6.5, rowSpan: 2 },
+      { key: 'unit_price_without_vat', label: 'UNIT PRICE WITHOUT VAT Rs.', widthPct: 7.5, rowSpan: 2 },
+      { key: 'total_price_without_vat', label: 'TOTAL PRICE WITHOUT VAT Rs.', widthPct: 7.5, rowSpan: 2 },
+      { key: 'total_vat', label: 'TOTAL VAT Rs.', widthPct: 6.0, rowSpan: 2 },
+      { key: 'total_price_with_vat', label: 'TOTAL PRICE WITH VAT Rs.', widthPct: 7.5, rowSpan: 2 },
+      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (cols 9, 10, 11)
+      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'BANK / PIV', widthPct: 4.8, rowSpan: 1 },
+      { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'BOND NO:', widthPct: 4.8, rowSpan: 1 },
+      { key: 'bid_bond_expiered_on', group: 'VALUE OF THE BID SECURITY', label: 'BID BOND EXPIERED ON', widthPct: 5.4, rowSpan: 1 }, // exact spelling
+      { key: 'remaks', label: 'REMAKS', widthPct: 4.5, rowSpan: 2 } // exact spelling "REMAKS"
+    ]
+  },
+  lot_wise_bids: {
+    key: 'lot_wise_bids',
+    name: 'Lot-wise Bids (Unserviceable Items)',
+    isColumnsEditable: false,
+    companyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    defaultCompanyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    descriptionLabel: 'DISCRIPTION OF THE TENDER', // exact sheet spelling
+    defaultBidSecurityAmount: '', // default empty, or e.g. 'Rs. 50,000/-'
+    defaultFooterText: 'WPSII',
+    defaultRowCount: 4, // bidder blocks (1 to 10)
+    minRowCount: 1,
+    maxRowCount: 10,
+    defaultLotCount: 6, // lots per block (1 to 20)
+    minLotCount: 1,
+    maxLotCount: 20,
+    committeeHeading: 'BOC OFFICIALS',
+    hasReceiptBlock: true,
+    hasFooterText: true,
+    columns: [
+      { key: 'offer_no', label: 'OFFER NO', widthPct: 5.0, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 20.0, rowSpan: 2 },
+      { key: 'duplicate_received', label: 'DUPLICATE RECEIVED', widthPct: 6.5, rowSpan: 2 },
+      // Group: BID PRICES (cols 4, 5, 6)
+      { key: 'lot_no', group: 'BID PRICES', label: 'Lot No.', widthPct: 3.5, rowSpan: 1 },
+      { key: 'price_excl_vat', group: 'BID PRICES', label: 'Price (Excluding VAT)', widthPct: 11.0, rowSpan: 1 },
+      { key: 'price_incl_vat', group: 'BID PRICES', label: 'Price (Including VAT)', widthPct: 11.0, rowSpan: 1 },
+      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (cols 7, 8, 9)
+      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'BANK / PIV', widthPct: 8.0, rowSpan: 1 },
+      { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'BOND NO:', widthPct: 10.0, rowSpan: 1 },
+      { key: 'bid_bond_expiered_on', group: 'VALUE OF THE BID SECURITY', label: 'BID BOND EXPIERED ON', widthPct: 9.0, rowSpan: 1 }, // exact spelling
+      { key: 'no_of_pages', label: 'NO OF PAGES', widthPct: 5.0, rowSpan: 2 },
+      { key: 'remaks', label: 'REMAKS', widthPct: 11.0, rowSpan: 2 } // exact spelling "REMAKS"
+    ]
+  },
+  poles_supply: {
+    key: 'poles_supply',
+    name: 'Poles Supply',
+    isColumnsEditable: false,
+    companyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    defaultCompanyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    descriptionLabel: 'DISCRIPTION OF THE TENDER', // exact sheet spelling
+    defaultOpeningTime: '10.00am',
+    defaultBidSecurityAmount: 'Rs.815,000.00',
+    defaultFooterText: 'WPSII',
+    defaultRowCount: 4, // bidder rows (1 to 10)
+    minRowCount: 1,
+    maxRowCount: 10,
+    committeeHeading: 'BOC OFFICIALS',
+    hasReceiptBlock: true,
+    hasFooterText: true,
+    columns: [
+      { key: 'offer_no', label: 'Offer No', widthPct: 4.5, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 19.0, rowSpan: 2 },
+      { key: 'duplicate', label: 'Duplicate', widthPct: 5.0, rowSpan: 2 },
+      { key: 'unit_price_figures', label: 'Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2 },
+      { key: 'unit_price_words', label: 'Unit Price per Pole in words (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2 },
+      { key: 'total_amount_without_vat', label: 'Total Amount Without VAT Rs. (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2 },
+      { key: 'total_vat_component', label: 'Total VAT Component Rs.', widthPct: 9.0, rowSpan: 2 },
+      { key: 'total_amount_with_vat', label: 'Total Amount with VAT Rs. (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2 },
+      // Group: Value of the Bid Security Rs.{bidSecurityAmount} (cols 9, 10, 11)
+      { key: 'bank_piv', group: 'Value of the Bid Security', label: 'Bank/PIV', widthPct: 5.0, rowSpan: 1 },
+      { key: 'bond_no', group: 'Value of the Bid Security', label: 'Bond No.', widthPct: 5.5, rowSpan: 1 },
+      { key: 'bid_bond_expired_on', group: 'Value of the Bid Security', label: 'Bid Bond Expired on', widthPct: 5.5, rowSpan: 1 },
+      { key: 'no_of_pages', label: 'No of Pages', widthPct: 4.0, rowSpan: 2 },
+      { key: 'remarks', label: 'Remarks', widthPct: 9.0, rowSpan: 2 }
+    ]
+  }
+};
+
+module.exports = {
+  TEMPLATES,
+  defaultColumns: TEMPLATES.building_rental.defaultColumns,
+  defaultRowCount: 3,
+  minRowCount: 1,
+  maxRowCount: 12,
+  minColumns: 2,
+  maxColumns: 6,
+  minCommitteeRows: 1,
+  maxCommitteeRows: 5,
+  defaultOpeningTime: '10.00 A.M.'
+};

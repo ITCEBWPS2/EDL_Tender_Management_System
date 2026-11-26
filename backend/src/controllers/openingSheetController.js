@@ -1,0 +1,794 @@
+const mongoose = require('mongoose');
+const path = require('path');
+const fs = require('fs').promises;
+const Record = require('../models/Record');
+const RecordDocument = require('../models/RecordDocument');
+const Staff = require('../models/Staff');
+const MaterialRecord = require('../models/MaterialRecord');
+const PoleRecord = require('../models/PoleRecord');
+const TenderOpeningSheet = require('../models/TenderOpeningSheet');
+const AuditLog = require('../utils/auditLogger');
+const openingConfig = require('../config/openingSheetConfig');
+const { generateOpeningSheetPdf, formatDotDate, formatSpacedTenderNumber, formatTenderNumberForSheet } = require('../utils/openingSheetPdfGenerator');
+const { generateOpeningSheetDocx } = require('../utils/openingSheetDocx');
+
+const UPLOAD_ROOT = path.resolve(__dirname, '../../uploads/tender-documents');
+
+/**
+ * Helper to match staff name with staff collection to auto-lookup designation
+ */
+async function lookupStaffDesignation(name) {
+  if (!name || typeof name !== 'string') return '';
+  const clean = name.trim();
+  if (!clean) return '';
+  const found = await Staff.findOne({
+    name: { $regex: new RegExp(`^${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+  });
+  return found?.designation || '';
+}
+
+/**
+ * Determine smart default template based on tender category / description / material items
+ */
+async function determineDefaultSheetType(tender) {
+  const cat = String(tender.category || '').toLowerCase();
+  const desc = String(tender.description || '').toLowerCase();
+  const rel = String(tender.relevant_to || '').toLowerCase();
+
+  if (cat.includes('janitorial') || desc.includes('janitorial') || rel.includes('janitorial')) {
+    return 'janitorial_services';
+  }
+  if (cat.includes('pole') || desc.includes('pole') || cat.includes('concrete') || desc.includes('concrete') || cat.includes('pre-stressed') || desc.includes('pre-stressed') || desc.includes('prestressed')) {
+    return 'poles_supply';
+  }
+  if (cat.includes('security') || desc.includes('security') || rel.includes('security')) {
+    return 'security_services';
+  }
+  if (cat.includes('vehicle') || desc.includes('vehicle') || desc.includes('hiring') || rel.includes('vehicle')) {
+    return 'vehicle_hiring';
+  }
+  if (desc.includes('unserviceable') || desc.includes('disposal') || desc.includes('auction') || desc.includes('lot') ||
+      cat.includes('unserviceable') || cat.includes('disposal') || cat.includes('auction') ||
+      rel.includes('unserviceable') || rel.includes('disposal')) {
+    return 'lot_wise_bids';
+  }
+  if (cat.includes('material') || cat.includes('good') || cat.includes('supply') ||
+      desc.includes('supply') || desc.includes('material') || rel.includes('supply')) {
+    return 'materials_supply';
+  }
+
+  // Check if tender has pole records
+  const poleCount = await PoleRecord.countDocuments({ record_id: tender._id });
+  if (poleCount > 0) {
+    return 'poles_supply';
+  }
+
+  // Check if tender has material records
+  const matCount = await MaterialRecord.countDocuments({ record_id: tender._id });
+  if (matCount > 0) {
+    return 'materials_supply';
+  }
+
+  return 'building_rental';
+}
+
+/**
+ * Assembles merged opening sheet data for tender
+ */
+async function getMergedOpeningSheetData(tenderId) {
+  const tender = await Record.findById(tenderId);
+  if (!tender) return null;
+
+  const saved = await TenderOpeningSheet.findOne({ tender_id: tenderId });
+
+  // Sheet type: saved value > smart category-based default > building_rental
+  const sheetType = saved?.sheet_type || (await determineDefaultSheetType(tender));
+  const templateConfig = openingConfig.TEMPLATES[sheetType] || openingConfig.TEMPLATES.building_rental;
+
+  // Opening date prefers bid_open_date, falls back to bid_closing_date
+  const defaultOpeningDate = tender.bid_open_date || tender.bid_closing_date || null;
+  const openingDate = saved?.opening_date || defaultOpeningDate;
+
+  // Committee members: saved committee or fallback to tender's TEC members
+  let committee = [];
+  if (saved && Array.isArray(saved.committee) && saved.committee.length > 0) {
+    committee = saved.committee.map((m, idx) => ({
+      name: m.name || '',
+      designation: m.designation || '',
+      order: m.order || idx + 1
+    }));
+  } else {
+    // Fall back to TEC committee if present
+    const tecList = [];
+    if (tender.tec_chairman) tecList.push(tender.tec_chairman);
+    if (tender.tec_member1) tecList.push(tender.tec_member1);
+    if (tender.tec_member2) tecList.push(tender.tec_member2);
+    if (tender.tec_member3) tecList.push(tender.tec_member3);
+
+    for (let i = 0; i < tecList.length; i++) {
+      const name = tecList[i];
+      const designation = await lookupStaffDesignation(name);
+      committee.push({
+        name,
+        designation,
+        order: i + 1
+      });
+    }
+
+    // Default to at least 3 rows if tender had no TEC committee
+    if (committee.length === 0) {
+      if (sheetType === 'poles_supply') {
+        committee = [
+          { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+          { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
+          { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
+        ];
+      } else if (sheetType === 'janitorial_services') {
+        committee = [
+          { name: 'Ms. (Eng.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+          { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)', order: 2 },
+          { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Cl.I', order: 3 }
+        ];
+      } else if (sheetType === 'security_services') {
+        committee = [
+          { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+          { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)', order: 2 },
+          { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
+        ];
+      } else if (sheetType === 'vehicle_hiring') {
+        committee = [
+          { name: 'Eng.(Ms) G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+          { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)', order: 2 },
+          { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Procurement Clerk 1', order: 3 }
+        ];
+      } else if (sheetType === 'materials_supply') {
+        committee = [
+          { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+          { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
+          { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
+        ];
+      } else if (sheetType === 'lot_wise_bids') {
+        committee = [
+          { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+          { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
+          { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
+        ];
+      } else {
+        committee = [
+          { name: 'Ms.(Eng.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+          { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Ass.(Exp.)', order: 2 },
+          { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro.Clerk 1', order: 3 }
+        ];
+      }
+    }
+  }
+
+  // TEC fallback committee reference so frontend can provide "Copy from TEC Committee" button
+  const tecCommitteeFallback = [];
+  if (tender.tec_chairman) {
+    tecCommitteeFallback.push({
+      name: tender.tec_chairman,
+      designation: await lookupStaffDesignation(tender.tec_chairman),
+      order: 1
+    });
+  }
+  if (tender.tec_member1) {
+    tecCommitteeFallback.push({
+      name: tender.tec_member1,
+      designation: await lookupStaffDesignation(tender.tec_member1),
+      order: 2
+    });
+  }
+  if (tender.tec_member2) {
+    tecCommitteeFallback.push({
+      name: tender.tec_member2,
+      designation: await lookupStaffDesignation(tender.tec_member2),
+      order: 3
+    });
+  }
+  if (tender.tec_member3) {
+    tecCommitteeFallback.push({
+      name: tender.tec_member3,
+      designation: await lookupStaffDesignation(tender.tec_member3),
+      order: 4
+    });
+  }
+
+  const tableColumns = saved?.table_columns && saved.table_columns.length >= 2
+    ? saved.table_columns
+    : templateConfig.defaultColumns || openingConfig.defaultColumns;
+
+  const rowCount = saved?.row_count !== undefined && saved?.row_count !== null
+    ? saved.row_count
+    : templateConfig.defaultRowCount || 3;
+
+  const lotCount = saved?.lot_count !== undefined && saved?.lot_count !== null
+    ? saved.lot_count
+    : templateConfig.defaultLotCount || 6;
+
+  const orientation = 'landscape';
+  const openingTime = saved?.opening_time || templateConfig.defaultOpeningTime || openingConfig.defaultOpeningTime;
+
+  // Bidder data source: prefer saved opening sheet bidders; fall back to tender.bidders or tender.opening_sheet_data.bidders
+  let bidders = [];
+  if (saved && Array.isArray(saved.bidders) && saved.bidders.length > 0) {
+    bidders = saved.bidders;
+  } else if (Array.isArray(tender.bidders) && tender.bidders.length > 0) {
+    bidders = tender.bidders;
+  } else if (tender.opening_sheet_data && Array.isArray(tender.opening_sheet_data.bidders) && tender.opening_sheet_data.bidders.length > 0) {
+    bidders = tender.opening_sheet_data.bidders;
+  }
+
+  const bidSecurityAmount = saved?.bid_security_amount || templateConfig.defaultBidSecurityAmount || '5,000/-';
+  const footerText = saved?.footer_text || templateConfig.defaultFooterText || 'WPSII';
+  const descriptionRowA = saved?.description_row_a || templateConfig.defaultDescriptionRowA || 'Per Person per 12 hr. shift Without firearms';
+  const descriptionRowB = saved?.description_row_b || templateConfig.defaultDescriptionRowB || 'Total amount for 366 days & 4 Units(Excluding Taxes)';
+  const locationRows = (saved?.location_rows && saved.location_rows.length > 0)
+    ? saved.location_rows.map(r => ({
+        name: r.name || '',
+        janitors: r.janitors || '',
+        supervisors: r.supervisors || '',
+        daysPerMonth: r.days_per_month || '26'
+      }))
+    : (templateConfig.defaultLocationRows ? templateConfig.defaultLocationRows.map(r => ({
+        name: r.name,
+        janitors: r.janitors,
+        supervisors: r.supervisors,
+        daysPerMonth: r.daysPerMonth
+      })) : []);
+  const totalRowLabel = saved?.total_row_label || templateConfig.defaultTotalRowLabel || '';
+  const companyHeading = saved?.company_heading && saved.company_heading.trim()
+    ? saved.company_heading.trim()
+    : (templateConfig.defaultCompanyHeading || templateConfig.companyHeading || '');
+
+  // Items for Materials Supply: from saved items or auto-fill from tender's MaterialRecords
+  let items = [];
+  if (saved?.items && Array.isArray(saved.items) && saved.items.length > 0) {
+    items = saved.items.map(it => ({
+      description: it.description || '',
+      qty: String(it.qty || ''),
+      unit: it.unit || 'Nos'
+    }));
+  } else {
+    const tenderMaterials = await MaterialRecord.find({ record_id: tender._id }).sort({ createdAt: 1 });
+    if (tenderMaterials.length > 0) {
+      items = tenderMaterials.map(m => ({
+        description: m.description || '',
+        qty: String(m.quantity || ''),
+        unit: m.unit || 'Nos'
+      }));
+    } else if (templateConfig.defaultItems) {
+      items = templateConfig.defaultItems.map(it => ({
+        description: it.description,
+        qty: it.qty,
+        unit: it.unit
+      }));
+    }
+  }
+
+  // Default description for Janitorial Services or Materials Supply or Lot-wise Bids or Poles Supply
+  let defaultSheetDescription = tender.description || '';
+  if (sheetType === 'poles_supply') {
+    let poleQty = '300';
+    let poleSize = '11.0m/850kg';
+    const tenderPoles = await PoleRecord.find({ record_id: tender._id }).sort({ createdAt: 1 });
+    if (tenderPoles.length > 0) {
+      const totalP = tenderPoles.reduce((acc, p) => acc + (p.total_poles || 0), 0);
+      if (totalP > 0) poleQty = String(totalP);
+      const firstP = tenderPoles[0];
+      if (firstP.pole_length && firstP.pole_weight) {
+        poleSize = `${firstP.pole_length}m/${firstP.pole_weight}kg`;
+      } else if (firstP.computed_label) {
+        poleSize = firstP.computed_label;
+      }
+    }
+    const unitName = tender.relevant_to || tender.province || 'Western Province South II';
+    defaultSheetDescription = `Opening Schedule for Supply & Delivery of ${poleQty} Nos Poles-Concrete Pre-Stressed ${poleSize} to ${unitName}`;
+  } else if (sheetType === 'janitorial_services') {
+    const area = tender.area || tender.relevant_to || tender.province || 'Avissawella';
+    defaultSheetDescription = `Tender for Obtaining Janitorial Services to ${area} Area`;
+  } else if (sheetType === 'materials_supply') {
+    const firstItem = items[0] || {};
+    const qtyStr = firstItem.qty ? `${firstItem.qty} ${firstItem.unit || 'Nos'}`.trim() : '15 Nos';
+    const itemDesc = firstItem.description || 'Wearable Medium Voltage Detectors';
+    const unitName = tender.relevant_to || tender.province || 'WPS II';
+    defaultSheetDescription = `OPENING SCHEDULE FOR SUPPLY & DELIVERY ${qtyStr} ${itemDesc.toUpperCase()} TO ${unitName.toUpperCase()}`.trim();
+  } else if (sheetType === 'lot_wise_bids') {
+    const subject = tender.description || 'unserviceable items';
+    const unitName = tender.relevant_to || tender.province || 'WPS II';
+    defaultSheetDescription = `Opening Schedule for ${subject} in ${unitName}`;
+  }
+  const sheetDescription = saved?.sheet_description && saved.sheet_description.trim()
+    ? saved.sheet_description.trim()
+    : defaultSheetDescription;
+
+  return {
+    tenderId: tender._id.toString(),
+    tenderNumber: tender.tender_number || '',
+    tenderDescription: tender.description || '',
+    sheetDescription: sheetDescription,
+    defaultSheetDescription: defaultSheetDescription,
+    spacedTenderNumber: formatSpacedTenderNumber(tender.tender_number),
+    sheetType: sheetType,
+    bidSecurityAmount: bidSecurityAmount,
+    footerText: footerText,
+    descriptionRowA: descriptionRowA,
+    descriptionRowB: descriptionRowB,
+    items: items,
+    locationRows: locationRows,
+    totalRowLabel: totalRowLabel,
+    companyHeading: companyHeading,
+    openingDate: openingDate,
+    openingDateFormatted: formatDotDate(openingDate),
+    openingTime: openingTime,
+    tableColumns: tableColumns,
+    rowCount: rowCount,
+    lotCount: lotCount,
+    orientation: orientation,
+    committee: committee,
+    tecCommitteeFallback: tecCommitteeFallback,
+    bidders: bidders,
+    generatedBy: saved?.generated_by || '',
+    generatedAt: saved?.generated_at || null,
+    isSaved: Boolean(saved)
+  };
+}
+
+/**
+ * GET /api/tenders/:id/opening-sheet
+ */
+exports.getOpeningSheet = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(404).json({ message: 'Tender not found' });
+    }
+
+    const data = await getMergedOpeningSheetData(id);
+    if (!data) {
+      return res.status(404).json({ message: 'Tender not found' });
+    }
+
+    return res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * PUT /api/tenders/:id/opening-sheet
+ */
+exports.saveOpeningSheet = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(404).json({ message: 'Tender not found' });
+    }
+
+    const tender = await Record.findById(id);
+    if (!tender) {
+      return res.status(404).json({ message: 'Tender not found' });
+    }
+
+    const {
+      sheetType = 'building_rental',
+      bidSecurityAmount,
+      footerText,
+      descriptionRowA,
+      descriptionRowB,
+      items,
+      locationRows,
+      totalRowLabel,
+      companyHeading,
+      sheetDescription,
+      openingDate,
+      openingTime,
+      tableColumns,
+      rowCount,
+      lotCount,
+      committee,
+      bidders
+    } = req.body;
+
+    // 1. Sheet Type validation
+    const validSheetType = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply'].includes(sheetType)
+      ? sheetType
+      : 'building_rental';
+
+    const tplConfig = openingConfig.TEMPLATES[validSheetType] || openingConfig.TEMPLATES.building_rental;
+
+    // 2. Date validation
+    let parsedOpeningDate = openingDate ? new Date(openingDate) : null;
+    if (openingDate && isNaN(parsedOpeningDate.getTime())) {
+      return res.status(400).json({ message: 'Invalid Opening Date format.' });
+    }
+
+    // 3. Row count validation (1-6 for janitorial, 1-8 for security, 1-10 for vehicle/lot_wise, 1-12 for building)
+    const maxRows = tplConfig.maxRowCount || 12;
+    const minRows = tplConfig.minRowCount || 1;
+    let parsedRowCount = parseInt(rowCount, 10);
+    // If rowCount not provided but bidders array exists, derive rowCount from bidders count
+    if (isNaN(parsedRowCount) && Array.isArray(bidders)) {
+      parsedRowCount = Math.max(minRows, Math.min(maxRows, bidders.length));
+    }
+    if (isNaN(parsedRowCount) || parsedRowCount < minRows || parsedRowCount > maxRows) {
+      const unit = ['security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids'].includes(validSheetType) ? 'blocks' : 'rows';
+      return res.status(400).json({
+        message: `Number of bidder ${unit} must be between ${minRows} and ${maxRows}.`
+      });
+    }
+
+    // Lot count validation for lot_wise_bids
+    let parsedLotCount = 6;
+    if (validSheetType === 'lot_wise_bids') {
+      const minLots = tplConfig.minLotCount || 1;
+      const maxLots = tplConfig.maxLotCount || 20;
+      parsedLotCount = parseInt(lotCount, 10);
+      if (isNaN(parsedLotCount) || parsedLotCount < minLots || parsedLotCount > maxLots) {
+        return res.status(400).json({
+          message: `Number of lots must be between ${minLots} and ${maxLots}.`
+        });
+      }
+    }
+
+    // 4. Table columns validation (for Building Rental only; Vehicle, Security and Janitorial are fixed)
+    let cleanedColumns = tplConfig.defaultColumns || openingConfig.defaultColumns;
+    if (validSheetType === 'building_rental') {
+      if (!Array.isArray(tableColumns) || tableColumns.length < openingConfig.minColumns || tableColumns.length > openingConfig.maxColumns) {
+        return res.status(400).json({
+          message: `Table columns must be between ${openingConfig.minColumns} and ${openingConfig.maxColumns}.`
+        });
+      }
+      cleanedColumns = tableColumns.map(c => String(c || '').trim()).filter(Boolean);
+      if (cleanedColumns.length !== tableColumns.length) {
+        return res.status(400).json({ message: 'Column titles cannot be empty.' });
+      }
+    }
+
+    // 5. Committee validation (1-5 rows with non-empty names)
+    if (!Array.isArray(committee) || committee.length < openingConfig.minCommitteeRows || committee.length > openingConfig.maxCommitteeRows) {
+      return res.status(400).json({
+        message: `Committee must have between ${openingConfig.minCommitteeRows} and ${openingConfig.maxCommitteeRows} members.`
+      });
+    }
+
+    const cleanedCommittee = [];
+    for (let i = 0; i < committee.length; i++) {
+      const m = committee[i];
+      const name = String(m?.name || '').trim();
+      const designation = String(m?.designation || '').trim();
+      if (!name) {
+        return res.status(400).json({
+          message: `Committee member #${i + 1} name cannot be empty.`
+        });
+      }
+      cleanedCommittee.push({
+        name,
+        designation,
+        order: i + 1
+      });
+    }
+
+    // Cleaned items if materials_supply
+    let cleanedItems = [];
+    if (Array.isArray(items) && items.length > 0) {
+      cleanedItems = items.map(it => ({
+        description: String(it?.description || '').trim(),
+        qty: String(it?.qty || '').trim(),
+        unit: String(it?.unit || 'Nos').trim()
+      }));
+    } else if (tplConfig.defaultItems) {
+      cleanedItems = tplConfig.defaultItems.map(it => ({
+        description: it.description,
+        qty: it.qty,
+        unit: it.unit
+      }));
+    }
+
+    // Cleaned location rows if janitorial_services
+    let cleanedLocationRows = [];
+    if (Array.isArray(locationRows) && locationRows.length > 0) {
+      cleanedLocationRows = locationRows.map(r => ({
+        name: String(r?.name || '').trim(),
+        janitors: String(r?.janitors || '').trim(),
+        supervisors: String(r?.supervisors || '').trim(),
+        days_per_month: String(r?.daysPerMonth || r?.days_per_month || '26').trim()
+      }));
+    } else if (tplConfig.defaultLocationRows) {
+      cleanedLocationRows = tplConfig.defaultLocationRows.map(r => ({
+        name: r.name,
+        janitors: r.janitors,
+        supervisors: r.supervisors,
+        days_per_month: r.daysPerMonth
+      }));
+    }
+
+    const validOpeningTime = String(openingTime || openingConfig.defaultOpeningTime).trim();
+    const validBidSecurity = String(bidSecurityAmount || tplConfig.defaultBidSecurityAmount || '5,000/-').trim();
+    const validFooterText = String(footerText || tplConfig.defaultFooterText || 'WPSII').trim();
+    const validDescA = String(descriptionRowA || tplConfig.defaultDescriptionRowA || 'Per Person per 12 hr. shift Without firearms').trim();
+    const validDescB = String(descriptionRowB || tplConfig.defaultDescriptionRowB || 'Total amount for 366 days & 4 Units(Excluding Taxes)').trim();
+    const validTotalRowLabel = String(totalRowLabel || tplConfig.defaultTotalRowLabel || '').trim();
+    const validCompanyHeading = String(companyHeading || tplConfig.defaultCompanyHeading || tplConfig.companyHeading || '').trim();
+    const validSheetDescription = sheetDescription !== undefined && sheetDescription !== null ? String(sheetDescription).trim() : '';
+
+    const updateDoc = {
+      tender_id: tender._id,
+      sheet_type: validSheetType,
+      bid_security_amount: validBidSecurity,
+      footer_text: validFooterText,
+      description_row_a: validDescA,
+      description_row_b: validDescB,
+      items: cleanedItems,
+      location_rows: cleanedLocationRows,
+      total_row_label: validTotalRowLabel,
+      company_heading: validCompanyHeading,
+      sheet_description: validSheetDescription,
+      opening_date: parsedOpeningDate,
+      opening_time: validOpeningTime,
+      table_columns: cleanedColumns,
+      row_count: parsedRowCount,
+      lot_count: parsedLotCount,
+      orientation: 'landscape',
+      committee: cleanedCommittee,
+      bidders: Array.isArray(bidders) ? bidders : [],
+      generated_by: req.user?.email || req.user?.name || 'Clerk 1',
+      generated_at: new Date()
+    };
+
+    await TenderOpeningSheet.findOneAndUpdate(
+      { tender_id: tender._id },
+      { $set: updateDoc },
+      { new: true, upsert: true }
+    );
+
+    // Keep tender.bidders and tender.opening_sheet_data.bidders synchronized so there are no disconnected copies
+    if (Array.isArray(bidders)) {
+      tender.bidders = bidders;
+      if (!tender.opening_sheet_data) {
+        tender.opening_sheet_data = {};
+      }
+      tender.opening_sheet_data.bidders = bidders;
+      tender.markModified('bidders');
+      tender.markModified('opening_sheet_data');
+      await tender.save().catch(err => console.error('Error syncing tender bidders:', err.message));
+    }
+
+    // Audit log entry
+    await AuditLog.create({
+      user: req.user?.name || req.user?.email || 'System',
+      type: 'save',
+      message: `Saved Tender Opening Sheet (${validSheetType}) for Tender ${tender.tender_number}`
+    }, req).catch(err => console.error('AuditLog error:', err.message));
+
+    const merged = await getMergedOpeningSheetData(tender._id);
+    return res.json({
+      message: 'Tender Opening Sheet saved successfully.',
+      data: merged
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * Prepares merged data for opening sheet from DB or overrides from client request body
+ */
+function buildOpeningSheetDataFromInput(baseData, input = {}) {
+  const tplConfig = openingConfig.TEMPLATES[input.sheetType || baseData.sheetType] || openingConfig.TEMPLATES.building_rental;
+  const sheetType = input.sheetType || baseData.sheetType;
+
+  const validOpeningDate = input.openingDate !== undefined ? (input.openingDate ? new Date(input.openingDate) : null) : baseData.openingDate;
+
+  return {
+    ...baseData,
+    sheetType: sheetType,
+    bidSecurityAmount: input.bidSecurityAmount !== undefined ? String(input.bidSecurityAmount).trim() : baseData.bidSecurityAmount,
+    companyHeading: input.companyHeading !== undefined ? String(input.companyHeading).trim() : baseData.companyHeading,
+    sheetDescription: input.sheetDescription !== undefined ? String(input.sheetDescription).trim() : baseData.sheetDescription,
+    footerText: input.footerText !== undefined ? String(input.footerText).trim() : baseData.footerText,
+    descriptionRowA: input.descriptionRowA !== undefined ? String(input.descriptionRowA).trim() : baseData.descriptionRowA,
+    descriptionRowB: input.descriptionRowB !== undefined ? String(input.descriptionRowB).trim() : baseData.descriptionRowB,
+    totalRowLabel: input.totalRowLabel !== undefined ? String(input.totalRowLabel).trim() : baseData.totalRowLabel,
+    openingTime: input.openingTime !== undefined ? String(input.openingTime).trim() : baseData.openingTime,
+    openingDate: validOpeningDate,
+    openingDateFormatted: formatDotDate(validOpeningDate),
+    rowCount: input.rowCount !== undefined
+      ? parseInt(input.rowCount, 10)
+      : (Array.isArray(input.bidders) && input.bidders.length > 0 ? input.bidders.length : baseData.rowCount),
+    lotCount: input.lotCount !== undefined ? parseInt(input.lotCount, 10) : (baseData.lotCount || 6),
+    tableColumns: Array.isArray(input.tableColumns) && input.tableColumns.length >= 2 ? input.tableColumns : baseData.tableColumns,
+    committee: Array.isArray(input.committee) && input.committee.length > 0 ? input.committee : baseData.committee,
+    bidders: Array.isArray(input.bidders) ? input.bidders : baseData.bidders,
+    items: Array.isArray(input.items) && input.items.length > 0
+      ? input.items.map(it => ({
+          description: String(it.description || '').trim(),
+          qty: String(it.qty || '').trim(),
+          unit: String(it.unit || 'Nos').trim()
+        }))
+      : (baseData.items || (tplConfig.defaultItems ? tplConfig.defaultItems.map(it => ({ ...it })) : [])),
+    locationRows: Array.isArray(input.locationRows) && input.locationRows.length > 0
+      ? input.locationRows.map(r => ({
+          name: String(r.name || '').trim(),
+          janitors: String(r.janitors || '').trim(),
+          supervisors: String(r.supervisors || '').trim(),
+          daysPerMonth: String(r.daysPerMonth || r.days_per_month || '26').trim()
+        }))
+      : (baseData.locationRows || [])
+  };
+}
+
+/**
+ * GET /api/tenders/:id/opening-sheet/download?format=pdf|docx
+ * POST /api/tenders/:id/opening-sheet/download?format=pdf|docx
+ */
+exports.downloadOpeningSheet = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const format = (req.query.format || req.body?.format || 'pdf').toLowerCase();
+
+    if (!['pdf', 'docx'].includes(format)) {
+      return res.status(400).json({ message: 'Invalid format. Allowed formats: pdf, docx' });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(404).json({ message: 'Tender not found' });
+    }
+
+    let sheetData = await getMergedOpeningSheetData(id);
+    if (!sheetData) {
+      return res.status(404).json({ message: 'Tender not found' });
+    }
+
+    // Merge incoming query/body sheetType & overrides so download strictly matches currently selected template & form state
+    const inputOverrides = { ...(req.query || {}), ...(req.body || {}) };
+    if (inputOverrides.sheetType) {
+      const allowedSheetTypes = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply'];
+      if (!allowedSheetTypes.includes(inputOverrides.sheetType)) {
+        return res.status(400).json({ message: `Unknown sheet type: ${inputOverrides.sheetType}` });
+      }
+    }
+
+    sheetData = buildOpeningSheetDataFromInput(sheetData, inputOverrides);
+
+    const sanitizedTenderNum = (sheetData.tenderNumber || 'Tender').replace(/[\/\\:]/g, '-');
+    const filename = `Opening_Sheet_${sanitizedTenderNum}.${format}`;
+
+    // Audit log entry
+    await AuditLog.create({
+      user: req.user?.name || req.user?.email || 'System',
+      type: 'download',
+      message: `Downloaded Tender Opening Sheet (${sheetData.sheetType}) for Tender ${sheetData.tenderNumber} (${format.toUpperCase()})`
+    }, req).catch(err => console.error('AuditLog error:', err.message));
+
+    if (format === 'pdf') {
+      const pdfBuffer = await generateOpeningSheetPdf(sheetData);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Content-Length', pdfBuffer.length);
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+      return res.end(pdfBuffer);
+    } else {
+      const docxBuffer = await generateOpeningSheetDocx(sheetData);
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Content-Length', docxBuffer.length);
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+      return res.end(docxBuffer);
+    }
+  } catch (err) {
+    console.error('Download opening sheet error:', err);
+    return res.status(500).json({
+      message: err.message || 'Failed to generate opening sheet export.'
+    });
+  }
+};
+
+/**
+ * POST /api/tenders/:id/opening-sheet/export-and-save
+ * Generates official opening sheet (PDF/DOCX), saves versioned document in tender attachments,
+ * and streams the file back to the clerk.
+ */
+exports.exportAndSaveOpeningSheet = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const format = (req.query.format || req.body?.format || 'pdf').toLowerCase();
+
+    if (!['pdf', 'docx'].includes(format)) {
+      return res.status(400).json({ message: 'Invalid format. Allowed formats: pdf, docx' });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(404).json({ message: 'Tender not found' });
+    }
+
+    const record = await Record.findById(id);
+    if (!record) {
+      return res.status(404).json({ message: 'Tender record not found' });
+    }
+
+    let sheetData = await getMergedOpeningSheetData(id);
+    if (!sheetData) {
+      return res.status(404).json({ message: 'Tender not found' });
+    }
+
+    const inputOverrides = { ...(req.query || {}), ...(req.body || {}) };
+    if (inputOverrides.sheetType) {
+      const allowedSheetTypes = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply'];
+      if (!allowedSheetTypes.includes(inputOverrides.sheetType)) {
+        return res.status(400).json({ message: `Unknown sheet type: ${inputOverrides.sheetType}` });
+      }
+    }
+
+    sheetData = buildOpeningSheetDataFromInput(sheetData, inputOverrides);
+
+    // Generate binary buffer
+    const buffer = format === 'pdf'
+      ? await generateOpeningSheetPdf(sheetData)
+      : await generateOpeningSheetDocx(sheetData);
+
+    const mimeType = format === 'pdf'
+      ? 'application/pdf'
+      : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+    // Compute next version number for this sheet type on this tender
+    const sanitizedTenderNum = (sheetData.tenderNumber || record.tender_number || 'Tender').replace(/[\/\\:\s]/g, '-');
+    const typeLabel = (sheetData.sheetType || 'Opening_Sheet').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+    // Count existing opening sheet documents for this record to establish version N
+    const existingDocs = await RecordDocument.find({
+      record_id: record._id,
+      file_name: new RegExp(`^Opening_Sheet_${typeLabel}_`, 'i')
+    });
+    const versionNum = existingDocs.length + 1;
+
+    // File naming format: Opening_Sheet_<Type>_<tender-no-with-dashes>_v<N>.<ext>
+    const finalFileName = `Opening_Sheet_${typeLabel}_${sanitizedTenderNum}_v${versionNum}.${format}`;
+
+    // Storage path: uploads/tender-documents/<recordId>/
+    const recordFolder = path.join(UPLOAD_ROOT, record._id.toString());
+    await fs.mkdir(recordFolder, { recursive: true });
+
+    const storageFilename = `${finalFileName.replace(/\.[^/.]+$/, '')}_${Date.now()}.${format}`;
+    const absolutePath = path.join(recordFolder, storageFilename);
+
+    await fs.writeFile(absolutePath, buffer);
+
+    const relativePath = path
+      .join('tender-documents', record._id.toString(), storageFilename)
+      .replace(/\\/g, '/');
+
+    // Create record document in system
+    const savedDoc = await RecordDocument.create({
+      record_id: record._id,
+      file_name: finalFileName,
+      file_path: relativePath,
+      file_size: buffer.length,
+      mime_type: mimeType,
+      uploaded_at: new Date()
+    });
+
+    // Audit log
+    await AuditLog.create({
+      user: req.user?.name || req.user?.email || 'System',
+      type: 'export',
+      message: `Exported and saved Opening Sheet (${sheetData.sheetType}) v${versionNum} for Tender ${sheetData.tenderNumber}`
+    }, req).catch(err => console.error('AuditLog error:', err.message));
+
+    // Send file download with headers containing document metadata
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Disposition', `attachment; filename="${finalFileName}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.setHeader('X-Document-Id', savedDoc._id.toString());
+    res.setHeader('X-Document-Version', String(versionNum));
+    res.setHeader('X-Document-Name', finalFileName);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Document-Id, X-Document-Version, X-Document-Name');
+    return res.end(buffer);
+
+  } catch (err) {
+    console.error('Export and save opening sheet error:', err);
+    return res.status(500).json({
+      message: err.message || 'Failed to export and save opening sheet.'
+    });
+  }
+};

@@ -1,0 +1,502 @@
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   PRINT STYLES FOR OFFICIAL LETTERS (BEC, BID BOND EXTEND, PERF BOND EXTEND)
+   When printing on letter pages (body.bec-letter-page, body.bid-bond-extend-page,
+   body.perf-bond-extend-page), isolate only the letter paper containers.
+   Setting @page margin: 0 hides browser-injected header/footer margins (URL,
+   date, title, page numbers). Margins are recreated as padding inside the 210mm x 297mm letter.
+   ═════════════════════════════════════════════════════════════════════════════ */
+@media print {
+  /* Scoped @page for letter pages */
+  @page {
+    size: A4 portrait;
+    margin: 0 !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 210mm !important;
+    min-width: 210mm !important;
+    max-width: 210mm !important;
+    height: 100% !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Hide app shell, sidebar, headers, background overlays, action buttons and form elements */
+  body.bec-letter-page aside,
+  body.bec-letter-page header,
+  body.bec-letter-page nav,
+  body.bec-letter-page .print-hide,
+  body.bec-letter-page .no-print,
+  body.bec-letter-page #bec-letter-form-col,
+  body.bec-letter-page #bec-letter-preview-header,
+  body.bec-letter-page .fixed,
+  body.bec-letter-page [role="alert"],
+  body.bid-bond-extend-page aside,
+  body.bid-bond-extend-page header,
+  body.bid-bond-extend-page nav,
+  body.bid-bond-extend-page .print-hide,
+  body.bid-bond-extend-page .no-print,
+  body.bid-bond-extend-page .fixed,
+  body.bid-bond-extend-page [role="alert"],
+  body.perf-bond-extend-page aside,
+  body.perf-bond-extend-page header,
+  body.perf-bond-extend-page nav,
+  body.perf-bond-extend-page .print-hide,
+  body.perf-bond-extend-page .no-print,
+  body.perf-bond-extend-page .fixed,
+  body.perf-bond-extend-page [role="alert"] {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Remove backgrounds, borders, shadows on ancestors */
+  body.bec-letter-page,
+  body.bec-letter-page *,
+  body.bid-bond-extend-page,
+  body.bid-bond-extend-page *,
+  body.perf-bond-extend-page,
+  body.perf-bond-extend-page * {
+    background-image: none !important;
+    text-shadow: none !important;
+  }
+
+  body.bec-letter-page div,
+  body.bec-letter-page main,
+  body.bid-bond-extend-page div,
+  body.bid-bond-extend-page main,
+  body.perf-bond-extend-page div,
+  body.perf-bond-extend-page main {
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: transparent !important;
+  }
+
+  body.bec-letter-page main,
+  body.bid-bond-extend-page main,
+  body.perf-bond-extend-page main {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 210mm !important;
+    max-width: 210mm !important;
+    display: block !important;
+  }
+
+  body.bec-letter-page .grid,
+  body.bid-bond-extend-page .grid,
+  body.perf-bond-extend-page .grid {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+
+  body.bec-letter-page .lg\:col-span-6,
+  body.bid-bond-extend-page .lg\:col-span-7,
+  body.perf-bond-extend-page .lg\:col-span-7 {
+    width: 210mm !important;
+    max-width: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    position: static !important;
+    top: auto !important;
+    display: block !important;
+  }
+
+  /* ── BEC APPOINTMENT LETTER CONTAINER ── */
+  #bec-letter-print-area {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    visibility: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding-top: 20mm !important;
+    padding-bottom: 12.5mm !important;
+    padding-left: 25mm !important;
+    padding-right: 22mm !important;
+    width: 210mm !important;
+    max-width: 210mm !important;
+    height: 296.5mm !important;
+    max-height: 296.5mm !important;
+    min-height: 296.5mm !important;
+    box-sizing: border-box !important;
+    position: relative !important;
+    overflow: hidden !important;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 12pt !important;
+    line-height: 1.35 !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #bec-letter-print-area hr {
+    border-color: #000000 !important;
+    width: 100% !important;
+  }
+
+  /* Prevent awkward page breaks in BEC letter */
+  #bec-letter-print-area .print-avoid-break,
+  #bec-letter-print-area .bec-signatory-block,
+  #bec-letter-print-area .bec-copy-to-block,
+  #bec-letter-print-area .bec-members-block {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  /* Pin footer to bottom of page */
+  #bec-letter-print-area .letter-page-footer,
+  .bond-letter-print-page .letter-page-footer,
+  #bid-bond-extend-print-sheet .letter-page-footer {
+    width: 100% !important;
+    margin-top: auto !important;
+    padding-top: 4px !important;
+    border-top: 0.5pt solid #64748b !important;
+    text-align: center !important;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 8pt !important;
+    line-height: 1.25 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* ── BOND EXTEND LETTER CONTAINERS (BID BOND & PERFORMANCE BOND) ── */
+  /* Hide the single-screen preview container in print when multi-print container is present */
+  .has-multi-print-letters #bid-bond-extend-print-sheet {
+    display: none !important;
+  }
+
+  /* Single letter print or default sheet */
+  #bid-bond-extend-print-sheet,
+  .bond-letter-print-page {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    visibility: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding-top: 20mm !important;
+    padding-bottom: 12.5mm !important;
+    padding-left: 25.4mm !important;
+    padding-right: 25.4mm !important;
+    width: 210mm !important;
+    max-width: 210mm !important;
+    height: 296.5mm !important;
+    max-height: 296.5mm !important;
+    min-height: 296.5mm !important;
+    box-sizing: border-box !important;
+    position: relative !important;
+    overflow: hidden !important;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 12pt !important;
+    line-height: 1.35 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .bond-letter-print-page {
+    page-break-after: always !important;
+    break-after: page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .bond-letter-print-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  .bond-letter-print-page .bond-signatory-block,
+  .bond-letter-print-page .bond-copy-block {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+}
+
+
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
+:root {
+  --sidebar-w: 260px;
+  --header-h: 56px;
+  --card-h: 115px;
+  --chart-h: 290px;
+
+  --sidebar-width: 260px;
+  --header-height: 56px;
+  --page-padding-x: 24px;
+  --page-padding-y: 18px;
+  --card-padding: 16px;
+  --gap: 16px;
+  --font-nav: 14px;
+  --font-section-heading: 11px;
+  --font-label: 13px;
+  --font-body: 14px;
+  --font-card-title: 16px;
+  --font-page-title: 20px;
+  --font-stat-value: 24px;
+  --input-height: 40px;
+  --button-height: 38px;
+  --icon-size: 18px;
+  --radius: 12px;
+
+  --page-padding: 20px;
+  --card-gap: 18px;
+  --table-row-height: 42px;
+  --radius-compact: 12px;
+
+  --app-background: url('./assets/tender-background.webp');
+  --app-background-png: url('./assets/tender-background.png');
+  --brand-maroon: #8B0A2B;
+  --brand-maroon-dark: #6B0720;
+  --brand-maroon-light: #A50D32;
+  --brand-gold: #F5B700;
+  --brand-gold-soft: #FFE08A;
+  --brand-cream: #FFF6E5;
+  --sidebar-bg: linear-gradient(180deg, #6B0720 0%, #8B0A2B 60%, #5A0519 100%);
+  --sidebar-text: rgba(255, 255, 255, 0.88);
+  --sidebar-active-bg: linear-gradient(90deg, #F5B700, #FFD24D);
+  --sidebar-active-text: #5A0519;
+  --button-primary: linear-gradient(135deg, #8B0A2B 0%, #A50D32 100%);
+  --button-primary-hover: linear-gradient(135deg, #A50D32 0%, #B8143C 100%);
+}
+
+/* Thin sidebar scrollbar with translucent gold thumb */
+.sidebar-scrollbar::-webkit-scrollbar {
+  width: 5px;
+}
+.sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(245, 183, 0, 0.35);
+  border-radius: 9999px;
+}
+.sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 183, 0, 0.65);
+}
+
+/* Header role badge: soft gold chip (background #FFF1C2, text #7A5600, border #FFE08A) */
+header .rounded-full.border-slate-200 {
+  background-color: #FFF1C2 !important;
+  color: #7A5600 !important;
+  border-color: #FFE08A !important;
+}
+
+.edl-glass-card {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 1.25rem 2.8rem -0.625rem rgba(10, 25, 60, 0.25), 0 0 1px 1px rgba(255, 255, 255, 0.6);
+  border-radius: clamp(1rem, 2vw, 1.75rem);
+}
+
+.app-background-cover {
+  background-image: var(--app-background);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  background-color: #0a4cb5;
+  min-height: 100dvh;
+}
+
+@media (max-width: 768px) {
+  .app-background-cover {
+    background-size: cover;
+    background-position: 30% center;
+    background-attachment: scroll;
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
+
+  /* Custom scrollbar for a cleaner look */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-slate-300 rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-400;
+  }
+}
+
+/* Smooth fade in animation for page transitions */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-in {
+  animation: fadeIn 0.3s ease-out forwards;
+}
+
+.fade-in {
+  animation: fadeIn 0.3s ease-out forwards;
+}
+
+/* Welcome page staggered entrance animations */
+@keyframes welcomeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.welcome-animate {
+  opacity: 0;
+  animation: welcomeSlideUp 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-animate {
+    opacity: 1;
+    animation: none;
+    transform: none;
+  }
+}
+
+/* Zoom in animation for modals */
+@keyframes zoomIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.zoom-in-95 {
+  animation: zoomIn 0.2s ease-out forwards;
+}
+
+/* =========================================================
+   REPORT TABLE GRID (Clean, normal table with thin 1px black borders)
+   ========================================================= */
+.report-table-container {
+  border: 1px solid #000000;
+  border-radius: 0.25rem;
+  overflow: auto;
+  background-color: #ffffff;
+}
+
+/* Slim scrollbar for report table container so borders stay clean */
+.report-table-container::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.report-table-container::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+.report-table-container::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+
+.report-table-container::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse !important;
+  border-spacing: 0;
+  border: 1px solid #000000 !important;
+  font-size: 0.75rem; /* 12px */
+  line-height: 1.25rem;
+  background-color: #ffffff;
+}
+
+.report-table thead tr {
+  background-color: #f3f4f6;
+}
+
+.report-table th {
+  border: 1px solid #000000 !important;
+  padding: 6px 8px;
+  font-weight: 600; /* semi-bold at most, not heavy */
+  text-align: center;
+  vertical-align: middle;
+  background-color: #f3f4f6;
+  color: #000000;
+  /* Thin 1px box shadow to preserve 1px line when sticky */
+  box-shadow: inset 0 1px 0 #000000, inset 0 -1px 0 #000000, inset 1px 0 0 #000000, inset -1px 0 0 #000000;
+}
+
+.report-table td {
+  border: 1px solid #000000 !important;
+  padding: 6px 8px;
+  vertical-align: middle;
+  font-weight: 400; /* normal weight */
+  color: #111827; /* normal dark text */
+  min-height: 26px;
+}
+
+.report-table tr {
+  min-height: 26px;
+}
+
+.report-table tbody tr:hover td {
+  background-color: #f9fafb; /* very subtle light hover */
+}
+

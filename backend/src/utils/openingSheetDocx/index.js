@@ -1,0 +1,54 @@
+const { Document, Packer } = require('docx');
+const { getA4LandscapeSectionProperties } = require('./shared');
+const { buildBuildingRentalDocx } = require('./buildingRental');
+const { buildVehicleHiringDocx } = require('./vehicleHiring');
+const { buildSecurityServicesDocx } = require('./securityServices');
+const { buildJanitorialServicesDocx } = require('./janitorialServices');
+const { buildMaterialsSupplyDocx } = require('./materialsSupply');
+const { buildLotWiseBidsDocx } = require('./lotWiseBids');
+const { buildPolesSupplyDocx } = require('./polesSupply');
+
+const BUILDERS = {
+  building_rental: buildBuildingRentalDocx,
+  vehicle_hiring: buildVehicleHiringDocx,
+  security_services: buildSecurityServicesDocx,
+  janitorial_services: buildJanitorialServicesDocx,
+  materials_supply: buildMaterialsSupplyDocx,
+  lot_wise_bids: buildLotWiseBidsDocx,
+  poles_supply: buildPolesSupplyDocx
+};
+
+/**
+ * Main entry used by openingSheetController.
+ * Maps data.sheetType to the corresponding builder, creates an A4 Landscape Document,
+ * and returns a Buffer.
+ *
+ * @param {object} data
+ * @returns {Promise<Buffer>}
+ */
+async function generateOpeningSheetDocx(data = {}) {
+  const type = data.sheetType || 'building_rental';
+  const builder = BUILDERS[type];
+
+  if (!builder) {
+    throw new Error(`Unknown opening sheet type: ${type}`);
+  }
+
+  const paragraphs = builder(data);
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: getA4LandscapeSectionProperties(),
+        children: paragraphs
+      }
+    ]
+  });
+
+  return Packer.toBuffer(doc);
+}
+
+module.exports = {
+  generateOpeningSheetDocx,
+  BUILDERS
+};

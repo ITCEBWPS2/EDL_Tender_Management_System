@@ -1,0 +1,2259 @@
+const PDFDocument = require('pdfkit');
+
+/**
+ * Formats a Date object or string to "dd.mm.yyyy"
+ */
+function formatDotDate(dateVal) {
+  if (!dateVal) return '';
+  const d = new Date(dateVal);
+  if (isNaN(d.getTime())) return String(dateVal);
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const year = d.getFullYear();
+  return `${day}.${month}.${year}`;
+}
+
+/**
+ * Formats tender number formatted e.g. "WPSII / T/ 2026 / 076"
+ */
+function formatTenderNumberForSheet(tenderNumber) {
+  if (!tenderNumber) return '';
+  const parts = tenderNumber.split('/').map(p => p.trim());
+  if (parts.length >= 4) {
+    return `${parts[0]} / ${parts[1]}/ ${parts[2]} / ${parts[3]}`;
+  }
+  return parts.join(' / ');
+}
+
+/**
+ * Generates Building Rental Opening Sheet PDF (A4 Landscape)
+ */
+function renderBuildingRentalPdf(doc, data, metrics) {
+  const { marginLeftRight, marginTopBottom, contentWidth, pageHeight } = metrics;
+  const fontRegular = 'Times-Roman';
+  const fontBold = 'Times-Bold';
+  const fontItalic = 'Times-Italic';
+  const fontBoldItalic = 'Times-BoldItalic';
+
+  // 1. Top Block
+  const labelX = marginLeftRight;
+  const colonX = marginLeftRight + 210;
+  const valueX = colonX + 22;
+  const valueWidth = contentWidth - (valueX - labelX);
+
+  let curY = marginTopBottom + 6;
+  const formattedTenderNo = formatTenderNumberForSheet(data.tenderNumber);
+  const openingDateStr = formatDotDate(data.openingDate);
+  const openingDateTimeStr = `${openingDateStr} - ${data.openingTime || '10.00 A.M.'}`;
+
+  const topFields = [
+    { label: 'Name of the Tender', val: data.tenderDescription || '' },
+    { label: 'Tender No.', val: formattedTenderNo },
+    { label: 'Date & Time of the Opening', val: openingDateTimeStr }
+  ];
+
+  topFields.forEach(field => {
+    doc.fontSize(12).font(fontRegular);
+    doc.text(field.label, labelX, curY, { width: colonX - labelX - 5 });
+    doc.text(':', colonX, curY);
+
+    doc.font(fontBold);
+    const valHeight = doc.heightOfString(field.val, { width: valueWidth, lineGap: 1 });
+    doc.text(field.val, valueX, curY, { width: valueWidth, lineGap: 1 });
+    curY += Math.max(valHeight, 14) + 10;
+  });
+
+  curY += 8;
+
+  // 2. Bidders Table
+  const columns = Array.isArray(data.tableColumns) && data.tableColumns.length >= 2
+    ? data.tableColumns
+    : ['Name & Address of the Bidder', 'Monthly Rental', 'No. of saft.', 'Remarks'];
+
+  const colCount = columns.length;
+  const serialColWidth = 53;
+  const remainingWidth = contentWidth - serialColWidth;
+
+  const otherColWidths = [];
+  if (colCount === 4) {
+    otherColWidths.push(remainingWidth * (38 / 93));
+    otherColWidths.push(remainingWidth * (17 / 93));
+    otherColWidths.push(remainingWidth * (17 / 93));
+    otherColWidths.push(remainingWidth * (21 / 93));
+  } else if (colCount === 2) {
+    otherColWidths.push(remainingWidth * 0.60, remainingWidth * 0.40);
+  } else if (colCount === 3) {
+    otherColWidths.push(remainingWidth * 0.46, remainingWidth * 0.27, remainingWidth * 0.27);
+  } else {
+    const firstCol = remainingWidth * 0.35;
+    const perOther = (remainingWidth - firstCol) / (colCount - 1);
+    otherColWidths.push(firstCol);
+    for (let i = 1; i < colCount; i++) otherColWidths.push(perOther);
+  }
+
+  const allColWidths = [serialColWidth, ...otherColWidths];
+  const headerHeight = 34;
+  const totalRows = Math.max(1, Math.min(12, parseInt(data.rowCount, 10) || 3));
+
+  let rowHeight = 68;
+  if (totalRows === 4) rowHeight = 54;
+  else if (totalRows >= 5) rowHeight = 44;
+
+  function drawTableHeader(y) {
+    doc.lineWidth(1).strokeColor('#000000');
+    let x = labelX;
+    doc.rect(x, y, allColWidths[0], headerHeight).stroke();
+    x += allColWidths[0];
+
+    for (let i = 0; i < colCount; i++) {
+      const w = allColWidths[i + 1];
+      doc.rect(x, y, w, headerHeight).stroke();
+      doc.fontSize(11).font(fontBoldItalic);
+      doc.text(columns[i], x + 4, y + 10, { width: w - 8, align: 'center' });
+      x += w;
+    }
+  }
+
+  function drawTableRow(y, rowIndex, rowData) {
+    doc.lineWidth(1).strokeColor('#000000');
+    let x = labelX;
+    doc.rect(x, y, allColWidths[0], rowHeight).stroke();
+    const serialText = rowData ? String(rowIndex + 1) : '';
+    if (serialText) {
+      doc.fontSize(11).font(fontRegular);
+      doc.text(serialText, x, y + (rowHeight / 2) - 6, { width: allColWidths[0], align: 'center' });
+    }
+    x += allColWidths[0];
+
+    for (let i = 0; i < colCount; i++) {
+      const w = allColWidths[i + 1];
+      doc.rect(x, y, w, rowHeight).stroke();
+      const cellText = rowData && rowData[i] ? String(rowData[i]) : '';
+      if (cellText) {
+        doc.fontSize(11).font(fontRegular);
+        const isNumeric = /^[0-9,.]+(?:\s*(?:LKR|sqft|saft))?$/i.test(cellText.trim());
+        doc.text(cellText, x + 6, y + 8, { width: w - 12, align: isNumeric ? 'right' : 'left' });
+      }
+      x += w;
+    }
+  }
+
+  drawTableHeader(curY);
+  curY += headerHeight;
+
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  for (let r = 0; r < totalRows; r++) {
+    const committeeBlockSpace = 130;
+    const isNearBottom = curY + rowHeight > pageHeight - marginTopBottom - (r === totalRows - 1 ? committeeBlockSpace : 20);
+
+    if (isNearBottom) {
+      doc.addPage();
+      curY = marginTopBottom + 6;
+      drawTableHeader(curY);
+      curY += headerHeight;
+    }
+
+    const bData = bidders[r] || null;
+    let cellValues = null;
+    if (bData) {
+      if (Array.isArray(bData)) cellValues = bData;
+      else if (typeof bData === 'object') {
+        cellValues = [
+          bData.nameAndAddress || bData.name || '',
+          bData.monthlyRental || bData.quotedPrice || '',
+          bData.sqft || bData.saft || bData.deliveryPeriod || '',
+          bData.remarks || ''
+        ];
+      }
+    }
+    drawTableRow(curY, r, cellValues);
+    curY += rowHeight;
+  }
+
+  // 3. Committee Block
+  curY += 23;
+  if (curY + 120 > pageHeight - marginTopBottom) {
+    doc.addPage();
+    curY = marginTopBottom + 6;
+  }
+
+  doc.fontSize(12).font(fontBold);
+  doc.text('Tender Opening Committee:', labelX, curY);
+  curY += 22;
+
+  const commCol1X = labelX;
+  const commCol1W = 35;
+  const commCol2X = commCol1X + commCol1W;
+  const commCol2W = 230;
+  const commCol3X = commCol2X + commCol2W + 20;
+  const commCol3W = 230;
+  const commCol4X = commCol3X + commCol3W + 20;
+  const commCol4W = contentWidth - (commCol4X - labelX);
+
+  const committeeHeaders = [
+    { title: 'Name', x: commCol2X },
+    { title: 'Designation', x: commCol3X },
+    { title: 'Signature', x: commCol4X }
+  ];
+
+  committeeHeaders.forEach(ch => {
+    doc.fontSize(11.5).font(fontBoldItalic);
+    doc.text(ch.title, ch.x, curY);
+    const w = doc.widthOfString(ch.title);
+    doc.moveTo(ch.x, curY + 14).lineTo(ch.x + w, curY + 14).lineWidth(0.75).stroke('#000000');
+  });
+
+  curY += 26;
+  const committee = Array.isArray(data.committee) && data.committee.length > 0
+    ? data.committee
+    : [{ name: '', designation: '' }, { name: '', designation: '' }, { name: '', designation: '' }];
+
+  committee.slice(0, 5).forEach((member, idx) => {
+    doc.fontSize(11.5).font(fontBoldItalic);
+    doc.text(`${idx + 1}.`, commCol1X, curY);
+    doc.text(member.name || '', commCol2X, curY, { width: commCol2W - 5 });
+    doc.text(member.designation || '', commCol3X, curY, { width: commCol3W - 5 });
+    doc.font(fontRegular);
+    doc.text('.......................................................', commCol4X, curY, { width: commCol4W });
+    curY += 25.5;
+  });
+}
+
+/**
+ * Generates Vehicle Hiring Opening Sheet PDF (A4 Landscape, matching sheet 2.jpg)
+ */
+function renderVehicleHiringPdf(doc, data, metrics) {
+  const { marginLeftRight, marginTopBottom, contentWidth, pageHeight } = metrics;
+  const fontRegular = 'Times-Roman';
+  const fontBold = 'Times-Bold';
+  const fontItalic = 'Times-Italic';
+  const fontBoldItalic = 'Times-BoldItalic';
+
+  let curY = marginTopBottom + 2;
+
+  // 1. Heading: Centered, Bold, 14pt
+  doc.fontSize(14).font(fontBold);
+  doc.text('Electricity Distribution Lanka (Private) Limited', marginLeftRight, curY, {
+    width: contentWidth,
+    align: 'center'
+  });
+  curY += 22;
+
+  // 2. Top block: colons aligned, labels in capitals / small-caps style 10pt
+  const labelX = marginLeftRight;
+  const colonX = marginLeftRight + 210;
+  const valueX = colonX + 16;
+  const valueWidth = contentWidth - (valueX - labelX);
+
+  const formattedTenderNo = data.tenderNumber || '';
+  const openingDateStr = formatDotDate(data.openingDate);
+  const openingTimeStr = data.openingTime || '10.00A.M.';
+
+  // Line 1: TENDER NUMBER
+  doc.fontSize(10).font(fontRegular);
+  doc.text('TENDER NUMBER', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  doc.text(formattedTenderNo, valueX, curY, { width: valueWidth });
+  curY += 16;
+
+  // Line 2: DISCRIPTION OF THE TENDER (preserve exact spelling)
+  doc.fontSize(10).font(fontRegular);
+  doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  const descHeight = doc.heightOfString(data.tenderDescription || '', { width: valueWidth, lineGap: 1 });
+  doc.text(data.tenderDescription || '', valueX, curY, { width: valueWidth, lineGap: 1 });
+  curY += Math.max(descHeight, 13) + 4;
+
+  // Line 3: DATE & TIME OF THE OPENING : {time}      {date}
+  doc.fontSize(10).font(fontRegular);
+  doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  doc.text(openingTimeStr, valueX, curY);
+  doc.text(openingDateStr, valueX + 160, curY);
+  curY += 18;
+
+  // 3. Bidders Table (14 columns, 2-level header with merged groups)
+  const colWidths = [
+    32,   // 1. OFFER NO
+    115,  // 2. NAME & ADDRESS OF THE BIDDER
+    50,   // 3. DUPLICATE RECEIVED
+    48,   // 4. CAPITAL COST (CC)
+    48,   // 5. RUNNING COST (RC)
+    48,   // 6. FUEL ECONOMY ( e )
+    56,   // 7. BID PRICES PER.(2000KM)
+    52,   // 8. VEHICLE NO
+    52,   // 9. YEAR OF REGISTRA. (exact spelling)
+    52,   // 10. VEHICLE TYPE
+    48,   // 11. BANK / PIV
+    48,   // 12. BOND NO:
+    62,   // 13. BID BOND EXPIERD ON (exact spelling)
+    contentWidth - (32 + 115 + 50 + 48 + 48 + 48 + 56 + 52 + 52 + 52 + 48 + 48 + 62) // 14. NO OF PAGES (~45.89 pt)
+  ];
+
+  const headerR1H = 15;
+  const headerR2H = 22;
+  const totalHeaderH = headerR1H + headerR2H;
+
+  const totalRows = Math.max(1, Math.min(10, parseInt(data.rowCount, 10) || 3));
+  let rowHeight = 62;
+  if (totalRows === 4) rowHeight = 48;
+  else if (totalRows === 5) rowHeight = 38;
+  else if (totalRows > 5) rowHeight = 34;
+
+  const bidSecurityAmt = data.bidSecurityAmount || '5,000/-';
+
+  function drawVehicleHeader(y) {
+    doc.lineWidth(1).strokeColor('#000000');
+    let x = labelX;
+
+    const drawSpanningHeader = (colIndex, text) => {
+      const w = colWidths[colIndex];
+      doc.rect(x, y, w, totalHeaderH).stroke();
+      doc.fontSize(7.5).font(fontBold);
+      doc.text(text, x + 2, y + 6, { width: w - 4, align: 'center', lineGap: 0.5 });
+      x += w;
+    };
+
+    drawSpanningHeader(0, 'OFFER\nNO');
+    drawSpanningHeader(1, 'NAME & ADDRESS OF\nTHE BIDDER');
+    drawSpanningHeader(2, 'DUPLICATE\nRECEIVED');
+    drawSpanningHeader(3, 'CAPITAL\nCOST (CC)');
+    drawSpanningHeader(4, 'RUNNING\nCOST (RC)');
+    drawSpanningHeader(5, 'FUEL\nECONOMY\n( e )');
+    drawSpanningHeader(6, 'BID PRICES\nPER.(2000KM)');
+
+    // Group 1: DETAILS OF THE VEHICLE
+    const grp1W = colWidths[7] + colWidths[8] + colWidths[9];
+    doc.rect(x, y, grp1W, headerR1H).stroke();
+    doc.fontSize(7.5).font(fontBold);
+    doc.text('DETAILS OF THE VEHICLE', x, y + 3.5, { width: grp1W, align: 'center' });
+
+    let subX = x;
+    const grp1Subs = [
+      { col: 7, text: 'VEHICLE\nNO' },
+      { col: 8, text: 'YEAR OF\nREGISTRA.' },
+      { col: 9, text: 'VEHICLE\nTYPE' }
+    ];
+    grp1Subs.forEach(s => {
+      const w = colWidths[s.col];
+      doc.rect(subX, y + headerR1H, w, headerR2H).stroke();
+      doc.fontSize(7.2).font(fontBold);
+      doc.text(s.text, subX + 1, y + headerR1H + 3, { width: w - 2, align: 'center', lineGap: 0.5 });
+      subX += w;
+    });
+    x += grp1W;
+
+    // Group 2: VALUE OF THE BID SECURITY
+    const grp2W = colWidths[10] + colWidths[11] + colWidths[12];
+    doc.rect(x, y, grp2W, headerR1H).stroke();
+    doc.fontSize(7.5).font(fontBold);
+    doc.text(`VALUE OF THE BID SECURITY ${bidSecurityAmt}`, x, y + 3.5, { width: grp2W, align: 'center' });
+
+    subX = x;
+    const grp2Subs = [
+      { col: 10, text: 'BANK /\nPIV' },
+      { col: 11, text: 'BOND\nNO:' },
+      { col: 12, text: 'BID BOND\nEXPIERD ON' }
+    ];
+    grp2Subs.forEach(s => {
+      const w = colWidths[s.col];
+      doc.rect(subX, y + headerR1H, w, headerR2H).stroke();
+      doc.fontSize(7.2).font(fontBold);
+      doc.text(s.text, subX + 1, y + headerR1H + 3, { width: w - 2, align: 'center', lineGap: 0.5 });
+      subX += w;
+    });
+    x += grp2W;
+
+    drawSpanningHeader(13, 'NO OF\nPAGES');
+  }
+
+  function drawVehicleRow(y, rowIndex, rowData) {
+    doc.lineWidth(1).strokeColor('#000000');
+    let x = labelX;
+
+    for (let c = 0; c < 14; c++) {
+      const w = colWidths[c];
+      doc.rect(x, y, w, rowHeight).stroke();
+
+      let cellVal = '';
+      if (c === 0) {
+        cellVal = rowData?.offerNo || (rowData ? String(rowIndex + 1) : '');
+      } else if (rowData) {
+        if (Array.isArray(rowData)) {
+          cellVal = rowData[c] || '';
+        } else if (typeof rowData === 'object') {
+          const keys = [
+            'offerNo', 'bidderNameAddress', 'duplicateReceived', 'capitalCost',
+            'runningCost', 'fuelEconomy', 'bidPrices2000km', 'vehicleNo',
+            'yearOfRegistra', 'vehicleType', 'bankPiv', 'bondNo',
+            'bidBondExpierdOn', 'noOfPages'
+          ];
+          cellVal = rowData[keys[c]] || '';
+        }
+      }
+
+      if (cellVal) {
+        doc.fontSize(8.5).font(fontRegular);
+        doc.text(String(cellVal), x + 2, y + 4, {
+          width: w - 4,
+          align: c === 0 ? 'center' : (c === 1 ? 'left' : 'center')
+        });
+      }
+
+      x += w;
+    }
+  }
+
+  drawVehicleHeader(curY);
+  curY += totalHeaderH;
+
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  for (let r = 0; r < totalRows; r++) {
+    const bottomNeeded = 110;
+    const isNearBottom = curY + rowHeight > pageHeight - marginTopBottom - (r === totalRows - 1 ? bottomNeeded : 15);
+
+    if (isNearBottom) {
+      doc.addPage();
+      curY = marginTopBottom + 6;
+      drawVehicleHeader(curY);
+      curY += totalHeaderH;
+    }
+
+    drawVehicleRow(curY, r, bidders[r] || null);
+    curY += rowHeight;
+  }
+
+  // 4. Bottom Section: BOC OFFICIALS (Left) + Receipt Block (Right)
+  curY += 10;
+  if (curY + 95 > pageHeight - marginTopBottom) {
+    doc.addPage();
+    curY = marginTopBottom + 6;
+  }
+
+  // Left: BOC OFFICIALS
+  const officialsX = labelX;
+  const officialsW = contentWidth * 0.58;
+
+  doc.fontSize(11).font(fontBold);
+  doc.text('BOC OFFICIALS', officialsX, curY);
+  const bocW = doc.widthOfString('BOC OFFICIALS');
+  doc.moveTo(officialsX, curY + 13).lineTo(officialsX + bocW, curY + 13).lineWidth(0.75).stroke('#000000');
+
+  const bocHeaderY = curY + 18;
+  const bocCol1X = officialsX;
+  const bocCol1W = 20;
+  const bocCol2X = bocCol1X + bocCol1W;
+  const bocCol2W = 160;
+  const bocCol3X = bocCol2X + bocCol2W + 5;
+  const bocCol3W = 120;
+  const bocCol4X = bocCol3X + bocCol3W + 5;
+  const bocCol4W = officialsW - (bocCol4X - officialsX);
+
+  doc.fontSize(9.5).font(fontBold);
+  doc.text('NAME', bocCol2X, bocHeaderY);
+  doc.text('DESIGNATION', bocCol3X, bocHeaderY);
+  doc.text('SIGNATURE', bocCol4X, bocHeaderY);
+
+  let officialRowY = bocHeaderY + 16;
+  const committee = Array.isArray(data.committee) && data.committee.length > 0
+    ? data.committee
+    : [
+        { name: 'Eng.(Ms) G.C.Chandrasekara', designation: 'EE (EM)' },
+        { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)' },
+        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Procurement Clerk 1' }
+      ];
+
+  committee.slice(0, 5).forEach((member, idx) => {
+    doc.fontSize(9.5).font(fontBold);
+    doc.text(`${idx + 1}`, bocCol1X, officialRowY);
+    doc.text(member.name || '', bocCol2X, officialRowY, { width: bocCol2W - 4 });
+    doc.text(member.designation || '', bocCol3X, officialRowY, { width: bocCol3W - 4 });
+    doc.font(fontRegular);
+    doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W });
+    officialRowY += 18;
+  });
+
+  // Right: Receipt block
+  const receiptX = labelX + officialsW + 25;
+  let rY = curY + 2;
+  doc.fontSize(10).font(fontBold);
+  doc.text('Received...............Originals', receiptX, rY);
+  rY += 16;
+  doc.text('&................ Duplicates of the Tender.', receiptX, rY);
+  rY += 18;
+  doc.text('Name :..............................', receiptX, rY);
+  rY += 16;
+  doc.text('Designation :.........................', receiptX, rY);
+  rY += 16;
+  doc.text('Signature :...........................', receiptX, rY);
+
+  // 5. Unit Footer Text (bottom right, e.g. "WPSII")
+  const footerText = data.footerText || 'WPSII';
+  doc.fontSize(9).font(fontRegular);
+  doc.text(footerText, marginLeftRight, pageHeight - marginTopBottom - 18, {
+    width: contentWidth,
+    align: 'right',
+    lineBreak: false
+  });
+}
+
+/**
+ * Generates Security Services Opening Sheet PDF (A4 Landscape, matching sheet 4.jpg)
+ */
+function renderSecurityServicesPdf(doc, data, metrics) {
+  const { marginLeftRight, marginTopBottom, contentWidth, pageHeight } = metrics;
+  const fontRegular = 'Times-Roman';
+  const fontBold = 'Times-Bold';
+
+  let curY = marginTopBottom + 2;
+
+  // 1. Heading: Centered, Bold, 13pt
+  doc.fontSize(13).font(fontBold);
+  doc.text('ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED', marginLeftRight, curY, {
+    width: contentWidth,
+    align: 'center'
+  });
+  curY += 20;
+
+  // 2. Top block: colons aligned, capital labels, 10pt
+  // TENDER NUMBER                : {tenderNumber}
+  // DISCRIPTION OF THE TENDER    : {tenderDescription}
+  // DATE & TIME OF THE OPENING   : {openingTime}   {openingDate}
+  const labelX = marginLeftRight;
+  const colonX = marginLeftRight + 200;
+  const valueX = colonX + 16;
+  const valueWidth = contentWidth - (valueX - labelX);
+
+  const formattedTenderNo = data.tenderNumber || '';
+  const openingDateStr = formatDotDate(data.openingDate);
+  const openingTimeStr = data.openingTime || '10.00 A.M.';
+
+  // Line 1: TENDER NUMBER
+  doc.fontSize(10).font(fontRegular);
+  doc.text('TENDER NUMBER', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  doc.text(formattedTenderNo, valueX, curY, { width: valueWidth });
+  curY += 15;
+
+  // Line 2: DISCRIPTION OF THE TENDER (preserve exact spelling)
+  doc.fontSize(10).font(fontRegular);
+  doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  const descHeight = doc.heightOfString(data.tenderDescription || '', { width: valueWidth, lineGap: 1 });
+  doc.text(data.tenderDescription || '', valueX, curY, { width: valueWidth, lineGap: 1 });
+  curY += Math.max(descHeight, 13) + 4;
+
+  // Line 3: DATE & TIME OF THE OPENING
+  doc.fontSize(10).font(fontRegular);
+  doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  doc.text(openingTimeStr, valueX, curY);
+  doc.text(openingDateStr, valueX + 160, curY);
+  curY += 16;
+
+  // 3. 18-Column Table
+  // Printable width contentWidth ~756.89 pt
+  // Widths for 18 columns summing to contentWidth:
+  const colWidths = [
+    26,   // 0. OFFER NO
+    96,   // 1. NAME & ADDRESS OF THE BIDDER
+    36,   // 2. DUPLICATE RECEIVED
+    88,   // 3. Description
+    40,   // 4. Price Per 12 hr (with commission)
+    40,   // 5. Price Per 12 hr (c)
+    34,   // 6. EPF (Paid to employee)
+    34,   // 7. ETF (Paid to employee)
+    34,   // 8. EPF (Paid from shift)
+    40,   // 9. Price Per 12 hr (Including EPF)
+    46,   // 10. Commission for 12 hrs
+    42,   // 11. Total Cost excluding VAT
+    36,   // 12. VAT Component
+    38,   // 13. Bank / PIV
+    38,   // 14. Bond No:
+    44,   // 15. Bid Bond Expired On
+    27,   // 16. NO OF PAGES
+    contentWidth - (26 + 96 + 36 + 88 + 40 + 40 + 34 + 34 + 34 + 40 + 46 + 42 + 36 + 38 + 38 + 44 + 27) // 17. Remaks (~58 pt)
+  ];
+
+  const headerR1H = 14;
+  const headerR2H = 22;
+  const totalHeaderH = headerR1H + headerR2H; // 36 pt
+
+  const totalBlocks = Math.max(1, Math.min(8, parseInt(data.rowCount, 10) || 3));
+  // Each block has 2 rows (Row A and Row B)
+  // Default 3 blocks: rowSubH = 20 pt (block = 40 pt). 3 blocks = 120 pt.
+  // 4 blocks: rowSubH = 16 pt (block = 32 pt). 4 blocks = 128 pt.
+  let rowSubH = 20;
+  if (totalBlocks === 4) rowSubH = 16;
+  else if (totalBlocks > 4) rowSubH = 15;
+
+  const blockHeight = rowSubH * 2;
+  const bidSecurityAmt = data.bidSecurityAmount || 'RS.70,000.00';
+  const descRowA = data.descriptionRowA || 'Per Person per 12 hr. shift Without firearms';
+  const descRowB = data.descriptionRowB || 'Total amount for 366 days & 4 Units(Excluding Taxes)';
+
+  function drawSecurityHeader(y) {
+    doc.lineWidth(1).strokeColor('#000000');
+    let x = labelX;
+
+    const drawSpanningHeader = (colIdx, text) => {
+      const w = colWidths[colIdx];
+      doc.rect(x, y, w, totalHeaderH).stroke();
+      doc.fontSize(6.5).font(fontBold);
+      doc.text(text, x + 1, y + 4, { width: w - 2, align: 'center', lineGap: 0.3 });
+      x += w;
+    };
+
+    drawSpanningHeader(0, 'OFFER\nNO');
+    drawSpanningHeader(1, 'NAME & ADDRESS OF\nTHE BIDDER');
+    drawSpanningHeader(2, 'DUPLICATE\nRECEIVED');
+    drawSpanningHeader(3, 'Description');
+    drawSpanningHeader(4, 'Price Per 12 hr\nshift (with\ncommission)(b)');
+    drawSpanningHeader(5, 'Price Per\n12 hr\nshift (c)');
+    drawSpanningHeader(6, 'EPF\n(Paid to\nemployee)(d)');
+    drawSpanningHeader(7, 'ETF\n(Paid to\nemployee)(e)');
+    drawSpanningHeader(8, 'EPF\n(Paid from\nshift)(f)');
+    drawSpanningHeader(9, 'Price Per 12 hr\nshift (Including\nEPF)(c-f)');
+    drawSpanningHeader(10, 'Commission for\n12 hrs shift\n(per 1 day)\n(b-(c+d+e))');
+    drawSpanningHeader(11, 'Total Cost\nexcluding\nVAT');
+    drawSpanningHeader(12, 'VAT\nComponent');
+
+    // Group Header: VALUE OF THE BID SECURITY RS.{amount} (cols 13, 14, 15)
+    const grpW = colWidths[13] + colWidths[14] + colWidths[15];
+    doc.rect(x, y, grpW, headerR1H).stroke();
+    doc.fontSize(6.5).font(fontBold);
+    doc.text(`VALUE OF THE BID SECURITY ${bidSecurityAmt}`, x, y + 3, { width: grpW, align: 'center' });
+
+    let subX = x;
+    const grpSubs = [
+      { col: 13, text: 'Bank /\nPIV' },
+      { col: 14, text: 'Bond\nNo:' },
+      { col: 15, text: 'Bid Bond\nExpired On' }
+    ];
+    grpSubs.forEach(s => {
+      const w = colWidths[s.col];
+      doc.rect(subX, y + headerR1H, w, headerR2H).stroke();
+      doc.fontSize(6.5).font(fontBold);
+      doc.text(s.text, subX + 1, y + headerR1H + 2.5, { width: w - 2, align: 'center', lineGap: 0.3 });
+      subX += w;
+    });
+    x += grpW;
+
+    drawSpanningHeader(16, 'NO OF\nPAGES');
+    drawSpanningHeader(17, 'Remaks'); // exact spelling "Remaks"
+  }
+
+  function drawBidderBlock(y, blockIndex, bidderData) {
+    doc.lineWidth(1).strokeColor('#000000');
+    let x = labelX;
+
+    // Helper to draw a vertically merged 2-row cell (height = blockHeight)
+    const drawMergedCell = (colIdx, val, align = 'center') => {
+      const w = colWidths[colIdx];
+      doc.rect(x, y, w, blockHeight).stroke();
+      if (val) {
+        doc.fontSize(7.5).font(fontRegular);
+        doc.text(String(val), x + 2, y + (blockHeight / 2) - 5, { width: w - 4, align });
+      }
+      x += w;
+    };
+
+    // Col 0: OFFER NO (pre-numbered small at top of cell)
+    const w0 = colWidths[0];
+    doc.rect(x, y, w0, blockHeight).stroke();
+    doc.fontSize(7).font(fontRegular);
+    doc.text(String(blockIndex + 1), x + 2, y + 2, { width: w0 - 4, align: 'center' });
+    x += w0;
+
+    // Col 1: NAME & ADDRESS OF THE BIDDER
+    const bidderName = bidderData?.nameAndAddress || bidderData?.name || '';
+    drawMergedCell(1, bidderName, 'left');
+
+    // Col 2: DUPLICATE RECEIVED
+    const dup = bidderData?.duplicateReceived || '';
+    drawMergedCell(2, dup, 'center');
+
+    // Cols 3 to 12 are split into Row A and Row B
+    const rowAxStart = x;
+    const rowAWidths = colWidths.slice(3, 13);
+    const rowTotalColsW = rowAWidths.reduce((a, b) => a + b, 0);
+
+    // Row A (Description + 9 price cells)
+    let curSubX = rowAxStart;
+    doc.rect(curSubX, y, colWidths[3], rowSubH).stroke();
+    doc.fontSize(6.5).font(fontRegular);
+    doc.text(descRowA, curSubX + 1.5, y + 2, { width: colWidths[3] - 3, align: 'left', lineGap: 0.3 });
+    curSubX += colWidths[3];
+
+    for (let c = 4; c <= 12; c++) {
+      doc.rect(curSubX, y, colWidths[c], rowSubH).stroke();
+      curSubX += colWidths[c];
+    }
+
+    // Row B (Description + 9 price cells)
+    curSubX = rowAxStart;
+    const rowBy = y + rowSubH;
+    doc.rect(curSubX, rowBy, colWidths[3], rowSubH).stroke();
+    doc.fontSize(6.5).font(fontRegular);
+    doc.text(descRowB, curSubX + 1.5, rowBy + 2, { width: colWidths[3] - 3, align: 'left', lineGap: 0.3 });
+    curSubX += colWidths[3];
+
+    for (let c = 4; c <= 12; c++) {
+      doc.rect(curSubX, rowBy, colWidths[c], rowSubH).stroke();
+      curSubX += colWidths[c];
+    }
+
+    x = rowAxStart + rowTotalColsW;
+
+    // Cols 13, 14, 15: Vertically merged bid security cells
+    drawMergedCell(13, bidderData?.bankPiv || '', 'center');
+    drawMergedCell(14, bidderData?.bondNo || '', 'center');
+    drawMergedCell(15, bidderData?.bidBondExpiredOn || '', 'center');
+
+    // Col 16: NO OF PAGES
+    drawMergedCell(16, bidderData?.noOfPages || '', 'center');
+
+    // Col 17: Remaks
+    drawMergedCell(17, bidderData?.remarks || '', 'left');
+  }
+
+  drawSecurityHeader(curY);
+  curY += totalHeaderH;
+
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  for (let b = 0; b < totalBlocks; b++) {
+    const bottomNeeded = 110;
+    const isNearBottom = curY + blockHeight > pageHeight - marginTopBottom - (b === totalBlocks - 1 ? bottomNeeded : 15);
+
+    if (isNearBottom) {
+      doc.addPage();
+      curY = marginTopBottom + 6;
+      drawSecurityHeader(curY);
+      curY += totalHeaderH;
+    }
+
+    drawBidderBlock(curY, b, bidders[b] || null);
+    curY += blockHeight;
+  }
+
+  // 4. Bottom Section: BOC OFFICIALS (Left) + Receipt Block (Right)
+  curY += 10;
+  if (curY + 95 > pageHeight - marginTopBottom) {
+    doc.addPage();
+    curY = marginTopBottom + 6;
+  }
+
+  const officialsX = labelX;
+  const officialsW = contentWidth * 0.58;
+
+  doc.fontSize(11).font(fontBold);
+  doc.text('BOC OFFICIALS', officialsX, curY);
+  const bocW = doc.widthOfString('BOC OFFICIALS');
+  doc.moveTo(officialsX, curY + 13).lineTo(officialsX + bocW, curY + 13).lineWidth(0.75).stroke('#000000');
+
+  const bocHeaderY = curY + 18;
+  const bocCol1X = officialsX;
+  const bocCol1W = 20;
+  const bocCol2X = bocCol1X + bocCol1W;
+  const bocCol2W = 160;
+  const bocCol3X = bocCol2X + bocCol2W + 5;
+  const bocCol3W = 120;
+  const bocCol4X = bocCol3X + bocCol3W + 5;
+  const bocCol4W = officialsW - (bocCol4X - officialsX);
+
+  doc.fontSize(9.5).font(fontBold);
+  doc.text('NAME', bocCol2X, bocHeaderY);
+  doc.text('DESIGNATION', bocCol3X, bocHeaderY);
+  doc.text('SIGNATURE', bocCol4X, bocHeaderY);
+
+  let officialRowY = bocHeaderY + 16;
+  const committee = Array.isArray(data.committee) && data.committee.length > 0
+    ? data.committee
+    : [
+        { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
+        { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)' },
+        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
+      ];
+
+  committee.slice(0, 5).forEach((member, idx) => {
+    doc.fontSize(9.5).font(fontBold);
+    doc.text(`${idx + 1}`, bocCol1X, officialRowY);
+    doc.text(member.name || '', bocCol2X, officialRowY, { width: bocCol2W - 4 });
+    doc.text(member.designation || '', bocCol3X, officialRowY, { width: bocCol3W - 4 });
+    doc.font(fontRegular);
+    doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W });
+    officialRowY += 18;
+  });
+
+  // Right: Receipt block
+  const receiptX = labelX + officialsW + 25;
+  let rY = curY + 2;
+  doc.fontSize(9.5).font(fontBold);
+  doc.text('Received...............Originals &............... Duplicates', receiptX, rY);
+  rY += 14;
+  doc.text('of the above Tender.', receiptX, rY);
+  rY += 16;
+  doc.text('Name        :..............................', receiptX, rY);
+  rY += 16;
+  doc.text('Designation :..............................', receiptX, rY);
+  rY += 16;
+  doc.text('Signature   :..............................', receiptX, rY);
+}
+
+/**
+ * Generates Janitorial Services Opening Sheet PDF (A4 Landscape, matching sheet 5.jpg)
+ *
+ * Physical columns in the PDF (0-indexed), matching 5.jpg exactly:
+ *  0:  Name & Address of the Bidder   (merged across all 7 rows of block)
+ *  1:  Duplicate Received              (merged across all 7 rows)
+ *  2:  Location label                  (one cell per location row; in total row merges to col 10)
+ *  3:  Janitors                        (group "No. of employees to be employed")
+ *  4:  Supervisors                     (group "No. of employees to be employed")
+ *  5:  With commission                 (group "Rate per day per 1 employee")
+ *  6:  Without commission              (group "Rate per day per 1 employee")
+ *  7:  No of Days per month
+ *  8:  Total Price per month (d)=a x c
+ *  9:  Total Price for Materials (e)
+ * 10:  Total Janitorial (f)=d+e
+ * 11:  Total VAT Component (g)
+ * 12:  Total Price per Year I=(f+g)x12   <- blank amount cell in total row
+ * 13:  Bank/PIV                          (group "Value of Bid Security")
+ * 14:  Bond No.                          (group "Value of Bid Security")
+ * 15:  Bid Bond Expired Date             (group "Value of Bid Security")
+ * 16:  No of Pages                       (merged across all 7 rows)
+ * 17:  REMAKS                            (merged across all 7 rows) [exact spelling]
+ *
+ * Total = 18 physical columns.
+ * Heading: "Electricity Distribution Lanka (Private) Limied" [exact spelling kept]
+ */
+function renderJanitorialServicesPdf(doc, data, metrics) {
+  const { marginLeftRight, marginTopBottom, contentWidth, pageHeight } = metrics;
+  const fontRegular = 'Times-Roman';
+  const fontBold = 'Times-Bold';
+
+  let curY = marginTopBottom + 2;
+
+  // 1. Heading: Centered, Bold, 13pt — uses editable companyHeading field
+  // Default: "Electricity Distribution Lanka (Private) Limied" (exact spelling from sheet)
+  const headingText = (data.companyHeading && data.companyHeading.trim())
+    ? data.companyHeading.trim()
+    : 'Electricity Distribution Lanka (Private) Limied';
+
+  doc.fontSize(13).font(fontBold);
+  doc.text(headingText, marginLeftRight, curY, {
+    width: contentWidth,
+    align: 'center'
+  });
+  curY += 18;
+
+  // 2. Top block: colons aligned, capital labels, 10pt
+  const labelX = marginLeftRight;
+  const colonX = marginLeftRight + 200;
+  const valueX = colonX + 16;
+  const valueWidth = contentWidth - (valueX - labelX);
+
+  const formattedTenderNo = data.tenderNumber || '';
+  const openingDateStr = formatDotDate(data.openingDate);
+  const openingTimeStr = data.openingTime || '10.00A.M';
+
+  // Line 1: TENDER NUMBER
+  doc.fontSize(10).font(fontRegular);
+  doc.text('TENDER NUMBER', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  doc.text(formattedTenderNo, valueX, curY, { width: valueWidth });
+  curY += 14;
+
+  // Line 2: DISCRIPTION OF THE TENDER (keep exact spelling DISCRIPTION)
+  const tenderDesc = data.sheetDescription || data.tenderDescription || '';
+  doc.fontSize(10).font(fontRegular);
+  doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  const descHeight = doc.heightOfString(tenderDesc, { width: valueWidth, lineGap: 1 });
+  doc.text(tenderDesc, valueX, curY, { width: valueWidth, lineGap: 1 });
+  curY += Math.max(descHeight, 12) + 3;
+
+  // Line 3: DATE & TIME OF THE OPENING
+  doc.fontSize(10).font(fontRegular);
+  doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  const dateTimeStr = openingDateStr ? `${openingTimeStr}   ${openingDateStr}` : openingTimeStr;
+  doc.text(dateTimeStr, valueX, curY);
+  curY += 15;
+
+  // 3. 18-Column Table (matching 5.jpg exactly with location label column)
+  //
+  // Column widths (pt), summing to contentWidth (~756.89 pt at 15mm margins on A4 landscape):
+  //  0: Name & Address:        108
+  //  1: Duplicate Received:     36
+  //  2: Location label:         52   ← narrow label column, 6pt font
+  //  3: Janitors:               28
+  //  4: Supervisors:            34
+  //  5: With commission:        40
+  //  6: Without commission:     42
+  //  7: Days per month:         34
+  //  8: Total Price/mo (d):     52
+  //  9: Materials/mo (e):       54
+  // 10: Total Janitorial (f):   58
+  // 11: Total VAT/mo (g):       40
+  // 12: Total/yr I=(f+g)x12:   56   ← blank amount cell in total row
+  // 13: Bank/PIV:               36
+  // 14: Bond No:                36
+  // 15: Expired Date:           40
+  // 16: No of Pages:            28
+  // 17: REMAKS:                 contentWidth − sum(0..16)
+  const fixedSum = 108 + 36 + 52 + 28 + 34 + 40 + 42 + 34 + 52 + 54 + 58 + 40 + 56 + 36 + 36 + 40 + 28;
+  const remaksW = Math.max(28, contentWidth - fixedSum);
+  const colWidths = [
+    108, 36, 52, 28, 34, 40, 42, 34, 52, 54, 58, 40, 56, 36, 36, 40, 28, remaksW
+  ];
+
+  const headerR1H = 14;
+  const headerR2H = 22;
+  const totalHeaderH = headerR1H + headerR2H; // 36 pt
+
+  const totalBlocks = Math.max(1, Math.min(6, parseInt(data.rowCount, 10) || 2));
+  const locationRows = Array.isArray(data.locationRows) && data.locationRows.length > 0
+    ? data.locationRows
+    : [
+        { name: 'Office of Area Engineer', janitors: '02', supervisors: '-', daysPerMonth: '26' },
+        { name: 'Area Maintenance Unit', janitors: '01', supervisors: '', daysPerMonth: '26' },
+        { name: 'Avissawell CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+        { name: 'Hanwella CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+        { name: 'Padukka CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+        { name: 'Avissawella Area', janitors: '-', supervisors: '01', daysPerMonth: '26' }
+      ];
+
+  const numLocRows = locationRows.length;
+  const rowsPerBlock = numLocRows + 1; // e.g. 7
+
+  // Row height: 2 blocks × 7 rows = 14 rows. Target ≈ 15-17pt each to fit on 1 page.
+  let rowH = 17;
+  if (totalBlocks === 2 && rowsPerBlock >= 7) rowH = 16;
+  else if (totalBlocks > 2) rowH = 14.5;
+
+  const blockHeight = rowH * rowsPerBlock;
+  const bidSecurityAmt = data.bidSecurityAmount || 'Rs.50,000.00';
+  const totalRowLabelText = data.totalRowLabel || 'Total price for janitorial service per year including cost of materials, janitors and Supervisors (including VAT)';
+
+  function drawJanitorialHeader(y) {
+    doc.lineWidth(1).strokeColor('#000000');
+    let x = labelX;
+
+    const drawSpanningHeader = (colIdx, text) => {
+      const w = colWidths[colIdx];
+      doc.rect(x, y, w, totalHeaderH).stroke();
+      doc.fontSize(6.5).font(fontBold);
+      doc.text(text, x + 1, y + 3, { width: w - 2, align: 'center', lineGap: 0.3 });
+      x += w;
+    };
+
+    // Col 0: NAME & ADDRESS OF THE BIDDER (rowSpan 2)
+    drawSpanningHeader(0, 'NAME & ADDRESS OF\nTHE BIDDER');
+    // Col 1: DUPLICATE RECEIVED (rowSpan 2)
+    drawSpanningHeader(1, 'DUPLICATE\nRECEIVED');
+    // Col 2: Location label column (rowSpan 2, no header text — blank in header)
+    // This thin column holds the location name in each body row
+    doc.rect(x, y, colWidths[2], totalHeaderH).stroke();
+    // No label in header for location column (matches sheet layout)
+    x += colWidths[2];
+
+    // Group 1: No. of employees to be employed (cols 3, 4)
+    const grp1W = colWidths[3] + colWidths[4];
+    doc.rect(x, y, grp1W, headerR1H).stroke();
+    doc.fontSize(6.5).font(fontBold);
+    doc.text('No. of employees to be employed', x, y + 3, { width: grp1W, align: 'center' });
+    doc.rect(x, y + headerR1H, colWidths[3], headerR2H).stroke();
+    doc.text('Janitors', x + 1, y + headerR1H + 6, { width: colWidths[3] - 2, align: 'center' });
+    doc.rect(x + colWidths[3], y + headerR1H, colWidths[4], headerR2H).stroke();
+    doc.text('Supervisors', x + colWidths[3] + 1, y + headerR1H + 6, { width: colWidths[4] - 2, align: 'center' });
+    x += grp1W;
+
+    // Group 2: Rate per day per 1 employee (cols 5, 6)
+    const grp2W = colWidths[5] + colWidths[6];
+    doc.rect(x, y, grp2W, headerR1H).stroke();
+    doc.fontSize(6.5).font(fontBold);
+    doc.text('Rate per day per 1 employee', x, y + 3, { width: grp2W, align: 'center' });
+    doc.rect(x, y + headerR1H, colWidths[5], headerR2H).stroke();
+    doc.text('With\ncommission', x + 1, y + headerR1H + 3, { width: colWidths[5] - 2, align: 'center', lineGap: 0.3 });
+    doc.rect(x + colWidths[5], y + headerR1H, colWidths[6], headerR2H).stroke();
+    doc.text('Without\ncommission', x + colWidths[5] + 1, y + headerR1H + 3, { width: colWidths[6] - 2, align: 'center', lineGap: 0.3 });
+    x += grp2W;
+
+    // Col 7: No of Days per month (rowSpan 2)
+    drawSpanningHeader(7, 'No of Days\nper month');
+    // Col 8: Total Price per month (d)=a x c (rowSpan 2)
+    drawSpanningHeader(8, 'Total Price per\nmonth (Excluding\nVAT) (d)=a x c');
+    // Col 9: Total Price for Materials (e) (rowSpan 2)
+    drawSpanningHeader(9, 'Total Price for\nMaterials & equip\nper month (Excl\nVAT) ( e )');
+    // Col 10: Total Janitorial (f)=d+e (rowSpan 2)
+    drawSpanningHeader(10, 'Total Price for\nJanitorial Services\n(incl materials &\nemployees) (f)=d+e');
+    // Col 11: Total VAT Component (g) (rowSpan 2)
+    drawSpanningHeader(11, 'Total VAT\nComponent\nper month (g)');
+    // Col 12: Total Price per Year I=(f+g)x12 (rowSpan 2)
+    drawSpanningHeader(12, 'Total Price\nper Year with\nVAT I=(f+g)x12');
+
+    // Group 3: Value of Bid Security Rs.{amt} (cols 13, 14, 15)
+    const grp3W = colWidths[13] + colWidths[14] + colWidths[15];
+    doc.rect(x, y, grp3W, headerR1H).stroke();
+    doc.fontSize(6.5).font(fontBold);
+    doc.text(`Value of Bid Security ${bidSecurityAmt}`, x, y + 3, { width: grp3W, align: 'center' });
+    doc.rect(x, y + headerR1H, colWidths[13], headerR2H).stroke();
+    doc.text('Bank/PIV', x + 1, y + headerR1H + 6, { width: colWidths[13] - 2, align: 'center' });
+    doc.rect(x + colWidths[13], y + headerR1H, colWidths[14], headerR2H).stroke();
+    doc.text('Bond No.', x + colWidths[13] + 1, y + headerR1H + 6, { width: colWidths[14] - 2, align: 'center' });
+    doc.rect(x + colWidths[13] + colWidths[14], y + headerR1H, colWidths[15], headerR2H).stroke();
+    doc.text('Bid Bond\nExpired Date', x + colWidths[13] + colWidths[14] + 1, y + headerR1H + 3, { width: colWidths[15] - 2, align: 'center', lineGap: 0.3 });
+    x += grp3W;
+
+    // Col 16: No of Pages (rowSpan 2)
+    drawSpanningHeader(16, 'No of\nPages');
+    // Col 17: REMAKS (rowSpan 2) [exact spelling kept]
+    drawSpanningHeader(17, 'REMAKS');
+  }
+
+  function drawJanitorialBidderBlock(y, blockIndex, bidderData) {
+    doc.lineWidth(1).strokeColor('#000000');
+    let x = labelX;
+
+    // Helper for vertically merged cells spanning all rowsPerBlock rows
+    const drawMergedBlockCell = (colIdx, val, align = 'center') => {
+      const w = colWidths[colIdx];
+      doc.rect(x, y, w, blockHeight).stroke();
+      if (val) {
+        doc.fontSize(7).font(fontRegular);
+        doc.text(String(val), x + 2, y + (blockHeight / 2) - 5, { width: w - 4, align });
+      }
+      x += w;
+    };
+
+    // Col 0: NAME & ADDRESS (merged across all rows)
+    const bidderName = bidderData?.nameAndAddress || bidderData?.name || '';
+    drawMergedBlockCell(0, bidderName, 'left');
+
+    // Col 1: DUPLICATE RECEIVED (merged)
+    const dup = bidderData?.duplicateReceived || '';
+    drawMergedBlockCell(1, dup, 'center');
+
+    // Cols 2–11 are row-by-row (6 location rows + 1 total row)
+    const bodyXStart = x; // x position after col 0 and col 1
+
+    // Draw location rows (rows 0 to numLocRows-1)
+    for (let r = 0; r < numLocRows; r++) {
+      const loc = locationRows[r];
+      const rowY = y + (r * rowH);
+      let subX = bodyXStart;
+
+      // Col 2: Location name label (small 6pt, left-aligned)
+      doc.rect(subX, rowY, colWidths[2], rowH).stroke();
+      if (loc.name) {
+        doc.fontSize(5.5).font(fontRegular);
+        doc.text(String(loc.name), subX + 1, rowY + 1, {
+          width: colWidths[2] - 2,
+          align: 'left',
+          lineGap: 0.2
+        });
+      }
+      subX += colWidths[2];
+
+      // Col 3: Janitors
+      doc.rect(subX, rowY, colWidths[3], rowH).stroke();
+      if (loc.janitors) {
+        doc.fontSize(6.5).font(fontRegular);
+        doc.text(String(loc.janitors), subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[3] - 2, align: 'center' });
+      }
+      subX += colWidths[3];
+
+      // Col 4: Supervisors (first 5 rows are merged into one tall blank cell; last row shows '01')
+      const supRowsCount = numLocRows > 1 ? numLocRows - 1 : 1;
+      if (r === 0) {
+        // Draw merged cell spanning rows 0 to (numLocRows - 2)
+        const mergedSupH = (numLocRows - 1) * rowH;
+        doc.rect(subX, rowY, colWidths[4], mergedSupH).stroke();
+      } else if (r === numLocRows - 1) {
+        // Last row of locations: individual cell with supervisor value (e.g. '01')
+        doc.rect(subX, rowY, colWidths[4], rowH).stroke();
+        if (loc.supervisors) {
+          doc.fontSize(6.5).font(fontRegular);
+          doc.text(String(loc.supervisors), subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[4] - 2, align: 'center' });
+        }
+      }
+      subX += colWidths[4];
+
+      // Col 5: With commission (blank)
+      doc.rect(subX, rowY, colWidths[5], rowH).stroke();
+      subX += colWidths[5];
+
+      // Col 6: Without commission (blank)
+      doc.rect(subX, rowY, colWidths[6], rowH).stroke();
+      subX += colWidths[6];
+
+      // Col 7: No of Days per month
+      doc.rect(subX, rowY, colWidths[7], rowH).stroke();
+      if (loc.daysPerMonth) {
+        doc.fontSize(6.5).font(fontRegular);
+        doc.text(String(loc.daysPerMonth), subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[7] - 2, align: 'center' });
+      }
+      subX += colWidths[7];
+
+      // Cols 8–11: Price/VAT columns (blank for hand writing)
+      for (let c = 8; c <= 11; c++) {
+        doc.rect(subX, rowY, colWidths[c], rowH).stroke();
+        subX += colWidths[c];
+      }
+    }
+
+    // Total row (row index numLocRows):
+    // Spans from col 2 (location label) through col 11 (Total VAT) as the label cell,
+    // then col 12 (Total/yr) is the blank amount cell.
+    const totalRowY = y + (numLocRows * rowH);
+    let subX = bodyXStart;
+
+    // Label: merge col 2 through col 11 (10 columns)
+    const labelSpanW = colWidths.slice(2, 12).reduce((a, b) => a + b, 0);
+    doc.rect(subX, totalRowY, labelSpanW, rowH).stroke();
+    doc.fontSize(6).font(fontBold);
+    doc.text(totalRowLabelText, subX + 2, totalRowY + 2, {
+      width: labelSpanW - 4,
+      align: 'left',
+      lineGap: 0.2
+    });
+    subX += labelSpanW;
+
+    // Col 12: Blank amount cell (Total Price per Year)
+    doc.rect(subX, totalRowY, colWidths[12], rowH).stroke();
+    subX += colWidths[12];
+
+    // x must now be at col 13 position for the merged trailing cells
+    x = subX;
+
+    // Col 13: Bank/PIV (merged across all rows)
+    drawMergedBlockCell(13, bidderData?.bankPiv || '', 'center');
+    // Col 14: Bond No. (merged)
+    drawMergedBlockCell(14, bidderData?.bondNo || '', 'center');
+    // Col 15: Bid Bond Expired Date (merged)
+    drawMergedBlockCell(15, bidderData?.bidBondExpiredDate || bidderData?.bidBondExpiredOn || '', 'center');
+    // Col 16: No of Pages (merged)
+    drawMergedBlockCell(16, bidderData?.noOfPages || '', 'center');
+    // Col 17: REMAKS (merged) [exact spelling]
+    drawMergedBlockCell(17, bidderData?.remarks || bidderData?.remaks || '', 'left');
+  }
+
+  drawJanitorialHeader(curY);
+  curY += totalHeaderH;
+
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  for (let b = 0; b < totalBlocks; b++) {
+    const bottomNeeded = 100;
+    const isNearBottom = curY + blockHeight > pageHeight - marginTopBottom - (b === totalBlocks - 1 ? bottomNeeded : 15);
+
+    if (isNearBottom) {
+      doc.addPage();
+      curY = marginTopBottom + 6;
+      drawJanitorialHeader(curY);
+      curY += totalHeaderH;
+    }
+
+    drawJanitorialBidderBlock(curY, b, bidders[b] || null);
+    curY += blockHeight;
+  }
+
+  // 4. Bottom Section: BOC OFFICIALS (Left) + Receipt Block (Right)
+  curY += 8;
+  if (curY + 95 > pageHeight - marginTopBottom) {
+    doc.addPage();
+    curY = marginTopBottom + 6;
+  }
+
+  const officialsX = labelX;
+  const officialsW = contentWidth * 0.58;
+
+  doc.fontSize(11).font(fontBold);
+  doc.text('BOC OFFICIALS', officialsX, curY);
+  const bocW = doc.widthOfString('BOC OFFICIALS');
+  doc.moveTo(officialsX, curY + 13).lineTo(officialsX + bocW, curY + 13).lineWidth(0.75).stroke('#000000');
+
+  const bocHeaderY = curY + 18;
+  const bocCol1X = officialsX;
+  const bocCol1W = 20;
+  const bocCol2X = bocCol1X + bocCol1W;
+  const bocCol2W = 160;
+  const bocCol3X = bocCol2X + bocCol2W + 5;
+  const bocCol3W = 120;
+  const bocCol4X = bocCol3X + bocCol3W + 5;
+  const bocCol4W = officialsW - (bocCol4X - officialsX);
+
+  doc.fontSize(9.5).font(fontBold);
+  doc.text('NAME', bocCol2X, bocHeaderY);
+  doc.text('Designation', bocCol3X, bocHeaderY);
+  doc.text('SIGNATURE', bocCol4X, bocHeaderY);
+
+  let officialRowY = bocHeaderY + 16;
+  const committee = Array.isArray(data.committee) && data.committee.length > 0
+    ? data.committee
+    : [
+        { name: 'Ms. (Eng.)G.C.Chandrasekara', designation: 'EE (EM)' },
+        { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)' },
+        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Cl.I' }
+      ];
+
+  committee.slice(0, 5).forEach((member, idx) => {
+    doc.fontSize(9.5).font(fontBold);
+    doc.text(`${idx + 1}`, bocCol1X, officialRowY);
+    doc.text(member.name || '', bocCol2X, officialRowY, { width: bocCol2W - 4 });
+    doc.text(member.designation || '', bocCol3X, officialRowY, { width: bocCol3W - 4 });
+    doc.font(fontRegular);
+    doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W });
+    officialRowY += 18;
+  });
+
+  // Right: Receipt block
+  const receiptX = labelX + officialsW + 25;
+  let rY = curY + 2;
+  doc.fontSize(9.5).font(fontBold);
+  doc.text('Received...............Originals &...............', receiptX, rY);
+  rY += 14;
+  doc.text('Duplicates of the above Tender.', receiptX, rY);
+  rY += 16;
+  doc.text('Name        :..............................', receiptX, rY);
+  rY += 16;
+  doc.text('Designation :..............................', receiptX, rY);
+  rY += 16;
+  doc.text('Signature   :..............................', receiptX, rY);
+}
+
+/**
+ * Generates Materials Supply Opening Sheet PDF (A4 Landscape, matching sheet 6.jpg)
+ *
+ * 12 Columns:
+ *  0: OFFER NO (spans both rows)
+ *  1: NAME & ADDRESS OF THE BIDDER (spans both rows)
+ *  2: Item Description (spans both rows)
+ *  3: Qty (spans both rows)
+ *  4: UNIT PRICE WITHOUT VAT Rs. (spans both rows)
+ *  5: TOTAL PRICE WITHOUT VAT Rs. (spans both rows)
+ *  6: TOTAL VAT Rs. (spans both rows)
+ *  7: TOTAL PRICE WITH VAT Rs. (spans both rows)
+ *  8: BANK / PIV (group: VALUE OF THE BID SECURITY {bidSecurityAmount})
+ *  9: BOND NO: (group: VALUE OF THE BID SECURITY)
+ * 10: BID BOND EXPIERED ON (group: VALUE OF THE BID SECURITY) [exact spelling EXPIERED]
+ * 11: REMAKS (spans both rows) [exact spelling REMAKS]
+ */
+function renderMaterialsSupplyPdf(doc, data, metrics) {
+  const { marginLeftRight, marginTopBottom, contentWidth, pageHeight } = metrics;
+  const fontRegular = 'Times-Roman';
+  const fontBold = 'Times-Bold';
+
+  let curY = marginTopBottom + 2;
+
+  // 1. Heading: Centered, Bold, 13pt
+  const headingText = (data.companyHeading && data.companyHeading.trim())
+    ? data.companyHeading.trim()
+    : 'Electricity Distribution Lanka (Private) Limited';
+
+  doc.fontSize(13).font(fontBold);
+  doc.text(headingText, marginLeftRight, curY, {
+    width: contentWidth,
+    align: 'center'
+  });
+  curY += 18;
+
+  // 2. Top block: colons aligned, capital labels, 10pt
+  const labelX = marginLeftRight;
+  const colonX = marginLeftRight + 200;
+  const valueX = colonX + 16;
+  const valueWidth = contentWidth - (valueX - labelX);
+
+  const formattedTenderNo = data.tenderNumber || '';
+  const openingDateStr = formatDotDate(data.openingDate);
+  const openingTimeStr = data.openingTime || '10.00A.M.';
+  const tenderDesc = data.sheetDescription || data.tenderDescription || '';
+
+  // Line 1: TENDER NUMBER
+  doc.fontSize(10).font(fontRegular);
+  doc.text('TENDER NUMBER', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  doc.text(formattedTenderNo, valueX, curY, { width: valueWidth });
+  curY += 14;
+
+  // Line 2: DISCRIPTION OF THE TENDER (keep exact spelling DISCRIPTION)
+  doc.fontSize(10).font(fontRegular);
+  doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  const descHeight = doc.heightOfString(tenderDesc, { width: valueWidth, lineGap: 1 });
+  doc.text(tenderDesc, valueX, curY, { width: valueWidth, lineGap: 1 });
+  curY += Math.max(descHeight, 12) + 4;
+
+  // Line 3: DATE & TIME OF THE OPENING
+  doc.fontSize(10).font(fontRegular);
+  doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  const dateTimeStr = openingDateStr ? `${openingTimeStr}   ${openingDateStr}` : openingTimeStr;
+  doc.text(dateTimeStr, valueX, curY);
+  curY += 16;
+
+  // 3. 12-Column Table
+  // Column widths (pt), summing to contentWidth (~756.89 pt at 15mm margins on A4 landscape):
+  //  0: OFFER NO:                  38
+  //  1: NAME & ADDRESS:           140
+  //  2: Item Description:         110
+  //  3: Qty:                       42
+  //  4: UNIT PRICE WITHOUT VAT:    52
+  //  5: TOTAL PRICE WITHOUT VAT:   54
+  //  6: TOTAL VAT:                 45
+  //  7: TOTAL PRICE WITH VAT:      55
+  //  8: BANK / PIV:                48
+  //  9: BOND NO:                   48
+  // 10: BID BOND EXPIERED ON:      54
+  // 11: REMAKS:                    contentWidth - sum(0..10) (~70.89)
+  const fixedSum = 38 + 140 + 110 + 42 + 52 + 54 + 45 + 55 + 48 + 48 + 54;
+  const remaksW = Math.max(45, contentWidth - fixedSum);
+  const colWidths = [
+    38, 140, 110, 42, 52, 54, 45, 55, 48, 48, 54, remaksW
+  ];
+
+  const headerR1H = 15;
+  const headerR2H = 22;
+  const totalHeaderH = headerR1H + headerR2H; // 37 pt
+
+  const totalBlocks = Math.max(1, Math.min(8, parseInt(data.rowCount, 10) || 2));
+  const rawItems = Array.isArray(data.items) && data.items.length > 0
+    ? data.items
+    : [
+        { description: 'Wearable Medium Voltage Detectors', qty: '15', unit: 'Nos' }
+      ];
+
+  const itemsList = rawItems.map(it => ({
+    description: it.description || '',
+    qtyFormatted: `${it.qty || ''} ${it.unit || 'Nos'}`.trim()
+  }));
+
+  const itemsPerBlock = Math.max(1, itemsList.length);
+
+  // Height per item row: taller for hand writing e.g. 55-65 pt (20-23 mm) when 2 blocks with 1 item each
+  let itemRowH = 60;
+  if (totalBlocks * itemsPerBlock > 2) {
+    itemRowH = Math.max(28, 120 / (totalBlocks * itemsPerBlock));
+  }
+  const blockHeight = itemRowH * itemsPerBlock;
+
+  const bidSecurityAmt = data.bidSecurityAmount || '20,000/-';
+
+  function drawMaterialsHeader(y) {
+    doc.lineWidth(1).strokeColor('#000000');
+    let x = labelX;
+
+    const drawSpanningHeader = (colIdx, text) => {
+      const w = colWidths[colIdx];
+      doc.rect(x, y, w, totalHeaderH).stroke();
+      doc.fontSize(8).font(fontBold);
+      doc.text(text, x + 1, y + 6, { width: w - 2, align: 'center', lineGap: 1 });
+      x += w;
+    };
+
+    // Col 0: OFFER NO (spans both rows)
+    drawSpanningHeader(0, 'OFFER\nNO');
+    // Col 1: NAME & ADDRESS OF THE BIDDER (spans both rows)
+    drawSpanningHeader(1, 'NAME & ADDRESS OF\nTHE BIDDER');
+    // Col 2: Item Description (spans both rows)
+    drawSpanningHeader(2, 'Item Description');
+    // Col 3: Qty (spans both rows)
+    drawSpanningHeader(3, 'Qty');
+    // Col 4: UNIT PRICE WITHOUT VAT Rs. (spans both rows)
+    drawSpanningHeader(4, 'UNIT PRICE\nWITHOUT\nVAT Rs.');
+    // Col 5: TOTAL PRICE WITHOUT VAT Rs. (spans both rows)
+    drawSpanningHeader(5, 'TOTAL PRICE\nWITHOUT\nVAT Rs.');
+    // Col 6: TOTAL VAT Rs. (spans both rows)
+    drawSpanningHeader(6, 'TOTAL VAT\nRs.');
+    // Col 7: TOTAL PRICE WITH VAT Rs. (spans both rows)
+    drawSpanningHeader(7, 'TOTAL PRICE\nWITH VAT\nRs.');
+
+    // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (cols 8, 9, 10)
+    const grpW = colWidths[8] + colWidths[9] + colWidths[10];
+    doc.rect(x, y, grpW, headerR1H).stroke();
+    doc.fontSize(8).font(fontBold);
+    doc.text(`VALUE OF THE BID SECURITY ${bidSecurityAmt}`, x, y + 3, { width: grpW, align: 'center' });
+    doc.rect(x, y + headerR1H, colWidths[8], headerR2H).stroke();
+    doc.text('BANK /\nPIV', x + 1, y + headerR1H + 2, { width: colWidths[8] - 2, align: 'center', lineGap: 0.5 });
+    doc.rect(x + colWidths[8], y + headerR1H, colWidths[9], headerR2H).stroke();
+    doc.text('BOND\nNO:', x + colWidths[8] + 1, y + headerR1H + 2, { width: colWidths[9] - 2, align: 'center', lineGap: 0.5 });
+    doc.rect(x + colWidths[8] + colWidths[9], y + headerR1H, colWidths[10], headerR2H).stroke();
+    doc.text('BID BOND\nEXPIERED ON', x + colWidths[8] + colWidths[9] + 1, y + headerR1H + 2, { width: colWidths[10] - 2, align: 'center', lineGap: 0.5 });
+    x += grpW;
+
+    // Col 11: REMAKS (spans both rows) [exact spelling REMAKS]
+    drawSpanningHeader(11, 'REMAKS');
+  }
+
+  function drawMaterialsBidderBlock(y, blockIndex, bidderData) {
+    doc.lineWidth(1).strokeColor('#000000');
+    let x = labelX;
+
+    // Helper for vertically merged cells spanning all items in this bidder block
+    const drawMergedBlockCell = (colIdx, val, align = 'center') => {
+      const w = colWidths[colIdx];
+      doc.rect(x, y, w, blockHeight).stroke();
+      if (val) {
+        doc.fontSize(8.5).font(fontRegular);
+        doc.text(String(val), x + 2, y + (blockHeight / 2) - 5, { width: w - 4, align });
+      }
+      x += w;
+    };
+
+    // Col 0: OFFER NO (merged across items)
+    drawMergedBlockCell(0, blockIndex + 1, 'center');
+
+    // Col 1: NAME & ADDRESS OF THE BIDDER (merged)
+    const bidderName = bidderData?.nameAndAddress || bidderData?.name || '';
+    drawMergedBlockCell(1, bidderName, 'left');
+
+    // Cols 2–7: item rows (Item Description, Qty, Price columns)
+    const bodyXStart = x;
+    for (let r = 0; r < itemsPerBlock; r++) {
+      const it = itemsList[r];
+      const rowY = y + (r * itemRowH);
+      let subX = bodyXStart;
+
+      // Col 2: Item Description
+      doc.rect(subX, rowY, colWidths[2], itemRowH).stroke();
+      if (it?.description) {
+        doc.fontSize(8.5).font(fontRegular);
+        doc.text(String(it.description), subX + 3, rowY + 4, {
+          width: colWidths[2] - 6,
+          align: 'left',
+          lineGap: 1
+        });
+      }
+      subX += colWidths[2];
+
+      // Col 3: Qty
+      doc.rect(subX, rowY, colWidths[3], itemRowH).stroke();
+      if (it?.qtyFormatted) {
+        doc.fontSize(8.5).font(fontRegular);
+        doc.text(String(it.qtyFormatted), subX + 1, rowY + (itemRowH / 2) - 5, {
+          width: colWidths[3] - 2,
+          align: 'center'
+        });
+      }
+      subX += colWidths[3];
+
+      // Cols 4–7: Price columns (blank for hand writing)
+      for (let c = 4; c <= 7; c++) {
+        doc.rect(subX, rowY, colWidths[c], itemRowH).stroke();
+        subX += colWidths[c];
+      }
+    }
+
+    // Set x to start of bid security columns (after col 7)
+    x = bodyXStart + colWidths[2] + colWidths[3] + colWidths[4] + colWidths[5] + colWidths[6] + colWidths[7];
+
+    // Col 8: BANK / PIV (merged across items)
+    drawMergedBlockCell(8, bidderData?.bankPiv || '', 'center');
+    // Col 9: BOND NO: (merged)
+    drawMergedBlockCell(9, bidderData?.bondNo || '', 'center');
+    // Col 10: BID BOND EXPIERED ON (merged) [exact spelling]
+    drawMergedBlockCell(10, bidderData?.bidBondExpiredDate || bidderData?.bidBondExpiredOn || bidderData?.bidBondExpieredOn || '', 'center');
+    // Col 11: REMAKS (merged) [exact spelling]
+    drawMergedBlockCell(11, bidderData?.remarks || bidderData?.remaks || '', 'left');
+  }
+
+  drawMaterialsHeader(curY);
+  curY += totalHeaderH;
+
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  for (let b = 0; b < totalBlocks; b++) {
+    const bottomNeeded = 95;
+    const isNearBottom = curY + blockHeight > pageHeight - marginTopBottom - (b === totalBlocks - 1 ? bottomNeeded : 15);
+
+    if (isNearBottom) {
+      doc.addPage();
+      curY = marginTopBottom + 6;
+      drawMaterialsHeader(curY);
+      curY += totalHeaderH;
+    }
+
+    drawMaterialsBidderBlock(curY, b, bidders[b] || null);
+    curY += blockHeight;
+  }
+
+  // 4. Bottom Section: BOC OFFICIALS (Left) + Receipt Block (Right)
+  curY += 10;
+  if (curY + 95 > pageHeight - marginTopBottom) {
+    doc.addPage();
+    curY = marginTopBottom + 6;
+  }
+
+  const officialsX = labelX;
+  const officialsW = contentWidth * 0.58;
+
+  doc.fontSize(11).font(fontBold);
+  doc.text('BOC OFFICIALS', officialsX, curY);
+  const bocW = doc.widthOfString('BOC OFFICIALS');
+  doc.moveTo(officialsX, curY + 13).lineTo(officialsX + bocW, curY + 13).lineWidth(0.75).stroke('#000000');
+
+  const bocHeaderY = curY + 18;
+  const bocCol1X = officialsX;
+  const bocCol1W = 20;
+  const bocCol2X = bocCol1X + bocCol1W;
+  const bocCol2W = 160;
+  const bocCol3X = bocCol2X + bocCol2W + 5;
+  const bocCol3W = 120;
+  const bocCol4X = bocCol3X + bocCol3W + 5;
+  const bocCol4W = officialsW - (bocCol4X - officialsX);
+
+  doc.fontSize(9.5).font(fontBold);
+  doc.text('NAME', bocCol2X, bocHeaderY);
+  doc.text('DESIGNATION', bocCol3X, bocHeaderY);
+  doc.text('SIGNATURE', bocCol4X, bocHeaderY);
+
+  let officialRowY = bocHeaderY + 16;
+  const committee = Array.isArray(data.committee) && data.committee.length > 0
+    ? data.committee
+    : [
+        { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
+        { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)' },
+        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
+      ];
+
+  committee.slice(0, 5).forEach((member, idx) => {
+    doc.fontSize(9.5).font(fontBold);
+    doc.text(`${idx + 1}`, bocCol1X, officialRowY);
+    doc.text(member.name || '', bocCol2X, officialRowY, { width: bocCol2W - 4 });
+    doc.text(member.designation || '', bocCol3X, officialRowY, { width: bocCol3W - 4 });
+    doc.font(fontRegular);
+    doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W });
+    officialRowY += 18;
+  });
+
+  // Right: Receipt block
+  const receiptX = labelX + officialsW + 25;
+  let rY = curY + 2;
+  doc.fontSize(9.5).font(fontBold);
+  doc.text('Received ................originals & duplicates of the above tender.', receiptX, rY);
+  rY += 16;
+  doc.text('Name        :..............................', receiptX, rY);
+  rY += 16;
+  doc.text('Designation :..............................', receiptX, rY);
+  rY += 16;
+  doc.text('Signature   :..............................', receiptX, rY);
+
+  // Bottom right: Unit footer text ("WPSII")
+  const footerText = data.footerText || 'WPSII';
+  if (footerText) {
+    doc.fontSize(10).font(fontBold);
+    doc.text(footerText, marginLeftRight, pageHeight - marginTopBottom - 8, {
+      width: contentWidth,
+      align: 'right'
+    });
+  }
+}
+
+/**
+ * Generates Lot-wise Bids (Unserviceable Items) Opening Sheet PDF (A4 Landscape)
+ * 11 columns, multi-lot bidder blocks with merged offer, bidder, duplicate, pages, remarks.
+ * Bid prices (Lot No, Excl VAT, Incl VAT) and Bid Security (BANK/PIV, BOND NO:, BID BOND EXPIERED ON)
+ * are separate per lot row.
+ */
+function renderLotWiseBidsPdf(doc, data, metrics) {
+  const { marginLeftRight, marginTopBottom, contentWidth, pageHeight } = metrics;
+  const fontRegular = 'Times-Roman';
+  const fontBold = 'Times-Bold';
+
+  const headingText = data.companyHeading || 'Electricity Distribution Lanka (Private) Limited';
+  const labelX = marginLeftRight;
+  const colonX = marginLeftRight + 225;
+  const valueX = colonX + 16;
+  const valueWidth = contentWidth - (valueX - labelX);
+
+  let curY = marginTopBottom + 4;
+
+  // 1. Centered Company Heading
+  doc.fontSize(12).font(fontBold);
+  doc.text(headingText, marginLeftRight, curY, {
+    width: contentWidth,
+    align: 'center'
+  });
+  curY += 19;
+
+  // 2. Top Block: Aligned colons, exact spelling "DISCRIPTION"
+  const formattedTenderNo = formatTenderNumberForSheet(data.tenderNumber);
+  const openingDateStr = formatDotDate(data.openingDate);
+  const openingTimeStr = (data.openingTime || '10.00A.M').replace(/\s+/g, '');
+  const openingDateTimeStr = openingDateStr ? `${openingTimeStr}   ${openingDateStr}` : openingTimeStr;
+  const displayDescription = (data.sheetDescription || data.tenderDescription || '').trim();
+
+  const topFields = [
+    { label: 'TENDER NUMBER', val: formattedTenderNo, isBold: false },
+    { label: 'DISCRIPTION OF THE TENDER', val: displayDescription, isBold: true },
+    { label: 'DATE & TIME OF THE OPENING', val: openingDateTimeStr, isBold: false }
+  ];
+
+  doc.fontSize(10);
+  topFields.forEach(field => {
+    doc.font(fontBold).text(field.label, labelX, curY);
+    doc.text(':', colonX, curY);
+    doc.font(field.isBold ? fontBold : fontRegular).text(field.val, valueX, curY, { width: valueWidth });
+    curY += 13.5;
+  });
+
+  curY += 6;
+
+  // 3. Table Layout
+  // 11 logical columns:
+  // 0: OFFER NO (5.0%)
+  // 1: NAME & ADDRESS OF THE BIDDER (20.0%)
+  // 2: DUPLICATE RECEIVED (6.5%)
+  // Group BID PRICES:
+  // 3: Lot No. (3.5%)
+  // 4: Price (Excluding VAT) (11.0%)
+  // 5: Price (Including VAT) (11.0%)
+  // Group VALUE OF THE BID SECURITY {bidSecurityAmount}:
+  // 6: BANK / PIV (8.0%)
+  // 7: BOND NO: (10.0%)
+  // 8: BID BOND EXPIERED ON (9.0%) [exact spelling]
+  // 9: NO OF PAGES (5.0%)
+  // 10: REMAKS (11.0%) [exact spelling]
+  const pctWidths = [0.05, 0.20, 0.065, 0.035, 0.11, 0.11, 0.08, 0.10, 0.09, 0.05, 0.11];
+  const colWidths = pctWidths.map(p => Math.floor(contentWidth * p));
+  let allocated = colWidths.reduce((a, b) => a + b, 0);
+  colWidths[1] += (contentWidth - allocated); // assign rounding diff to bidder name
+
+  const totalBlocks = Math.max(1, Math.min(10, parseInt(data.rowCount, 10) || 4));
+  const lotsPerBlock = Math.max(1, Math.min(20, parseInt(data.lotCount, 10) || 6));
+
+  const headerH1 = 15;
+  const headerH2 = 22;
+  const totalHeaderH = headerH1 + headerH2;
+
+  // Dynamic row sizing to fit on single landscape page when 4 blocks x 6 lots
+  // Page height: 595, Top block + margins: ~120, Officials + margins: ~110
+  // Available table height: ~365. For header (37) + 24 rows -> ~13.5 pt per lot row
+  const totalRows = totalBlocks * lotsPerBlock;
+  let lotRowH = 13.5;
+  if (totalRows <= 12) lotRowH = 18;
+  else if (totalRows <= 18) lotRowH = 15;
+  else if (totalRows <= 24) lotRowH = 13.2;
+  else lotRowH = Math.max(11, Math.floor(320 / totalRows));
+
+  const blockHeight = lotRowH * lotsPerBlock;
+
+  function drawLotWiseHeader(y) {
+    doc.lineWidth(0.5).strokeColor('#000000');
+    let x = labelX;
+
+    // Col 0: OFFER NO (spans 2 rows)
+    doc.rect(x, y, colWidths[0], totalHeaderH).stroke();
+    doc.fontSize(7.5).font(fontBold);
+    doc.text('OFFER NO', x + 2, y + 13, { width: colWidths[0] - 4, align: 'center' });
+    x += colWidths[0];
+
+    // Col 1: NAME & ADDRESS OF THE BIDDER (spans 2 rows)
+    doc.rect(x, y, colWidths[1], totalHeaderH).stroke();
+    doc.text('NAME & ADDRESS OF THE BIDDER', x + 2, y + 13, { width: colWidths[1] - 4, align: 'center' });
+    x += colWidths[1];
+
+    // Col 2: DUPLICATE RECEIVED (spans 2 rows)
+    doc.rect(x, y, colWidths[2], totalHeaderH).stroke();
+    doc.text('DUPLICATE\nRECEIVED', x + 2, y + 9, { width: colWidths[2] - 4, align: 'center' });
+    x += colWidths[2];
+
+    // Group 1: BID PRICES (spans cols 3, 4, 5)
+    const bidPricesGroupW = colWidths[3] + colWidths[4] + colWidths[5];
+    doc.rect(x, y, bidPricesGroupW, headerH1).stroke();
+    doc.text('BID PRICES', x + 2, y + 4, { width: bidPricesGroupW - 4, align: 'center' });
+
+    // Sub-col 3: Lot No.
+    doc.rect(x, y + headerH1, colWidths[3], headerH2).stroke();
+    doc.fontSize(7).text('Lot\nNo.', x + 1, y + headerH1 + 3, { width: colWidths[3] - 2, align: 'center' });
+    x += colWidths[3];
+
+    // Sub-col 4: Price (Excluding VAT)
+    doc.rect(x, y + headerH1, colWidths[4], headerH2).stroke();
+    doc.text('Price\n(Excluding VAT)', x + 2, y + headerH1 + 3, { width: colWidths[4] - 4, align: 'center' });
+    x += colWidths[4];
+
+    // Sub-col 5: Price (Including VAT)
+    doc.rect(x, y + headerH1, colWidths[5], headerH2).stroke();
+    doc.text('Price\n(Including VAT)', x + 2, y + headerH1 + 3, { width: colWidths[5] - 4, align: 'center' });
+    x += colWidths[5];
+
+    // Group 2: VALUE OF THE BID SECURITY {bidSecurityAmount} (spans cols 6, 7, 8)
+    const secGroupW = colWidths[6] + colWidths[7] + colWidths[8];
+    const secLabel = data.bidSecurityAmount && data.bidSecurityAmount.trim()
+      ? `VALUE OF THE BID SECURITY ${data.bidSecurityAmount.trim()}`
+      : 'VALUE OF THE BID SECURITY';
+    doc.rect(x, y, secGroupW, headerH1).stroke();
+    doc.fontSize(7.5).text(secLabel, x + 2, y + 4, { width: secGroupW - 4, align: 'center' });
+
+    // Sub-col 6: BANK / PIV
+    doc.rect(x, y + headerH1, colWidths[6], headerH2).stroke();
+    doc.fontSize(7).text('BANK / PIV', x + 2, y + headerH1 + 7, { width: colWidths[6] - 4, align: 'center' });
+    x += colWidths[6];
+
+    // Sub-col 7: BOND NO:
+    doc.rect(x, y + headerH1, colWidths[7], headerH2).stroke();
+    doc.text('BOND NO:', x + 2, y + headerH1 + 7, { width: colWidths[7] - 4, align: 'center' });
+    x += colWidths[7];
+
+    // Sub-col 8: BID BOND EXPIERED ON (exact spelling)
+    doc.rect(x, y + headerH1, colWidths[8], headerH2).stroke();
+    doc.text('BID BOND\nEXPIERED ON', x + 2, y + headerH1 + 3, { width: colWidths[8] - 4, align: 'center' });
+    x += colWidths[8];
+
+    // Col 9: NO OF PAGES (spans 2 rows)
+    doc.rect(x, y, colWidths[9], totalHeaderH).stroke();
+    doc.fontSize(7.5).text('NO OF\nPAGES', x + 1, y + 9, { width: colWidths[9] - 2, align: 'center' });
+    x += colWidths[9];
+
+    // Col 10: REMAKS (spans 2 rows, exact spelling)
+    doc.rect(x, y, colWidths[10], totalHeaderH).stroke();
+    doc.text('REMAKS', x + 2, y + 13, { width: colWidths[10] - 4, align: 'center' });
+  }
+
+  function drawLotWiseBidderBlock(blockY, blockIdx, bidderData) {
+    doc.lineWidth(0.5).strokeColor('#000000');
+    let x = labelX;
+
+    const offerNoStr = bidderData?.offerNo || `${blockIdx + 1}`;
+    const bidderNameStr = bidderData?.name || bidderData?.bidderName || '';
+    const dupStr = bidderData?.duplicateReceived !== undefined && bidderData?.duplicateReceived !== null
+      ? (bidderData.duplicateReceived === true || bidderData.duplicateReceived === 'Yes' || bidderData.duplicateReceived === 'Y' ? 'Yes' : (bidderData.duplicateReceived === false || bidderData.duplicateReceived === 'No' || bidderData.duplicateReceived === 'N' ? 'No' : String(bidderData.duplicateReceived)))
+      : '';
+    const pagesStr = bidderData?.noOfPages !== undefined && bidderData?.noOfPages !== null ? String(bidderData.noOfPages) : '';
+    const remarksStr = bidderData?.remarks || bidderData?.remaks || '';
+
+    // Col 0: OFFER NO (vertically merged across lots)
+    doc.rect(x, blockY, colWidths[0], blockHeight).stroke();
+    doc.fontSize(8.5).font(fontBold);
+    doc.text(offerNoStr, x + 2, blockY + (blockHeight / 2) - 5, { width: colWidths[0] - 4, align: 'center' });
+    x += colWidths[0];
+
+    // Col 1: NAME & ADDRESS (vertically merged)
+    doc.rect(x, blockY, colWidths[1], blockHeight).stroke();
+    if (bidderNameStr) {
+      doc.fontSize(8).font(fontRegular);
+      doc.text(bidderNameStr, x + 3, blockY + 3, { width: colWidths[1] - 6, align: 'left' });
+    }
+    x += colWidths[1];
+
+    // Col 2: DUPLICATE RECEIVED (vertically merged)
+    doc.rect(x, blockY, colWidths[2], blockHeight).stroke();
+    if (dupStr) {
+      doc.fontSize(8).font(fontRegular);
+      doc.text(dupStr, x + 2, blockY + (blockHeight / 2) - 5, { width: colWidths[2] - 4, align: 'center' });
+    }
+    x += colWidths[2];
+
+    const middleColsXStart = x;
+    const middleColsTotalW = colWidths[3] + colWidths[4] + colWidths[5] + colWidths[6] + colWidths[7] + colWidths[8];
+
+    // Draw lot rows for middle columns (cols 3, 4, 5, 6, 7, 8)
+    for (let l = 0; l < lotsPerBlock; l++) {
+      const rowY = blockY + (l * lotRowH);
+      let subX = middleColsXStart;
+
+      // Col 3: Lot No. (1..N)
+      doc.rect(subX, rowY, colWidths[3], lotRowH).stroke();
+      doc.fontSize(7.5).font(fontBold);
+      doc.text(String(l + 1), subX + 1, rowY + (lotRowH / 2) - 4, { width: colWidths[3] - 2, align: 'center' });
+      subX += colWidths[3];
+
+      // Cols 4-8: Separate cell per lot (blank for hand-writing)
+      for (let c = 4; c <= 8; c++) {
+        doc.rect(subX, rowY, colWidths[c], lotRowH).stroke();
+        subX += colWidths[c];
+      }
+    }
+
+    x = middleColsXStart + middleColsTotalW;
+
+    // Col 9: NO OF PAGES (vertically merged across lots)
+    doc.rect(x, blockY, colWidths[9], blockHeight).stroke();
+    if (pagesStr) {
+      doc.fontSize(8).font(fontRegular);
+      doc.text(pagesStr, x + 2, blockY + (blockHeight / 2) - 5, { width: colWidths[9] - 4, align: 'center' });
+    }
+    x += colWidths[9];
+
+    // Col 10: REMAKS (vertically merged across lots)
+    doc.rect(x, blockY, colWidths[10], blockHeight).stroke();
+    if (remarksStr) {
+      doc.fontSize(8).font(fontRegular);
+      doc.text(remarksStr, x + 3, blockY + 3, { width: colWidths[10] - 6, align: 'left' });
+    }
+  }
+
+  drawLotWiseHeader(curY);
+  curY += totalHeaderH;
+
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  for (let b = 0; b < totalBlocks; b++) {
+    const bottomNeeded = 95;
+    const isNearBottom = curY + blockHeight > pageHeight - marginTopBottom - (b === totalBlocks - 1 ? bottomNeeded : 15);
+
+    if (isNearBottom) {
+      doc.addPage();
+      curY = marginTopBottom + 6;
+      drawLotWiseHeader(curY);
+      curY += totalHeaderH;
+    }
+
+    drawLotWiseBidderBlock(curY, b, bidders[b] || null);
+    curY += blockHeight;
+  }
+
+  // 4. Bottom Section: BOC OFFICIALS (Left) + Receipt Block (Right)
+  curY += 8;
+  if (curY + 95 > pageHeight - marginTopBottom) {
+    doc.addPage();
+    curY = marginTopBottom + 6;
+  }
+
+  const officialsX = labelX;
+  const officialsW = contentWidth * 0.58;
+
+  doc.fontSize(10.5).font(fontBold);
+  doc.text('BOC OFFICIALS', officialsX, curY);
+  const bocW = doc.widthOfString('BOC OFFICIALS');
+  doc.moveTo(officialsX, curY + 12).lineTo(officialsX + bocW, curY + 12).lineWidth(0.75).stroke('#000000');
+
+  const bocHeaderY = curY + 16;
+  const bocCol1X = officialsX;
+  const bocCol1W = 20;
+  const bocCol2X = bocCol1X + bocCol1W;
+  const bocCol2W = 160;
+  const bocCol3X = bocCol2X + bocCol2W + 5;
+  const bocCol3W = 120;
+  const bocCol4X = bocCol3X + bocCol3W + 5;
+  const bocCol4W = officialsW - (bocCol4X - officialsX);
+
+  doc.fontSize(9).font(fontBold);
+  doc.text('NAME', bocCol2X, bocHeaderY);
+  doc.text('DESIGNATION', bocCol3X, bocHeaderY);
+  doc.text('SIGNATURE', bocCol4X, bocHeaderY);
+
+  let officialRowY = bocHeaderY + 14;
+  const committee = Array.isArray(data.committee) && data.committee.length > 0
+    ? data.committee
+    : [
+        { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
+        { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)' },
+        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
+      ];
+
+  committee.slice(0, 5).forEach((member, idx) => {
+    doc.fontSize(9).font(fontBold);
+    doc.text(`${idx + 1}`, bocCol1X, officialRowY);
+    doc.text(member.name || '', bocCol2X, officialRowY, { width: bocCol2W - 4 });
+    doc.text(member.designation || '', bocCol3X, officialRowY, { width: bocCol3W - 4 });
+    doc.font(fontRegular);
+    doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W });
+    officialRowY += 15.5;
+  });
+
+  // Right: Receipt block
+  const receiptX = labelX + officialsW + 25;
+  let rY = curY + 2;
+  doc.fontSize(9).font(fontBold);
+  doc.text('Received ................originals & duplicates of the above tender.', receiptX, rY);
+  rY += 15;
+  doc.text('Name        :..............................', receiptX, rY);
+  rY += 15;
+  doc.text('Designation :..............................', receiptX, rY);
+  rY += 15;
+  doc.text('Signature   :..............................', receiptX, rY);
+
+  // Bottom right: Unit footer text ("WPSII")
+  const footerText = data.footerText || 'WPSII';
+  if (footerText) {
+    doc.fontSize(9.5).font(fontBold);
+    doc.text(footerText, marginLeftRight, pageHeight - marginTopBottom - 6, {
+      width: contentWidth,
+      align: 'right'
+    });
+  }
+}
+
+/**
+ * Generates Poles Supply Opening Sheet PDF (A4 Landscape, matching sheet 8.jpg)
+ */
+function renderPolesSupplyPdf(doc, data, metrics) {
+  const { marginLeftRight, marginTopBottom, contentWidth, pageHeight } = metrics;
+  const fontRegular = 'Times-Roman';
+  const fontBold = 'Times-Bold';
+
+  let curY = marginTopBottom + 2;
+
+  // 1. Heading: Centered, Bold, 13pt
+  const headingText = (data.companyHeading && data.companyHeading.trim())
+    ? data.companyHeading.trim()
+    : 'Electricity Distribution Lanka (Private) Limited';
+
+  doc.fontSize(13).font(fontBold);
+  doc.text(headingText, marginLeftRight, curY, {
+    width: contentWidth,
+    align: 'center'
+  });
+  curY += 18;
+
+  // 2. Top block: colons aligned, capital labels, 10pt
+  const labelX = marginLeftRight;
+  const colonX = marginLeftRight + 200;
+  const valueX = colonX + 16;
+  const valueWidth = contentWidth - (valueX - labelX);
+
+  const formattedTenderNo = data.tenderNumber || '';
+  const openingDateStr = data.openingDateFormatted || formatDotDate(data.openingDate);
+  const openingTimeStr = data.openingTime || '10.00am';
+  const tenderDesc = data.sheetDescription || data.tenderDescription || '';
+
+  // Line 1: TENDER NUMBER
+  doc.fontSize(10).font(fontRegular);
+  doc.text('TENDER NUMBER', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  doc.text(formattedTenderNo, valueX, curY, { width: valueWidth });
+  curY += 14;
+
+  // Line 2: DISCRIPTION OF THE TENDER (keep exact spelling DISCRIPTION)
+  doc.fontSize(10).font(fontRegular);
+  doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  const descHeight = doc.heightOfString(tenderDesc, { width: valueWidth, lineGap: 1 });
+  doc.text(tenderDesc, valueX, curY, { width: valueWidth, lineGap: 1 });
+  curY += Math.max(descHeight, 12) + 4;
+
+  // Line 3: DATE & TIME OF THE OPENING "dd.mm.yyyy at 10.00am"
+  doc.fontSize(10).font(fontRegular);
+  doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  const dateTimeStr = openingDateStr ? `${openingDateStr} at ${openingTimeStr}` : `at ${openingTimeStr}`;
+  doc.text(dateTimeStr, valueX, curY);
+  curY += 16;
+
+  // 3. 13-Column Table
+  // Total printable width ~756.89 pt on A4 landscape
+  // Percentages from spec:
+  // Col 0: Offer No (4.5% ~ 34pt)
+  // Col 1: NAME & ADDRESS OF THE BIDDER (19% ~ 144pt)
+  // Col 2: Duplicate (5% ~ 38pt)
+  // Col 3: Unit Price in Figures (9.5% ~ 72pt)
+  // Col 4: Unit Price in words (9.5% ~ 72pt)
+  // Col 5: Total Amount Without VAT (9.5% ~ 72pt)
+  // Col 6: Total VAT Component (9% ~ 68pt)
+  // Col 7: Total Amount with VAT (9.5% ~ 72pt)
+  // Col 8: Bank/PIV (5% ~ 38pt)
+  // Col 9: Bond No. (5.5% ~ 42pt)
+  // Col 10: Bid Bond Expired on (5.5% ~ 42pt)
+  // Col 11: No of Pages (4% ~ 30pt)
+  // Col 12: Remarks (rest ~ 32.89pt or scaled up to ~68pt)
+  const colPcts = [0.045, 0.19, 0.05, 0.095, 0.095, 0.095, 0.09, 0.095, 0.05, 0.055, 0.055, 0.04, 0.09];
+  const colWidths = colPcts.map(p => Math.round(contentWidth * p));
+  let wSum = colWidths.reduce((a, b) => a + b, 0);
+  colWidths[12] += (contentWidth - wSum); // adjust rounding on last column
+
+  const colX = [];
+  let currX = labelX;
+  for (let c = 0; c < colWidths.length; c++) {
+    colX.push(currX);
+    currX += colWidths[c];
+  }
+
+  const headerH1 = 20;
+  const headerH2 = 22;
+  const totalHeaderH = headerH1 + headerH2;
+
+  const bidSecurityAmt = data.bidSecurityAmount || 'Rs.815,000.00';
+
+  const drawPolesHeader = (topY) => {
+    doc.lineWidth(0.5).strokeColor('#000000');
+
+    // Spanned cols (0..7, 11, 12) across totalHeaderH
+    const drawSpannedCol = (colIdx, text) => {
+      doc.rect(colX[colIdx], topY, colWidths[colIdx], totalHeaderH).stroke();
+      doc.fontSize(7).font(fontBold);
+      doc.text(text, colX[colIdx] + 2, topY + 4, {
+        width: colWidths[colIdx] - 4,
+        align: 'center'
+      });
+    };
+
+    drawSpannedCol(0, 'Offer No');
+    drawSpannedCol(1, 'NAME & ADDRESS OF THE BIDDER');
+    drawSpannedCol(2, 'Duplicate');
+    drawSpannedCol(3, 'Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost)');
+    drawSpannedCol(4, 'Unit Price per Pole in words (with transport, loading & unloading cost)');
+    drawSpannedCol(5, 'Total Amount Without VAT Rs. (with transport, loading & unloading cost)');
+    drawSpannedCol(6, 'Total VAT Component Rs.');
+    drawSpannedCol(7, 'Total Amount with VAT Rs. (with transport, loading & unloading cost)');
+
+    // Group header: Value of the Bid Security Rs.{bidSecurityAmount} (cols 8..10)
+    const grpX = colX[8];
+    const grpW = colWidths[8] + colWidths[9] + colWidths[10];
+    doc.rect(grpX, topY, grpW, headerH1).stroke();
+    doc.fontSize(7).font(fontBold);
+    doc.text(`Value of the Bid Security ${bidSecurityAmt}`, grpX + 2, topY + 4, {
+      width: grpW - 4,
+      align: 'center'
+    });
+
+    // Sub-columns for Bid Security (Row 2)
+    const subCols = [
+      { colIdx: 8, label: 'Bank/PIV' },
+      { colIdx: 9, label: 'Bond No.' },
+      { colIdx: 10, label: 'Bid Bond Expired on' }
+    ];
+    subCols.forEach(sc => {
+      doc.rect(colX[sc.colIdx], topY + headerH1, colWidths[sc.colIdx], headerH2).stroke();
+      doc.fontSize(7).font(fontBold);
+      doc.text(sc.label, colX[sc.colIdx] + 1, topY + headerH1 + 4, {
+        width: colWidths[sc.colIdx] - 2,
+        align: 'center'
+      });
+    });
+
+    drawSpannedCol(11, 'No of Pages');
+    drawSpannedCol(12, 'Remarks');
+  };
+
+  drawPolesHeader(curY);
+  curY += totalHeaderH;
+
+  // Body rows (one row per bidder, default 4, tall row ~48-52pt for hand writing)
+  const totalRows = Math.max(1, Math.min(10, parseInt(data.rowCount, 10) || 4));
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+
+  let rowHeight = 52;
+  if (totalRows <= 4) rowHeight = 54;
+  else if (totalRows === 5) rowHeight = 44;
+  else rowHeight = 32;
+
+  for (let r = 0; r < totalRows; r++) {
+    const bData = bidders[r] || null;
+    const y = curY;
+
+    // Draw all 13 cells
+    for (let c = 0; c < 13; c++) {
+      doc.rect(colX[c], y, colWidths[c], rowHeight).stroke();
+    }
+
+    // Col 0: Offer No (pre-numbered 1, 2, 3...)
+    doc.fontSize(8.5).font(fontBold);
+    doc.text(String(r + 1), colX[0], y + (rowHeight / 2) - 5, {
+      width: colWidths[0],
+      align: 'center'
+    });
+
+    // Col 1: Name & Address
+    if (bData && (bData.nameAndAddress || bData.name)) {
+      doc.fontSize(8).font(fontRegular);
+      doc.text(bData.nameAndAddress || bData.name || '', colX[1] + 3, y + 4, {
+        width: colWidths[1] - 6
+      });
+    }
+
+    // Col 2: Duplicate
+    if (bData && (bData.duplicate || bData.duplicateReceived)) {
+      doc.fontSize(8).font(fontRegular);
+      doc.text(bData.duplicate || bData.duplicateReceived || '', colX[2], y + (rowHeight / 2) - 5, {
+        width: colWidths[2],
+        align: 'center'
+      });
+    }
+
+    // Col 8: Bank/PIV
+    if (bData && bData.bankPiv) {
+      doc.fontSize(7.5).font(fontRegular);
+      doc.text(bData.bankPiv, colX[8], y + (rowHeight / 2) - 5, {
+        width: colWidths[8],
+        align: 'center'
+      });
+    }
+
+    // Col 9: Bond No.
+    if (bData && bData.bondNo) {
+      doc.fontSize(7.5).font(fontRegular);
+      doc.text(bData.bondNo, colX[9], y + (rowHeight / 2) - 5, {
+        width: colWidths[9],
+        align: 'center'
+      });
+    }
+
+    // Col 10: Bid Bond Expired on
+    if (bData && (bData.bidBondExpiredDate || bData.bidBondExpiredOn)) {
+      doc.fontSize(7.5).font(fontRegular);
+      doc.text(bData.bidBondExpiredDate || bData.bidBondExpiredOn, colX[10], y + (rowHeight / 2) - 5, {
+        width: colWidths[10],
+        align: 'center'
+      });
+    }
+
+    // Col 11: No of Pages
+    if (bData && bData.noOfPages !== undefined && bData.noOfPages !== null && bData.noOfPages !== '') {
+      doc.fontSize(8).font(fontRegular);
+      doc.text(String(bData.noOfPages), colX[11], y + (rowHeight / 2) - 5, {
+        width: colWidths[11],
+        align: 'center'
+      });
+    }
+
+    // Col 12: Remarks
+    if (bData && bData.remarks) {
+      doc.fontSize(7.5).font(fontRegular);
+      doc.text(bData.remarks, colX[12] + 2, y + 4, {
+        width: colWidths[12] - 4
+      });
+    }
+
+    curY += rowHeight;
+  }
+
+  // 4. Bottom Section: BOC OFFICIALS (Left) + Receipt Block (Right)
+  curY += 8;
+  const officialsX = labelX;
+  const officialsW = contentWidth * 0.58;
+
+  doc.fontSize(10.5).font(fontBold);
+  doc.text('BOC OFFICIALS', officialsX, curY);
+  const bocW = doc.widthOfString('BOC OFFICIALS');
+  doc.moveTo(officialsX, curY + 12).lineTo(officialsX + bocW, curY + 12).lineWidth(0.75).stroke('#000000');
+
+  const bocHeaderY = curY + 16;
+  const bocCol1X = officialsX;
+  const bocCol1W = 20;
+  const bocCol2X = bocCol1X + bocCol1W;
+  const bocCol2W = 160;
+  const bocCol3X = bocCol2X + bocCol2W + 5;
+  const bocCol3W = 120;
+  const bocCol4X = bocCol3X + bocCol3W + 5;
+  const bocCol4W = officialsW - (bocCol4X - officialsX);
+
+  doc.fontSize(9).font(fontBold);
+  doc.text('NAME', bocCol2X, bocHeaderY);
+  doc.text('DESIGNATION', bocCol3X, bocHeaderY);
+  doc.text('SIGNATURE', bocCol4X, bocHeaderY);
+
+  let officialRowY = bocHeaderY + 14;
+  const committee = Array.isArray(data.committee) && data.committee.length > 0
+    ? data.committee
+    : [
+        { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
+        { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)' },
+        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
+      ];
+
+  committee.slice(0, 5).forEach((member, idx) => {
+    doc.fontSize(9).font(fontBold);
+    doc.text(`${idx + 1}`, bocCol1X, officialRowY);
+    doc.text(member.name || '', bocCol2X, officialRowY, { width: bocCol2W - 4 });
+    doc.text(member.designation || '', bocCol3X, officialRowY, { width: bocCol3W - 4 });
+    doc.font(fontRegular);
+    doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W });
+    officialRowY += 15.5;
+  });
+
+  // Right: Receipt block
+  const receiptX = labelX + officialsW + 25;
+  let rY = curY + 2;
+  doc.fontSize(9).font(fontBold);
+  doc.text('Received ................originals & duplicates of the above tender.', receiptX, rY);
+  rY += 15;
+  doc.text('Name        :..............................', receiptX, rY);
+  rY += 15;
+  doc.text('Designation :..............................', receiptX, rY);
+  rY += 15;
+  doc.text('Signature   :..............................', receiptX, rY);
+
+  // Bottom right: Unit footer text ("WPSII")
+  const footerText = data.footerText || 'WPSII';
+  if (footerText) {
+    doc.fontSize(9.5).font(fontBold);
+    doc.text(footerText, marginLeftRight, pageHeight - marginTopBottom - 6, {
+      width: contentWidth,
+      align: 'right'
+    });
+  }
+}
+
+/**
+ * Main PDF Entrypoint
+ */
+function generateOpeningSheetPdf(data) {
+  return new Promise((resolve, reject) => {
+    try {
+      const marginLeftRight = 42.5; // ~15 mm
+      const marginTopBottom = 34;   // ~12 mm
+
+      const doc = new PDFDocument({
+        size: 'A4',
+        layout: 'landscape', // 841.89 pt x 595.28 pt
+        margins: {
+          top: marginTopBottom,
+          bottom: marginTopBottom,
+          left: marginLeftRight,
+          right: marginLeftRight
+        },
+        bufferPages: true,
+        info: {
+          Title: `Tender Opening Sheet - ${data.tenderNumber || 'Tender'}`,
+          Author: 'Electricity Distribution Lanka (Private) Limited',
+          Subject: 'Tender Opening Sheet'
+        }
+      });
+
+      const chunks = [];
+      doc.on('data', chunk => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+
+      const metrics = {
+        pageWidth: doc.page.width,
+        pageHeight: doc.page.height,
+        marginLeftRight,
+        marginTopBottom,
+        contentWidth: doc.page.width - (marginLeftRight * 2)
+      };
+
+      const sheetType = data.sheetType || 'building_rental';
+      if (sheetType === 'poles_supply') {
+        renderPolesSupplyPdf(doc, data, metrics);
+      } else if (sheetType === 'lot_wise_bids') {
+        renderLotWiseBidsPdf(doc, data, metrics);
+      } else if (sheetType === 'materials_supply') {
+        renderMaterialsSupplyPdf(doc, data, metrics);
+      } else if (sheetType === 'janitorial_services') {
+        renderJanitorialServicesPdf(doc, data, metrics);
+      } else if (sheetType === 'security_services') {
+        renderSecurityServicesPdf(doc, data, metrics);
+      } else if (sheetType === 'vehicle_hiring') {
+        renderVehicleHiringPdf(doc, data, metrics);
+      } else {
+        renderBuildingRentalPdf(doc, data, metrics);
+      }
+
+      doc.end();
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+module.exports = {
+  generateOpeningSheetPdf,
+  formatDotDate,
+  formatTenderNumberForSheet,
+  formatSpacedTenderNumber: formatTenderNumberForSheet
+};

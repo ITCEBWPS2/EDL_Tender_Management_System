@@ -1,0 +1,2124 @@
+import { useEffect, useState, useMemo, useRef, useCallback } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, FileText, Calendar, Gavel, Shield, AlertCircle, CheckCircle2, Loader2, RefreshCw, ClipboardList, X, UserPlus, Mail, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { BankSelect } from '../../components/clerk/BankSelect';
+import { Input } from '../../components/ui/Input';
+import { Select } from '../../components/ui/Select';
+import { Textarea } from '../../components/ui/Textarea';
+import { DatePicker } from '../../components/ui/DatePicker';
+import { Department, CategoryItem, Staff } from '../../utils/types';
+import {
+  isPlCodeRequired,
+  PL_CODE_REGEX,
+  PL_CODE_PLACEHOLDER,
+  PL_CODE_HELP_TEXT,
+  PL_CODE_HELP_TEXT_OPTIONAL,
+  normalizePlCode
+} from '../../config/plCodeRule';
+import { apiFetch } from '../../utils/api';
+import { useAuth } from '../../context/AuthContext';
+import { WorkflowStageBanner } from '../../components/shared/WorkflowStepper';
+import { WorkflowConfirmModal } from '../../components/shared/WorkflowConfirmModal';
+import { FormActionBar } from '../../components/shared/FormBottomArea';
+import { BecEmailLogCard } from '../../components/records/BecEmailLogCard';
+import { BecMemberPicker, MemberSlot } from '../../components/ui/BecMemberPicker';
+import { buildEdlEmail, validateEdlEmail, getEdlDomain } from '../../utils/edlEmailHelper';
+import {
+  getOpeningSheetForCategory,
+  getOpeningSheetSidebarUrl,
+  OPEN_OPENING_SHEET_IN_NEW_TAB
+} from '../../config/categoryOpeningSheetMap';
+import { OpeningSheetSection } from '../../components/clerk/OpeningSheetSection';
+import { SheetBidder } from '../../types/openingSheetEmbedded';
+import { BidBondTabs } from '../../components/clerk/BidBondTabs';
+import { BidBondItem } from '../../types/bidBond';
+
+export function Clerk1TenderFormPage() {
+  const navigate = useNavigate();
+  const { id } = useParams();
+  const { user } = useAuth();
+  const isEdit = !!id;
+
+  // Workflow state
+  const [workflowStage, setWorkflowStage] = useState<string>('clerk1_pending');
+  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
+  const [isSubmittingWorkflow, setIsSubmittingWorkflow] = useState(false);
+
+  // Derive role and read-only stage status at the top level
+  const isClerk1Role = user?.role === 'clerk1';
+  // Rule: Clerk 1 can only edit a tender while it is at stage "clerk1_pending" (including drafts).
+  // When isEdit is false (Add Tender), isReadOnlyStage is always false.
+  const isReadOnlyStage = Boolean(isEdit && isClerk1Role && workflowStage !== 'clerk1_pending');
+
+  // Form Field States
+  const [tenderType, setTenderType] = useState<'T' | 'Q' | null>(isEdit ? 'T' : null);
+  const [tenderYear, setTenderYear] = useState<string>(() => new Date().getFullYear().toString());
+  const [tenderSeq, setTenderSeq] = useState<string>('');
+  const [plCode, setPlCode] = useState<string>('');
+  const [relevantTo, setRelevantTo] = useState<string>('');
+  const [category, setCategory] = useState<string>('');
+  const [description, setDescription] = useState<string>('');
+
+  // Opening Sheet (Section 2)
+  const [openingSheetType, setOpeningSheetType] = useState<string>('');
+  const [openingSheetRemarks, setOpeningSheetRemarks] = useState<string>('');
+  const [openingSheetOverridden, setOpeningSheetOverridden] = useState<boolean>(isEdit);
+  const [isAutoSelected, setIsAutoSelected] = useState<boolean>(false);
+  const [sheetBidders, setSheetBidders] = useState<SheetBidder[]>([]);
+
+  // Per-type bidders memory to preserve data when switching types
+  const [biddersByType, setBiddersByType] = useState<Record<string, SheetBidder[]>>({});
+
+  // Saved documents attached to this tender
+  const [savedOpeningDocuments, setSavedOpeningDocuments] = useState<RecordDocument[]>([]);
+  const [isExportingOpeningSheet, setIsExportingOpeningSheet] = useState<boolean>(false);
+
+  // Derive suggested opening sheet from current category
+  const suggestedOpeningSheet = useMemo(() => {
+    return getOpeningSheetForCategory(category);
+  }, [category]);
+
+  // Handle Category Change with auto-mapping
+  const handleCategoryChange = (newCat: string) => {
+    setCategory(newCat);
+    const suggested = getOpeningSheetForCategory(newCat);
+    if (!openingSheetOverridden) {
+      if (suggested) {
+        if (openingSheetType && openingSheetType !== suggested) {
+          // If current type has entered bidders, ask confirmation before switching
+          const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
+          if (currentHasBidders) {
+            const confirmChange = window.confirm(
+              `Category "${newCat}" suggests "${suggested}". Switch opening sheet type? (Existing bidders will be saved per type).`
+            );
+            if (!confirmChange) return;
+          }
+          // Save current bidders into biddersByType
+          setBiddersByType(prev => ({ ...prev, [openingSheetType]: sheetBidders }));
+        }
+        setOpeningSheetType(suggested);
+        setIsAutoSelected(true);
+        // Load any previously remembered bidders for this suggested type
+        setSheetBidders(biddersByType[suggested] || []);
+      } else {
+        setOpeningSheetType('');
+        setIsAutoSelected(false);
+      }
+    }
+  };
+
+  const isPlRequired = useMemo(() => isPlCodeRequired(category), [category]);
+
+  // Auto-generation & check state
+  const [seqLoading, setSeqLoading] = useState<boolean>(false);
+  const [seqError, setSeqError] = useState<string | null>(null);
+  const [duplicateError, setDuplicateError] = useState<string | null>(null);
+  const [isCheckingDuplicate, setIsCheckingDuplicate] = useState<boolean>(false);
+  // Track whether a type has been selected at least once (in add mode)
+  const [typeSelected, setTypeSelected] = useState<boolean>(isEdit);
+  // Debounce ref for year changes
+  const fetchAbortRef = useRef<AbortController | null>(null);
+  const checkAbortRef = useRef<AbortController | null>(null);
+
+  // Important Dates
+  const [bidStartDate, setBidStartDate] = useState<string>('');
+  const [bidOpenDate, setBidOpenDate] = useState<string>('');
+  const [fileSentToTecDate, setFileSentToTecDate] = useState<string>('');
+
+  // Bid Bond (Section 4) - Array of bid bonds per bidder
+  const [bidBonds, setBidBonds] = useState<BidBondItem[]>([]);
+  const [activeBidBondTabIndex, setActiveBidBondTabIndex] = useState<number>(0);
+  const [bidBondNumber, setBidBondNumber] = useState<string>('');
+  const [bidBondBank, setBidBondBank] = useState<string>('');
+  const [bidBondBranch, setBidBondBranch] = useState<string>('');
+  const [bidValidityDate, setBidValidityDate] = useState<string>('');
+  const [bidBondVerificationStatus, setBidBondVerificationStatus] = useState<string>('pending');
+  const [bidBondVerifiedBy, setBidBondVerifiedBy] = useState<string>('');
+  const [bidBondVerifiedAt, setBidBondVerifiedAt] = useState<string>('');
+  const [bidBondVerificationNote, setBidBondVerificationNote] = useState<string>('');
+
+  // TEC Committee – inline member slots
+  const emptySlot = (): MemberSlot => ({ staffId: '', name: '', designation: '', email: '' });
+  const [committeeNumber, setCommitteeNumber] = useState<string>('');
+  const [chairman, setChairman] = useState<MemberSlot>(emptySlot());
+  const [member1, setMember1] = useState<MemberSlot>(emptySlot());
+  const [member2, setMember2] = useState<MemberSlot>(emptySlot());
+  const [member3, setMember3] = useState<MemberSlot>(emptySlot());
+
+  // Inline new-staff creation modal
+  const [inlineNewModalFor, setInlineNewModalFor] = useState<string | null>(null);
+  const [newName, setNewName] = useState('');
+  const [newDesignation, setNewDesignation] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [emailManuallyEdited, setEmailManuallyEdited] = useState(false);
+  const [existingStaffMatch, setExistingStaffMatch] = useState<Staff | null>(null);
+  const [newPhone, setNewPhone] = useState('');
+  const [newMemberErrors, setNewMemberErrors] = useState<Record<string, string>>({});
+  const [isSavingNewMember, setIsSavingNewMember] = useState(false);
+
+  // Inline email-fix modal
+  const [editingEmailFor, setEditingEmailFor] = useState<{ slotKey: string; staffId: string; currentEmail: string } | null>(null);
+  const [inlineEmailInput, setInlineEmailInput] = useState('');
+  const [inlineEmailError, setInlineEmailError] = useState<string | null>(null);
+  const [isUpdatingEmail, setIsUpdatingEmail] = useState(false);
+
+  // Dropdown options
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [staffList, setStaffList] = useState<Staff[]>([]);
+  const [refDataError, setRefDataError] = useState<string | null>(null);
+  const [refDataLoading, setRefDataLoading] = useState<boolean>(false);
+
+      // UI status states
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isLoading, setIsLoading] = useState<boolean>(isEdit);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [emailToast, setEmailToast] = useState<{ message: string; recordId: string } | null>(null);
+  const [isDraftRecord, setIsDraftRecord] = useState<boolean>(false);
+  const [isDirty, setIsDirty] = useState<boolean>(false);
+  const [lastDraftSavedAt, setLastDraftSavedAt] = useState<string | null>(null);
+  const currentRecordIdRef = useRef<string | null>(id || null);
+
+  // Composed Tender Number
+  const composedTenderNumber = useMemo(() => {
+    const type = tenderType || 'T';
+    const formattedSeq = tenderSeq.trim() ? tenderSeq.trim() : 'xxxx';
+    const year = tenderYear.trim() || new Date().getFullYear().toString();
+    return `WPSII/${type}/${year}/${formattedSeq}`;
+  }, [tenderType, tenderYear, tenderSeq]);
+
+  // ── Auto-suggest sequence number (pre-fill ONLY IF tender already exists) ──
+  const fetchNextNumber = useCallback(async (type: 'T' | 'Q', year: string) => {
+    // Abort any in-flight request
+    if (fetchAbortRef.current) {
+      fetchAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+
+    setSeqLoading(true);
+    setSeqError(null);
+
+    try {
+      const res = await apiFetch(
+        `/api/tenders/next-number?type=${type}&year=${year}`,
+        { signal: controller.signal } as any
+      );
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.message || 'Failed to fetch next number');
+      }
+      const data = await res.json();
+      if (data.nextNumber !== null && data.nextNumber !== undefined) {
+        setTenderSeq(String(data.nextNumber));
+      } else {
+        setTenderSeq('');
+      }
+      setSeqError(null);
+    } catch (err: any) {
+      if (err.name === 'AbortError') return; // cancelled – ignore
+      setSeqError(err.message || 'Could not fetch next number');
+    } finally {
+      setSeqLoading(false);
+    }
+  }, []);
+
+  // Trigger fetch whenever type or year changes (add mode only)
+  useEffect(() => {
+    if (isEdit) return; // never regenerate in edit mode
+    if (!typeSelected || !tenderType) return; // wait until user first clicks T or Q
+    const year = tenderYear.trim();
+    if (!/^\d{4}$/.test(year)) return; // wait for valid 4-digit year
+    fetchNextNumber(tenderType, year);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenderType, tenderYear, typeSelected, isEdit]);
+
+  // Debounced duplicate check as user types
+  useEffect(() => {
+    if (isEdit || !tenderType) {
+      setDuplicateError(null);
+      return;
+    }
+
+    const trimmedSeq = tenderSeq.trim();
+    const trimmedYear = tenderYear.trim();
+
+    // Only check if we have a valid positive integer and valid year
+    if (!trimmedSeq || !/^\d+$/.test(trimmedSeq) || parseInt(trimmedSeq, 10) < 1 || !/^\d{4}$/.test(trimmedYear)) {
+      setDuplicateError(null);
+      return;
+    }
+
+    const tenderNum = `WPSII/${tenderType}/${trimmedYear}/${trimmedSeq}`;
+
+    if (checkAbortRef.current) {
+      checkAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    checkAbortRef.current = controller;
+
+    const timer = setTimeout(async () => {
+      setIsCheckingDuplicate(true);
+      try {
+        const res = await apiFetch(
+          `/api/tenders/check-number?tenderNumber=${encodeURIComponent(tenderNum)}`,
+          { signal: controller.signal } as any
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data.exists) {
+            setDuplicateError(`${tenderNum} already exists`);
+          } else {
+            setDuplicateError(null);
+          }
+        }
+      } catch (err: any) {
+        if (err.name === 'AbortError') return;
+      } finally {
+        setIsCheckingDuplicate(false);
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [tenderType, tenderYear, tenderSeq, isEdit]);
+  // ─────────────────────────────────────────────────────────────────────────
+
+  // Load dropdowns and existing record if editing
+  const loadDropdownData = useCallback(async () => {
+    setRefDataLoading(true);
+    setRefDataError(null);
+    let hasFailure = false;
+    try {
+      const [depRes, catRes, staffRes] = await Promise.all([
+        apiFetch('/api/departments').catch(() => null),
+        apiFetch('/api/categories').catch(() => null),
+        apiFetch('/api/staff').catch(() => null)
+      ]);
+
+      if (depRes && depRes.ok) {
+        const depData = await depRes.json().catch(() => []);
+        setDepartments(Array.isArray(depData) ? depData : []);
+      } else {
+        hasFailure = true;
+      }
+      if (catRes && catRes.ok) {
+        const catData = await catRes.json().catch(() => []);
+        setCategories(Array.isArray(catData) ? catData : []);
+      } else {
+        hasFailure = true;
+      }
+      if (staffRes && staffRes.ok) {
+        const staffData = await staffRes.json().catch(() => []);
+        setStaffList(Array.isArray(staffData) ? staffData : (staffData?.staff || []));
+      }
+
+      if (hasFailure) {
+        setRefDataError('Some dropdown data (units/categories) failed to load.');
+      }
+    } catch (err: any) {
+      console.error('Failed to load form reference data:', err);
+      setRefDataError(err?.message || 'Failed to load reference data.');
+    } finally {
+      setRefDataLoading(false);
+    }
+  }, []);
+
+  const loadRecord = useCallback(async () => {
+    if (!isEdit || !id) return;
+    setIsLoading(true);
+    setServerError(null);
+    try {
+      const res = await apiFetch(`/api/records/${id}`);
+      if (!res.ok) throw new Error('Failed to fetch tender record');
+      const data = await res.json().catch(() => ({}));
+
+      // Parse stored tender number: WPSII / {T|Q} / {yyyy} / {xxxx}
+      const tenderStr = data.tenderNumber || data.tender_number || '';
+      const match = tenderStr.match(/^WPSII\s*\/\s*([TQ])\s*\/\s*(\d{4})\s*\/\s*(\d+)$/i);
+      if (match) {
+        setTenderType(match[1].toUpperCase() as 'T' | 'Q');
+        setTypeSelected(true);
+        setTenderYear(match[2]);
+        setTenderSeq(match[3]);
+      } else {
+        // Fallback if record was created outside Clerk 1 format
+        setTenderSeq(tenderStr);
+      }
+
+      setPlCode((data.plCode || data.pl_code || '').toUpperCase());
+      setRelevantTo(data.relevantTo || data.relevant_to || '');
+      setCategory(data.category || '');
+      setDescription(data.description || '');
+
+      // Opening Sheet (Section 2)
+      setOpeningSheetType(data.openingSheetType || data.opening_sheet_type || '');
+      setOpeningSheetRemarks(data.openingSheetRemarks || data.opening_sheet_remarks || '');
+      setOpeningSheetOverridden(true);
+      setIsAutoSelected(false);
+
+      // Embedded Opening Sheet data & Bidders
+      const opData = data.openingSheetData || data.opening_sheet_data || {};
+      const parsedBidders = Array.isArray(opData.bidders)
+        ? opData.bidders
+        : Array.isArray(data.bidders)
+        ? data.bidders
+        : [];
+      setSheetBidders(parsedBidders);
+
+      setBidStartDate(data.bidStartDate ? String(data.bidStartDate).slice(0, 10) : '');
+      setBidOpenDate(data.bidOpenDate ? String(data.bidOpenDate).slice(0, 10) : '');
+      setFileSentToTecDate(data.fileSentToTecDate ? String(data.fileSentToTecDate).slice(0, 10) : '');
+
+      setCommitteeNumber(data.tecCommitteeNumber || data.tec_committee_number || '');
+
+      // Populate MemberSlot states from stored names; email filled in after staffList loads
+      const resolveSlot = (name: string): MemberSlot => ({
+        staffId: '',
+        name: name || '',
+        designation: '',
+        email: ''
+      });
+      setChairman(resolveSlot(data.tecChairman || data.tec_chairman || ''));
+      setMember1(resolveSlot(data.tecMember1 || data.tec_member1 || ''));
+      setMember2(resolveSlot(data.tecMember2 || data.tec_member2 || ''));
+      setMember3(resolveSlot(data.tecMember3 || data.tec_member3 || ''));
+
+      // Populate bid bonds array per bidder
+      let loadedBidBonds: BidBondItem[] = [];
+      if (Array.isArray(data.bidBonds) && data.bidBonds.length > 0) {
+        loadedBidBonds = data.bidBonds.map((b: any) => ({
+          bidderId: b.bidderId || '',
+          bidderName: b.bidderName || '',
+          bidderAddress: b.bidderAddress || '',
+          bidBondNumber: b.bidBondNumber || b.reference || '',
+          bank: b.bank || b.issuer || '',
+          branch: b.branch || '',
+          expiryDate: b.expiryDate ? String(b.expiryDate).slice(0, 10) : '',
+          source: b.source || 'opening-sheet',
+          verification: b.verification || {
+            status: b.bidBondVerificationStatus || 'pending',
+            verifiedBy: b.bidBondVerifiedBy || '',
+            verifiedAt: b.bidBondVerifiedAt || null,
+            remark: b.bidBondVerificationNote || ''
+          }
+        }));
+      } else if (Array.isArray(data.bid_bonds) && data.bid_bonds.length > 0) {
+        loadedBidBonds = data.bid_bonds.map((b: any) => ({
+          bidderId: b.bidderId || '',
+          bidderName: b.bidderName || '',
+          bidderAddress: b.bidderAddress || '',
+          bidBondNumber: b.bidBondNumber || b.reference || '',
+          bank: b.bank || b.issuer || '',
+          branch: b.branch || '',
+          expiryDate: b.expiryDate ? String(b.expiryDate).slice(0, 10) : '',
+          source: b.source || 'opening-sheet',
+          verification: b.verification || {
+            status: 'pending',
+            remark: ''
+          }
+        }));
+      } else if (parsedBidders.length > 0) {
+        // Fallback: populate from opening sheet bidders
+        const legacyNum = data.bidBondNumber || data.bid_bond_number || '';
+        const legacyBank = data.bidBondBank || data.bid_bond_bank || '';
+        const legacyBranch = data.bidBondBranch || data.bid_bond_branch || '';
+        const legacyExp = data.bidValidityDate || data.bidValidityPeriod || data.bid_validity_period;
+
+        loadedBidBonds = parsedBidders.map((pb: SheetBidder, idx: number) => ({
+          bidderId: pb.bidderId || `bidder_${Date.now()}_${idx}`,
+          bidderName: pb.name || `Bidder ${idx + 1}`,
+          bidderAddress: pb.address || '',
+          bidBondNumber: idx === 0 ? legacyNum : '',
+          bank: idx === 0 ? legacyBank : '',
+          branch: idx === 0 ? legacyBranch : '',
+          expiryDate: idx === 0 && legacyExp ? String(legacyExp).slice(0, 10) : '',
+          source: 'opening-sheet',
+          verification: {
+            status: 'pending',
+            remark: ''
+          }
+        }));
+      }
+      setBidBonds(loadedBidBonds);
+
+      setBidBondNumber(data.bidBondNumber || data.bid_bond_number || '');
+      setBidBondBank(data.bidBondBank || data.bid_bond_bank || '');
+      setBidBondBranch(data.bidBondBranch || data.bid_bond_branch || '');
+      const valDate = data.bidValidityDate || data.bidValidityPeriod || data.bid_validity_period;
+      setBidValidityDate(valDate ? String(valDate).slice(0, 10) : '');
+      setBidBondVerificationStatus(data.bidBondVerificationStatus || data.bid_bond_verification_status || 'pending');
+      setBidBondVerifiedBy(data.bidBondVerifiedBy || data.bid_bond_verified_by || '');
+      setBidBondVerifiedAt(data.bidBondVerifiedAt || data.bid_bond_verified_at || '');
+      setBidBondVerificationNote(data.bidBondVerificationNote || data.bid_bond_verification_note || '');
+
+      setWorkflowStage(data.workflowStage || data.workflow_stage || 'clerk1_pending');
+      setIsDraftRecord(data.isDraft === true || data.is_draft === true);
+      const recId = data.id || data._id || id;
+      currentRecordIdRef.current = recId;
+
+      // Load existing saved documents for this tender
+      if (recId) {
+        apiFetch(`/api/records/${recId}/documents`)
+          .then(async res => {
+            if (res.ok) {
+              const docs = await res.json().catch(() => []);
+              const opDocs = (Array.isArray(docs) ? docs : []).filter((d: RecordDocument) =>
+                /^Opening_Sheet_/i.test(d.file_name)
+              );
+              setSavedOpeningDocuments(opDocs);
+            }
+          })
+          .catch(() => {});
+      }
+    } catch (err: any) {
+      console.error('Failed to load record details:', err);
+      setServerError(err.message || 'Failed to load tender record');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [id, isEdit]);
+
+  useEffect(() => {
+    loadDropdownData();
+    loadRecord();
+  }, [loadDropdownData, loadRecord]);
+
+  // ── BEC Committee: inline slot handlers ──────────────────────────────────────
+  const setSlot = (slotKey: string, data: MemberSlot) => {
+    if (slotKey === 'chairman') setChairman(data);
+    else if (slotKey === 'member1') setMember1(data);
+    else if (slotKey === 'member2') setMember2(data);
+    else if (slotKey === 'member3') setMember3(data);
+  };
+
+  const handleSelectStaff = (slotKey: string, staff: Staff) => {
+    setSlot(slotKey, {
+      staffId: (staff as any).id || (staff as any)._id || '',
+      name: staff.name,
+      designation: (staff as any).designation || '',
+      email: (staff as any).email || ''
+    });
+    setErrors(prev => { const n = { ...prev }; delete n[slotKey]; return n; });
+  };
+
+  const handleClearSlot = (slotKey: string) => {
+    setSlot(slotKey, { staffId: '', name: '', designation: '', email: '' });
+  };
+
+  // Inline new staff member save
+  const handleSaveInlineNewMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    if (!newName.trim()) errs.name = 'Full Name is required';
+    if (!newEmail.trim()) {
+      errs.email = 'Email address is required';
+    } else {
+      const emailCheck = validateEdlEmail(newEmail.trim());
+      if (!emailCheck.valid) {
+        errs.email = emailCheck.error || 'Invalid email address';
+      }
+    }
+    if (Object.keys(errs).length > 0) { setNewMemberErrors(errs); return; }
+    setIsSavingNewMember(true);
+    setNewMemberErrors({});
+    try {
+      const cleanEmail = newEmail.trim().toLowerCase();
+      const res = await apiFetch('/api/staff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newName.trim(),
+          email: cleanEmail,
+          designation: newDesignation.trim(),
+          phone: newPhone.trim(),
+          source: 'committee'
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 409 && data.existingStaff) {
+          setExistingStaffMatch(data.existingStaff);
+        }
+        throw new Error(data.message || 'Failed to save new staff member');
+      }
+      const createdStaff: Staff = {
+        id: data._id || data.id,
+        name: data.name,
+        email: data.email || '',
+        designation: data.designation || '',
+        area: data.area || ''
+      };
+      setStaffList(prev => [createdStaff, ...prev.filter(s => ((s as any).id || (s as any)._id) !== createdStaff.id)]);
+      if (inlineNewModalFor) {
+        handleSelectStaff(inlineNewModalFor, createdStaff);
+      }
+      setInlineNewModalFor(null);
+      setNewName(''); setNewDesignation(''); setNewEmail(''); setNewPhone('');
+      setEmailManuallyEdited(false);
+      setExistingStaffMatch(null);
+    } catch (err: any) {
+      setNewMemberErrors(prev => ({ ...prev, general: err.message || 'Failed to save member' }));
+    } finally {
+      setIsSavingNewMember(false);
+    }
+  };
+
+  // Inline email fix save
+  const handleSaveInlineEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inlineEmailInput.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inlineEmailInput.trim())) {
+      setInlineEmailError('Please enter a valid email address'); return;
+    }
+    if (!editingEmailFor?.staffId) { setInlineEmailError('Staff ID missing'); return; }
+    setIsUpdatingEmail(true);
+    setInlineEmailError(null);
+    try {
+      const cleanEmail = inlineEmailInput.trim().toLowerCase();
+      const res = await apiFetch(`/api/staff/${editingEmailFor.staffId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Failed to update email');
+      setStaffList(prev => prev.map(s => ((s as any).id || (s as any)._id) === editingEmailFor.staffId ? { ...s, email: cleanEmail } : s));
+      const slotKey = editingEmailFor.slotKey;
+      if (slotKey === 'chairman') setChairman(prev => ({ ...prev, email: cleanEmail }));
+      else if (slotKey === 'member1') setMember1(prev => ({ ...prev, email: cleanEmail }));
+      else if (slotKey === 'member2') setMember2(prev => ({ ...prev, email: cleanEmail }));
+      else if (slotKey === 'member3') setMember3(prev => ({ ...prev, email: cleanEmail }));
+      setEditingEmailFor(null);
+      setInlineEmailInput('');
+    } catch (err: any) {
+      setInlineEmailError(err.message || 'Failed to update email');
+    } finally {
+      setIsUpdatingEmail(false);
+    }
+  };
+
+  // Sync bid bonds array with opening sheet bidders
+  // Stable ID linking: opening sheet bidderId <-> bidBonds bidderId
+  useEffect(() => {
+    if (isLoading) return;
+
+    setBidBonds(prevBonds => {
+      // Index existing bonds by bidderId
+      const existingMap = new Map<string, BidBondItem>();
+      const manualBonds: BidBondItem[] = [];
+
+      prevBonds.forEach(bond => {
+        if (bond.source === 'manual') {
+          manualBonds.push(bond);
+        } else if (bond.bidderId) {
+          existingMap.set(bond.bidderId, bond);
+        }
+      });
+
+      // Construct synced bonds for current opening sheet bidders
+      const syncedSheetBonds: BidBondItem[] = sheetBidders.map((sb, idx) => {
+        const id = sb.bidderId || `bidder_${Date.now()}_${idx}`;
+        const existing = existingMap.get(id);
+
+        if (existing) {
+          return {
+            ...existing,
+            bidderName: sb.name || `Bidder ${idx + 1}`,
+            bidderAddress: sb.address || '',
+            source: 'opening-sheet'
+          };
+        }
+
+        // New bidder added to opening sheet
+        return {
+          bidderId: id,
+          bidderName: sb.name || `Bidder ${idx + 1}`,
+          bidderAddress: sb.address || '',
+          bidBondNumber: '',
+          bank: '',
+          branch: '',
+          expiryDate: '',
+          source: 'opening-sheet',
+          verification: {
+            status: 'pending',
+            remark: ''
+          }
+        };
+      });
+
+      return [...syncedSheetBonds, ...manualBonds];
+    });
+  }, [sheetBidders, isLoading]);
+
+  // Track dirty changes for unsaved warning and autosave
+  useEffect(() => {
+    // If not initial load
+    if (!isLoading) {
+      setIsDirty(true);
+    }
+  }, [
+    tenderType, tenderYear, tenderSeq, plCode, relevantTo, category, description,
+    openingSheetType, openingSheetRemarks, sheetBidders,
+    bidStartDate, bidOpenDate, fileSentToTecDate, committeeNumber,
+    chairman, member1, member2, member3,
+    bidBonds
+  ]);
+
+  // Warn before leaving with unsaved changes
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (isDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
+  // Validate format only for Save Draft
+  const validateDraft = () => {
+    const draftErrors: Record<string, string> = {};
+
+    // If plCode provided, check format
+    const normalizedPl = normalizePlCode(plCode);
+    if (normalizedPl && !PL_CODE_REGEX.test(normalizedPl)) {
+      draftErrors.plCode = 'PL Code must be one letter followed by 4 digits (for example A0012)';
+    }
+
+    // Date ordering validation (if both dates provided)
+    if (bidStartDate && bidOpenDate) {
+      if (new Date(bidOpenDate) < new Date(bidStartDate)) {
+        draftErrors.bidOpenDate = 'Tender open date must be on or after bid start date';
+      }
+    }
+
+    if (bidOpenDate && fileSentToTecDate) {
+      if (new Date(fileSentToTecDate) < new Date(bidOpenDate)) {
+        draftErrors.fileSentToTecDate = 'File sent to TEC date must be on or after tender open date';
+      }
+    }
+
+    // Committee emails validation (only if email provided)
+    if (chairman.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(chairman.email.trim())) {
+      draftErrors.chairman = 'Chairman email format is invalid';
+    }
+    if (member1.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member1.email.trim())) {
+      draftErrors.member1 = 'Member 1 email format is invalid';
+    }
+    if (member2.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member2.email.trim())) {
+      draftErrors.member2 = 'Member 2 email format is invalid';
+    }
+    if (member3.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member3.email.trim())) {
+      draftErrors.member3 = 'Member 3 email format is invalid';
+    }
+
+    setErrors(draftErrors);
+    return Object.keys(draftErrors).length === 0;
+  };
+
+  // Form Validation (Full check for Submit)
+  const validateForm = () => {
+    const newErrors: Record<string, string> = {};
+
+    // 1. Tender Number validation
+    if (!tenderType) {
+      newErrors.tenderType = 'Please select T (Tender) or Q (Quotation)';
+    }
+
+    if (!tenderSeq.trim()) {
+      newErrors.tenderSeq = 'Sequence number is required';
+    } else if (!/^\d+$/.test(tenderSeq.trim()) || parseInt(tenderSeq.trim(), 10) < 1) {
+      newErrors.tenderSeq = 'Sequence number must be a whole number >= 1 with digits only';
+    } else if (tenderSeq.trim().length > 1 && tenderSeq.trim().startsWith('0')) {
+      newErrors.tenderSeq = 'Sequence number must not have zero-padding (e.g. 5 instead of 05)';
+    }
+
+    if (duplicateError) {
+      newErrors.tenderSeq = duplicateError;
+    }
+
+    if (!tenderYear.trim() || !/^\d{4}$/.test(tenderYear.trim())) {
+      newErrors.tenderYear = 'Year must be a 4-digit number (e.g. 2026)';
+    }
+
+    // Block save while sequence is still loading or checking
+    if (seqLoading) {
+      newErrors.tenderSeq = 'Sequence number is still loading, please wait';
+    }
+    if (isCheckingDuplicate) {
+      newErrors.tenderSeq = 'Checking tender number availability, please wait';
+    }
+    if (seqError) {
+      newErrors.tenderSeq = 'Please fix the sequence number error before saving';
+    }
+
+    // 2. PL Code validation
+    const normalizedPl = normalizePlCode(plCode);
+    if (isPlRequired) {
+      if (!normalizedPl) {
+        newErrors.plCode = `PL Code is required for ${category.trim()} tenders`;
+      } else if (!PL_CODE_REGEX.test(normalizedPl)) {
+        newErrors.plCode = 'PL Code must be one letter followed by 4 digits (for example A0012)';
+      }
+    } else {
+      if (normalizedPl && !PL_CODE_REGEX.test(normalizedPl)) {
+        newErrors.plCode = 'PL Code must be one letter followed by 4 digits (for example A0012)';
+      }
+    }
+
+    // 3. Relevant To (Unit)
+    if (!relevantTo.trim()) {
+      newErrors.relevantTo = 'Please select a Unit';
+    }
+
+    // 4. Category
+    if (!category.trim()) {
+      newErrors.category = 'Please select a Category';
+    }
+
+    // 5. Description
+    if (!description.trim()) {
+      newErrors.description = 'Description is required';
+    }
+
+    // Section 2: Opening Sheet validation (optional or if sheet type selected)
+    // Keep it non-blocking if empty, but if type is selected bidders can be entered
+
+    // 6. Date ordering validation
+    if (bidStartDate && bidOpenDate) {
+      if (new Date(bidOpenDate) < new Date(bidStartDate)) {
+        newErrors.bidOpenDate = 'Tender open date must be on or after bid start date';
+      }
+    }
+
+    if (bidOpenDate && fileSentToTecDate) {
+      if (new Date(fileSentToTecDate) < new Date(bidOpenDate)) {
+        newErrors.fileSentToTecDate = 'File sent to TEC date must be on or after tender open date';
+      }
+    }
+
+    // 7. BEC Committee validation: Chairman, Member 1, Member 2 are required; duplicate check
+    if (!chairman.name || !chairman.name.trim()) {
+      newErrors.chairman = 'Chairman is required';
+    } else if (!chairman.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(chairman.email.trim())) {
+      newErrors.chairman = 'Chairman must have a valid email address';
+    }
+
+    if (!member1.name || !member1.name.trim()) {
+      newErrors.member1 = 'Member 1 is required';
+    } else if (!member1.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member1.email.trim())) {
+      newErrors.member1 = 'Member 1 must have a valid email address';
+    }
+
+    if (!member2.name || !member2.name.trim()) {
+      newErrors.member2 = 'Member 2 is required';
+    } else if (!member2.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member2.email.trim())) {
+      newErrors.member2 = 'Member 2 must have a valid email address';
+    }
+
+    if (member3.name && member3.name.trim()) {
+      if (!member3.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member3.email.trim())) {
+        newErrors.member3 = 'Member 3 must have a valid email address if assigned';
+      }
+    }
+
+    // Duplicate committee member check
+    const namesList = [
+      { role: 'Chairman', slot: chairman, key: 'chairman' },
+      { role: 'Member 1', slot: member1, key: 'member1' },
+      { role: 'Member 2', slot: member2, key: 'member2' },
+      ...(member3.name && member3.name.trim() ? [{ role: 'Member 3', slot: member3, key: 'member3' }] : [])
+    ];
+
+    const seenIds = new Set<string>();
+    const seenNames = new Set<string>();
+
+    for (const item of namesList) {
+      const staffId = item.slot.staffId ? item.slot.staffId.trim() : '';
+      const normName = item.slot.name ? item.slot.name.trim().toLowerCase() : '';
+
+      if (staffId && seenIds.has(staffId)) {
+        newErrors[item.key] = `${item.role} cannot be the same person as another committee member`;
+      } else if (normName && seenNames.has(normName)) {
+        newErrors[item.key] = `${item.role} cannot be the same person as another committee member`;
+      }
+
+      if (staffId) seenIds.add(staffId);
+      if (normName) seenNames.add(normName);
+    }
+
+    // 8. Section 4: Bid Bond validation per bidder (required for Submit to Clerk 2)
+    let firstInvalidBidderIndex: number | null = null;
+    bidBonds.forEach((bond, idx) => {
+      let hasBidderError = false;
+      if (!bond.bidBondNumber || !bond.bidBondNumber.trim()) {
+        newErrors[`bidBonds[${idx}].bidBondNumber`] = 'Bid Bond Number is required';
+        hasBidderError = true;
+      }
+      if (!bond.bank || !bond.bank.trim()) {
+        newErrors[`bidBonds[${idx}].bank`] = 'Bank is required';
+        hasBidderError = true;
+      }
+      if (!bond.branch || !bond.branch.trim()) {
+        newErrors[`bidBonds[${idx}].branch`] = 'Branch is required';
+        hasBidderError = true;
+      }
+      if (!bond.expiryDate) {
+        newErrors[`bidBonds[${idx}].expiryDate`] = 'Bid Validity Period (Expiry Date) is required';
+        hasBidderError = true;
+      }
+
+      if (hasBidderError && firstInvalidBidderIndex === null) {
+        firstInvalidBidderIndex = idx;
+      }
+    });
+
+    if (firstInvalidBidderIndex !== null) {
+      setActiveBidBondTabIndex(firstInvalidBidderIndex);
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  // Save Record Internal helper
+  const saveRecordInternal = async (opts: { isDraft?: boolean; isAutoSave?: boolean; overrideOpeningSheetType?: string } = {}): Promise<any> => {
+    const isDraft = opts.isDraft ?? false;
+    const isAutoSave = opts.isAutoSave ?? false;
+    const activeSheetType = opts.overrideOpeningSheetType !== undefined ? opts.overrideOpeningSheetType : openingSheetType;
+
+    if (!isAutoSave) {
+      setServerError(null);
+      setSuccessMessage(null);
+    }
+
+    if (isDraft) {
+      if (!validateDraft()) {
+        return null;
+      }
+    } else {
+      if (!validateForm() || !tenderType) {
+        return null;
+      }
+    }
+
+    if (!isAutoSave) {
+      setIsSaving(true);
+    }
+
+    let finalTenderNumber = '';
+    if (tenderType && tenderSeq.trim()) {
+      finalTenderNumber = `WPSII/${tenderType}/${tenderYear.trim()}/${tenderSeq.trim()}`;
+    }
+
+    const payload: any = {
+      plCode: normalizePlCode(plCode),
+      relevantTo: relevantTo.trim(),
+      category: category.trim(),
+      description: description.trim(),
+      openingSheetType: activeSheetType || '',
+      openingSheetRemarks: openingSheetRemarks ? openingSheetRemarks.trim() : '',
+      openingSheetData: {
+        sheetType: activeSheetType || '',
+        remarks: openingSheetRemarks ? openingSheetRemarks.trim() : '',
+        bidders: sheetBidders
+      },
+      bidders: sheetBidders,
+      bidStartDate: bidStartDate || null,
+      bidOpenDate: bidOpenDate || null,
+      fileSentToTecDate: fileSentToTecDate || null,
+      tecCommitteeNumber: committeeNumber || '',
+      tecChairman: chairman.name || '',
+      tecMember1: member1.name || '',
+      tecMember2: member2.name || '',
+      tecMember3: member3.name || '',
+      bidBonds: bidBonds,
+      bidBondNumber: bidBonds[0]?.bidBondNumber ? bidBonds[0].bidBondNumber.trim() : (bidBondNumber ? bidBondNumber.trim() : ''),
+      bidBondBank: bidBonds[0]?.bank ? bidBonds[0].bank.trim() : (bidBondBank ? bidBondBank.trim() : ''),
+      bidBondBranch: bidBonds[0]?.branch ? bidBonds[0].branch.trim() : (bidBondBranch ? bidBondBranch.trim() : ''),
+      bidValidityDate: bidBonds[0]?.expiryDate || bidValidityDate || null,
+      bidValidityPeriod: bidBonds[0]?.expiryDate || bidValidityDate || null,
+      workflowStage: 'clerk1_pending',
+      isDraft
+    };
+
+    if (finalTenderNumber) {
+      payload.tenderNumber = finalTenderNumber;
+    }
+
+    try {
+      const activeId = currentRecordIdRef.current;
+      const targetUrl = activeId ? `/api/records/${activeId}` : '/api/records';
+      const method = activeId ? 'PUT' : 'POST';
+
+      const res = await apiFetch(targetUrl, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const savedData = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        if (!isAutoSave) {
+          if ((res.status === 409 || res.status === 400) && savedData.message && savedData.message.toLowerCase().includes('already exists')) {
+            setDuplicateError(`${finalTenderNumber} already exists`);
+            setServerError(`Tender Number "${finalTenderNumber}" already exists in the system. Please use a unique sequence number.`);
+          } else {
+            setServerError(savedData.message || 'Failed to save tender record. Please review the form and try again.');
+          }
+        }
+        return null;
+      }
+
+      const recordId = savedData._id || savedData.id || activeId;
+      if (recordId) {
+        currentRecordIdRef.current = recordId;
+        if (!activeId && !isEdit) {
+          navigate(`/clerk/clerk1/tenders/edit/${recordId}`, { replace: true });
+        }
+      }
+
+      setIsDirty(false);
+      setIsDraftRecord(isDraft);
+
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setLastDraftSavedAt(nowTime);
+
+      if (isDraft) {
+        setSuccessMessage(`Draft saved (${nowTime})`);
+      } else {
+        const emailSummary = savedData.emailSummary;
+        let toastMsg = isEdit
+          ? 'Tender record updated successfully!'
+          : `Tender record created successfully! Number: ${finalTenderNumber}`;
+
+        if (emailSummary && typeof emailSummary.total === 'number') {
+          const { sent = 0, failed = 0, total = 0 } = emailSummary;
+          if (total > 0) {
+            toastMsg = `Tender saved. BEC emails sent to ${sent} of ${total} members${failed > 0 ? `, ${failed} failed` : ''}.`;
+          }
+        }
+
+        setSuccessMessage(toastMsg);
+        if (recordId) {
+          setEmailToast({ message: toastMsg, recordId });
+        }
+      }
+
+      return savedData;
+    } catch (err: any) {
+      console.error('Error saving tender record:', err);
+      if (!isAutoSave) {
+        setServerError(err.message || 'A network error occurred while saving the tender record.');
+      }
+      return null;
+    } finally {
+      if (!isAutoSave) {
+        setIsSaving(false);
+      }
+    }
+  };
+
+  const handleSaveDraft = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await saveRecordInternal({ isDraft: true });
+  };
+
+  // Handle user interaction with Opening Sheet Type dropdown inside Section 2
+  const handleOpeningSheetTypeSelection = useCallback((newType: string) => {
+    if (newType === openingSheetType) return;
+
+    // Check if the current type has unsaved bidders entered
+    const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
+    if (currentHasBidders) {
+      const confirmSwitch = window.confirm(
+        'Switching the opening sheet type will keep your entered bidders in memory for this type. Continue?'
+      );
+      if (!confirmSwitch) return;
+    }
+
+    // Save current bidders into biddersByType memory
+    if (openingSheetType) {
+      setBiddersByType(prev => ({ ...prev, [openingSheetType]: sheetBidders }));
+    }
+
+    setOpeningSheetType(newType);
+    setOpeningSheetOverridden(true);
+    setIsAutoSelected(false);
+
+    // Load any remembered bidders for the new type, or empty array
+    setSheetBidders(biddersByType[newType] || []);
+
+    if (errors.openingSheetType) {
+      setErrors(prev => {
+        const next = { ...prev };
+        delete next.openingSheetType;
+        return next;
+      });
+    }
+  }, [openingSheetType, sheetBidders, biddersByType, errors.openingSheetType]);
+
+  // Handle Open button in Section 2
+  const handleOpenOpeningSheet = useCallback(async () => {
+    if (!openingSheetType) return;
+
+    let activeId = id || currentRecordIdRef.current;
+
+    // If tender is not yet saved, ask confirmation to save as draft first
+    if (!activeId) {
+      const confirmSaveDraft = window.confirm(
+        'The tender will be saved as a draft before opening the sheet. Continue?'
+      );
+      if (!confirmSaveDraft) return;
+
+      const saved = await saveRecordInternal({ isDraft: true });
+      if (!saved) return;
+      activeId = saved._id || saved.id || currentRecordIdRef.current;
+    }
+
+    if (activeId) {
+      localStorage.setItem('last_selected_opening_tender', activeId);
+      navigate(`/clerk/clerk1/tenders/${activeId}/opening-sheet?template=${encodeURIComponent(openingSheetType)}`);
+    }
+  }, [id, openingSheetType, saveRecordInternal, navigate]);
+
+  // Handle Export of Opening Sheet & Save Versioned Document
+  const handleExportOpeningSheet = useCallback(async (format: 'pdf' | 'docx' | 'xlsx' = 'pdf') => {
+    // If tender not saved yet, prompt draft save first
+    let activeId = currentRecordIdRef.current || id;
+    if (!activeId) {
+      const confirmSaveDraft = window.confirm(
+        'The tender record must be saved as a draft before exporting and attaching the opening sheet document. Save draft now?'
+      );
+      if (!confirmSaveDraft) return;
+
+      const saved = await saveRecordInternal({ isDraft: true });
+      if (!saved) return;
+      activeId = saved._id || saved.id;
+    }
+
+    if (!activeId) return;
+
+    setIsExportingOpeningSheet(true);
+    try {
+      // Call the export-and-save endpoint
+      const res = await apiFetch(`/api/tenders/${activeId}/opening-sheet/export-and-save?format=${format}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sheetType: openingSheetType,
+          bidders: sheetBidders,
+          remarks: openingSheetRemarks
+        })
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.message || `Export failed (${res.status})`);
+      }
+
+      // Read file blob and trigger browser download
+      const blob = await res.blob();
+      const contentDisp = res.headers.get('Content-Disposition') || '';
+      const filenameMatch = contentDisp.match(/filename="?([^"]+)"?/);
+      const downloadFileName = filenameMatch
+        ? filenameMatch[1]
+        : `Opening_Sheet_${openingSheetType}_${new Date().toISOString().slice(0, 10)}.${format}`;
+
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = downloadFileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(blobUrl);
+
+      // Refresh saved documents list for this tender
+      const docsRes = await apiFetch(`/api/records/${activeId}/documents`);
+      if (docsRes.ok) {
+        const docs = await docsRes.json().catch(() => []);
+        const opDocs = (Array.isArray(docs) ? docs : []).filter((d: RecordDocument) =>
+          /^Opening_Sheet_/i.test(d.file_name)
+        );
+        setSavedOpeningDocuments(opDocs);
+      }
+
+      setSuccessMessage(`Opening Sheet exported and saved to tender as "${downloadFileName}".`);
+    } catch (err: any) {
+      console.error('Export opening sheet error:', err);
+      setServerError(err.message || 'Failed to export and save opening sheet.');
+    } finally {
+      setIsExportingOpeningSheet(false);
+    }
+  }, [id, openingSheetType, sheetBidders, openingSheetRemarks]);
+
+  // Handle Download of an existing saved document
+  const handleDownloadSavedDoc = useCallback(async (doc: RecordDocument) => {
+    const activeId = currentRecordIdRef.current || id;
+    const docId = doc._id || doc.id;
+    if (!activeId || !docId) return;
+
+    try {
+      const res = await apiFetch(`/api/records/${activeId}/documents/${docId}/download`);
+      if (!res.ok) throw new Error('Download failed');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = doc.file_name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setServerError(err.message || 'Failed to download saved document');
+    }
+  }, [id]);
+
+  // Handle Delete of an existing saved document
+  const handleDeleteSavedDoc = useCallback(async (doc: RecordDocument) => {
+    const activeId = currentRecordIdRef.current || id;
+    const docId = doc._id || doc.id;
+    if (!activeId || !docId) return;
+
+    const confirmDel = window.confirm(`Are you sure you want to delete "${doc.file_name}"?`);
+    if (!confirmDel) return;
+
+    try {
+      const res = await apiFetch(`/api/records/${activeId}/documents/${docId}`, {
+        method: 'DELETE'
+      });
+      if (!res.ok) throw new Error('Failed to delete document');
+
+      setSavedOpeningDocuments(prev => prev.filter(d => (d._id || d.id) !== docId));
+      setSuccessMessage(`Document "${doc.file_name}" deleted.`);
+    } catch (err: any) {
+      setServerError(err.message || 'Failed to delete document');
+    }
+  }, [id]);
+
+  // Autosave: runs 30 seconds after last change when dirty and tender exists
+  useEffect(() => {
+    if (!isDirty || !currentRecordIdRef.current || isReadOnlyStage) return;
+
+    const autoSaveTimer = setTimeout(() => {
+      saveRecordInternal({ isDraft: true, isAutoSave: true });
+    }, 30000);
+
+    return () => clearTimeout(autoSaveTimer);
+  }, [isDirty, isReadOnlyStage]);
+
+  const handleConfirmWorkflowSubmit = async () => {
+    setServerError(null);
+    let targetId = id;
+    if (!isEdit) {
+      // Must save first to get ID
+      const saved = await saveRecordInternal();
+      if (!saved) {
+        setIsSubmitModalOpen(false);
+        return;
+      }
+      targetId = saved._id || saved.id;
+    } else {
+      // Save any pending edits
+      const saved = await saveRecordInternal();
+      if (!saved) {
+        setIsSubmitModalOpen(false);
+        return;
+      }
+    }
+
+    if (!targetId) {
+      setServerError('Record ID not found for submission.');
+      setIsSubmitModalOpen(false);
+      return;
+    }
+
+    setIsSubmittingWorkflow(true);
+    try {
+      const res = await apiFetch(`/api/tenders/${targetId}/workflow/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setServerError(data.message || 'Failed to submit tender to Clerk 2.');
+        return;
+      }
+
+      setSuccessMessage('Sent to Clerk 2');
+      setIsSubmitModalOpen(false);
+      setTimeout(() => {
+        navigate('/clerk/dashboard');
+      }, 1200);
+    } catch (err: any) {
+      console.error('Workflow submit error:', err);
+      setServerError(err.message || 'Network error submitting to Clerk 2.');
+    } finally {
+      setIsSubmittingWorkflow(false);
+    }
+  };
+
+  const activeDepartments = useMemo(() => {
+    return (departments ?? []).filter(d => !d?.status || d?.status?.toLowerCase() === 'active');
+  }, [departments]);
+
+  const activeCategories = useMemo(() => {
+    return (categories ?? []).filter(c => !c?.status || c?.status?.toLowerCase() === 'active');
+  }, [categories]);
+
+  // selectedIdentifiers to prevent duplicate member selection
+  const selectedIdentifiers = useMemo(() => {
+    const ids = new Set<string>();
+    [chairman, member1, member2, member3].forEach(slot => {
+      if (slot.staffId) ids.add(slot.staffId);
+      else if (slot.name) ids.add(slot.name.trim().toLowerCase());
+    });
+    return ids;
+  }, [chairman, member1, member2, member3]);
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12 min-h-[400px]">
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#8B0A2B]"></div>
+        <p className="mt-4 text-slate-600 font-medium">Loading tender record details...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-4 pb-8">
+      {/* Toast Notification with link to record view */}
+      {emailToast && (
+        <div className="fixed bottom-6 right-6 z-50 max-w-md bg-slate-900 text-white rounded-xl p-4 shadow-2xl border border-slate-700 flex items-start gap-3 animate-in slide-in-from-bottom-5">
+          <div className="p-2 bg-emerald-500/20 text-emerald-400 rounded-lg flex-shrink-0 mt-0.5">
+            <Mail className="w-5 h-5" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h5 className="font-bold text-sm text-white">Tender Saved</h5>
+            <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">{emailToast.message}</p>
+            <div className="mt-2.5 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => navigate(`/clerk/records/view/${emailToast.recordId}`)}
+                className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 underline"
+              >
+                View Tender Record &rarr;
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmailToast(null)}
+                className="text-xs text-slate-400 hover:text-white"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEmailToast(null)}
+            className="text-slate-400 hover:text-white p-1 rounded"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Workflow Stage Banner if submitted or not in clerk1_pending */}
+      {isEdit && (
+        <WorkflowStageBanner userRole={user?.role} stage={workflowStage} />
+      )}
+
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => navigate('/clerk/dashboard')}
+            className="p-1.5 hover:bg-white/10 rounded-lg text-white/80 hover:text-white transition-colors"
+            title="Back to Dashboard"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1
+                className="text-[22px] font-bold text-white tracking-tight leading-tight"
+                style={{ textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}
+              >
+                {isEdit ? 'Edit Tender Record' : 'Create New Tender'}
+              </h1>
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 text-white border border-white/30 backdrop-blur-sm">
+                Clerk 1
+              </span>
+              {isDraftRecord && (
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/30 text-amber-200 border border-amber-400/50 backdrop-blur-sm">
+                  Draft
+                </span>
+              )}
+            </div>
+            <p
+              className="text-white/70 text-[13px] mt-0.5 font-normal"
+              style={{ textShadow: '0 1px 4px rgba(0,0,0,0.4)' }}
+            >
+              {isEdit ? `Editing record: ${composedTenderNumber}` : 'Enter new tender information, critical dates, and BEC committee'}
+            </p>
+          </div>
+        </div>
+
+        {isEdit && id && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate(`/clerk/clerk1/tenders/${id}/bec-letter`)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[13px] font-semibold shadow-sm border border-white/40 transition-colors"
+            >
+              <FileText className="w-3.5 h-3.5 text-[#8B0A2B]" />
+              <span>BEC Letter</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate(`/clerk/clerk1/tenders/${id}/opening-sheet`)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[13px] font-semibold shadow-sm border border-white/40 transition-colors"
+            >
+              <ClipboardList className="w-3.5 h-3.5 text-[#8B0A2B]" />
+              <span>Opening Sheet</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Status Messages */}
+      {serverError && (
+        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-start justify-between gap-2.5 shadow-sm">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-600" />
+            <div className="text-[13px] font-medium">{serverError}</div>
+          </div>
+          {isEdit && (
+            <button
+              type="button"
+              onClick={() => loadRecord()}
+              className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded bg-red-100 hover:bg-red-200 text-red-800 transition-colors flex-shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Retry
+            </button>
+          )}
+        </div>
+      )}
+
+      {refDataError && (
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-between gap-2.5 shadow-sm">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600" />
+            <span className="text-[13px] font-medium">{refDataError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => loadDropdownData()}
+            disabled={refDataLoading}
+            className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded bg-amber-100 hover:bg-amber-200 text-amber-900 transition-colors flex-shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refDataLoading ? 'animate-spin' : ''}`} />
+            Retry
+          </button>
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="p-3 rounded-xl bg-green-50 border border-green-200 text-green-700 flex items-center gap-2.5 shadow-sm">
+          <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-green-600" />
+          <div className="text-[13px] font-medium">{successMessage}</div>
+        </div>
+      )}
+
+      <form onSubmit={handleSaveDraft} className={`space-y-4 ${isReadOnlyStage ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+        {/* SECTION 1: Tender Information */}
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 md:p-5 space-y-4">
+          <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 bg-[#FFF6E5] rounded-lg text-[#8B0A2B] flex items-center justify-center flex-shrink-0">
+                <FileText className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-[16px] font-semibold text-slate-900 leading-snug">Section 1: Tender Information</h2>
+                <p className="text-[11px] text-slate-500">Core tender classification and identifying metadata</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Tender Number Structured Input */}
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-sm font-medium text-slate-700">
+                Tender Number <span className="text-red-500">*</span>
+              </label>
+
+              <div className="flex flex-wrap items-center gap-2 p-2 bg-slate-50 border border-slate-300 rounded-lg">
+                {/* Prefix */}
+                <span className="font-semibold text-slate-700 px-2 py-1 text-sm bg-white rounded border border-slate-200">
+                  WPSII /
+                </span>
+
+                {/* Type Toggle: T (Tender) vs Q (Quotation) */}
+                <div className="inline-flex rounded-md shadow-sm" role="group">
+                  <button
+                    type="button"
+                    disabled={isEdit}
+                    onClick={() => {
+                      if (isEdit) return;
+                      setTenderType('T');
+                      setTypeSelected(true);
+                    }}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors ${
+                      tenderType === 'T'
+                        ? 'bg-[#8B0A2B] text-white border-[#8B0A2B]'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    } ${isEdit ? 'cursor-not-allowed opacity-75' : ''}`}
+                  >
+                    T (Tender)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isEdit}
+                    onClick={() => {
+                      if (isEdit) return;
+                      setTenderType('Q');
+                      setTypeSelected(true);
+                    }}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border border-l-0 transition-colors ${
+                      tenderType === 'Q'
+                        ? 'bg-[#8B0A2B] text-white border-[#8B0A2B]'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    } ${isEdit ? 'cursor-not-allowed opacity-75' : ''}`}
+                  >
+                    Q (Quotation)
+                  </button>
+                </div>
+
+                <span className="text-slate-400 font-bold">/</span>
+
+                {/* Year Input */}
+                <input
+                  type="text"
+                  maxLength={4}
+                  value={tenderYear}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                    setTenderYear(val);
+                  }}
+                  disabled={isEdit}
+                  placeholder="YYYY"
+                  className={`w-20 px-2.5 py-1.5 text-sm border rounded focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none text-center font-medium ${
+                    isEdit
+                      ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                      : 'bg-white border-slate-300'
+                  }`}
+                />
+
+                <span className="text-slate-400 font-bold">/</span>
+
+                {/* Sequence Number – editable number input */}
+                <div className="relative">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    disabled={isEdit}
+                    value={seqLoading ? '' : tenderSeq}
+                    onChange={(e) => {
+                      // Whole number >= 1, digits only
+                      const val = e.target.value.replace(/\D/g, '');
+                      // Strip leading zeros if user typed e.g. 05 -> 5 (or allow typing nothing)
+                      const cleanVal = val.replace(/^0+/, '');
+                      setTenderSeq(cleanVal);
+                      if (errors.tenderSeq) {
+                        setErrors(prev => {
+                          const updated = { ...prev };
+                          delete updated.tenderSeq;
+                          return updated;
+                        });
+                      }
+                    }}
+                    placeholder={!typeSelected && !isEdit ? 'xxxx' : seqLoading ? '' : 'No.'}
+                    className={`w-24 px-2.5 py-1.5 text-sm border rounded text-center font-medium focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none ${
+                      isEdit
+                        ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                        : duplicateError
+                        ? 'bg-red-50 border-red-400 text-red-900 focus:ring-red-400'
+                        : seqError
+                        ? 'bg-red-50 border-red-400 text-slate-800'
+                        : 'bg-white border-slate-300 text-slate-800'
+                    }`}
+                  />
+                  {seqLoading && (
+                    <span className="absolute inset-0 flex items-center justify-center bg-white/70 rounded">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#8B0A2B]" />
+                    </span>
+                  )}
+                  {isCheckingDuplicate && !seqLoading && (
+                    <span className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                      <Loader2 className="w-3 h-3 animate-spin text-slate-400" />
+                    </span>
+                  )}
+                </div>
+
+                {!isEdit && seqError && (
+                  <button
+                    type="button"
+                    onClick={() => tenderType && fetchNextNumber(tenderType, tenderYear)}
+                    className="flex items-center gap-1 text-[11px] text-red-600 hover:text-red-800 font-medium"
+                    title={seqError}
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Retry
+                  </button>
+                )}
+
+                <div className="ml-auto text-xs text-slate-500 font-mono bg-white px-2.5 py-1 rounded border border-slate-200">
+                  Formatted: <span className="font-bold text-slate-800">{composedTenderNumber}</span>
+                </div>
+              </div>
+
+              {/* Duplicate error message */}
+              {duplicateError && !isEdit && (
+                <p className="text-xs text-red-600 mt-1 flex items-center gap-1 font-medium">
+                  <AlertCircle className="w-3.5 h-3.5 text-red-600" />
+                  {duplicateError}
+                </p>
+              )}
+
+              {/* Sequence error message */}
+              {seqError && !isEdit && !duplicateError && (
+                <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  {seqError}
+                </p>
+              )}
+
+              {(errors.tenderType || errors.tenderSeq || errors.tenderYear) && !seqError && !duplicateError && (
+                <p className="text-xs text-red-500 mt-1">
+                  {errors.tenderType || errors.tenderSeq || errors.tenderYear}
+                </p>
+              )}
+            </div>
+
+            {/* PL Code */}
+            <div>
+              <Input
+                label={isPlRequired ? 'PL Code *' : 'PL Code (optional)'}
+                name="plCode"
+                value={plCode}
+                onChange={(e) => {
+                  let raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                  // Enforce at most 1 letter at the start followed by up to 4 digits
+                  if (raw.length > 0) {
+                    const firstChar = raw.charAt(0);
+                    if (/[A-Z]/.test(firstChar)) {
+                      const rest = raw.slice(1).replace(/\D/g, '').slice(0, 4);
+                      raw = firstChar + rest;
+                    } else {
+                      raw = raw.replace(/\D/g, '').slice(0, 4);
+                    }
+                  }
+                  const upper = raw.slice(0, 5);
+                  setPlCode(upper);
+                  if (errors.plCode) {
+                    // Clear error immediately if valid or empty
+                    if (!upper || PL_CODE_REGEX.test(upper)) {
+                      setErrors(prev => {
+                        const next = { ...prev };
+                        delete next.plCode;
+                        return next;
+                      });
+                    }
+                  }
+                }}
+                error={errors.plCode}
+                placeholder={PL_CODE_PLACEHOLDER}
+                maxLength={5}
+              />
+              <p className="text-xs text-slate-400 mt-1">
+                {isPlRequired ? PL_CODE_HELP_TEXT : PL_CODE_HELP_TEXT_OPTIONAL}
+              </p>
+            </div>
+
+            {/* Relevant to (Unit) */}
+            <div>
+              <Select
+                label="Relevant to (Unit) *"
+                name="relevantTo"
+                value={relevantTo}
+                onChange={(e) => {
+                  setRelevantTo(e.target.value);
+                  if (errors.relevantTo) {
+                    setErrors(prev => {
+                      const next = { ...prev };
+                      delete next.relevantTo;
+                      return next;
+                    });
+                  }
+                }}
+                error={errors.relevantTo}
+                options={[
+                  { value: '', label: 'Select Unit...' },
+                  ...(activeDepartments ?? []).map(d => ({ value: d?.name ?? '', label: `${d?.code ? `[${d.code}] ` : ''}${d?.name ?? ''}` }))
+                ]}
+              />
+            </div>
+
+            {/* Category */}
+            <div>
+              <Select
+                label="Category *"
+                name="category"
+                value={category}
+                onChange={(e) => {
+                  const newCat = e.target.value;
+                  handleCategoryChange(newCat);
+                  const requiresPl = isPlCodeRequired(newCat);
+                  const currentPl = normalizePlCode(plCode);
+                  setErrors(prev => {
+                    const next = { ...prev };
+                    if (!requiresPl) {
+                      if (!currentPl || PL_CODE_REGEX.test(currentPl)) {
+                        delete next.plCode;
+                      }
+                    } else {
+                      if (!currentPl) {
+                        next.plCode = `PL Code is required for ${newCat.trim()} tenders`;
+                      } else if (!PL_CODE_REGEX.test(currentPl)) {
+                        next.plCode = 'PL Code must be one letter followed by 4 digits (for example A0012)';
+                      } else {
+                        delete next.plCode;
+                      }
+                    }
+                    delete next.category;
+                    return next;
+                  });
+                }}
+                error={errors.category}
+                options={[
+                  { value: '', label: 'Select Category...' },
+                  ...(activeCategories ?? []).map(c => ({ value: c?.name ?? '', label: c?.name ?? '' }))
+                ]}
+              />
+            </div>
+
+            {/* Description */}
+            <div className="md:col-span-2">
+              <Textarea
+                label="Description *"
+                name="description"
+                rows={3}
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  if (errors.description) {
+                    setErrors(prev => {
+                      const next = { ...prev };
+                      delete next.description;
+                      return next;
+                    });
+                  }
+                }}
+                error={errors.description}
+                placeholder="Enter a detailed description of the tender procurement..."
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* SECTION 2: Opening Sheet */}
+        <OpeningSheetSection
+          tenderId={id || currentRecordIdRef.current || undefined}
+          openingSheetType={openingSheetType}
+          onOpeningSheetTypeChange={handleOpeningSheetTypeSelection}
+          disabled={isReadOnlyStage}
+          error={errors.openingSheetType}
+          isOverridden={openingSheetOverridden}
+          suggestedSheetType={suggestedOpeningSheet}
+          isAutoSelected={isAutoSelected}
+          onApplySuggested={() => {
+            if (suggestedOpeningSheet) {
+              handleOpeningSheetTypeSelection(suggestedOpeningSheet);
+            }
+          }}
+          onOpenSheet={handleOpenOpeningSheet}
+        />
+
+        {/* SECTION 3: Important Dates */}
+        <div id="section-important-dates" className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 md:p-5 space-y-4">
+          <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 bg-blue-50 rounded-lg text-blue-600 flex items-center justify-center flex-shrink-0">
+                <Calendar className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-[16px] font-semibold text-slate-900 leading-snug">Section 3: Important Dates</h2>
+                <p className="text-[11px] text-slate-500">Track key milestones and scheduled bidding stages</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <DatePicker
+              label="Bid Start Date"
+              name="bidStartDate"
+              value={bidStartDate}
+              onChange={(e) => {
+                setBidStartDate(e.target.value);
+                if (errors.bidStartDate || errors.bidOpenDate) {
+                  setErrors(prev => {
+                    const next = { ...prev };
+                    delete next.bidStartDate;
+                    delete next.bidOpenDate;
+                    return next;
+                  });
+                }
+              }}
+              error={errors.bidStartDate}
+            />
+
+            <DatePicker
+              label="Tender Open Date"
+              name="bidOpenDate"
+              value={bidOpenDate}
+              onChange={(e) => {
+                setBidOpenDate(e.target.value);
+                if (errors.bidOpenDate || errors.fileSentToTecDate) {
+                  setErrors(prev => {
+                    const next = { ...prev };
+                    delete next.bidOpenDate;
+                    delete next.fileSentToTecDate;
+                    return next;
+                  });
+                }
+              }}
+              error={errors.bidOpenDate}
+            />
+
+            <DatePicker
+              label="File Sent to BEC on"
+              name="fileSentToTecDate"
+              value={fileSentToTecDate}
+              onChange={(e) => {
+                setFileSentToTecDate(e.target.value);
+                if (errors.fileSentToTecDate) {
+                  setErrors(prev => {
+                    const next = { ...prev };
+                    delete next.fileSentToTecDate;
+                    return next;
+                  });
+                }
+              }}
+              error={errors.fileSentToTecDate}
+            />
+          </div>
+        </div>
+
+        {/* SECTION 4: BEC Committee */}
+        <div id="section-bec-committee" className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 md:p-5 space-y-4">
+          <div className="border-b border-slate-100 pb-3 flex items-center gap-2.5">
+            <div className="w-8 h-8 bg-emerald-50 rounded-lg text-emerald-600 flex items-center justify-center flex-shrink-0">
+              <Gavel className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-[16px] font-semibold text-slate-900 leading-snug">Section 4: BEC Committee</h2>
+              <p className="text-[11px] text-slate-500">Select committee members with verified emails for BEC notification</p>
+            </div>
+          </div>
+
+          {/* Committee Number (auto-label) */}
+          <div>
+            <Input
+              label="Committee Number"
+              placeholder={composedTenderNumber && composedTenderNumber !== 'WPSII/' ? `e.g. ${composedTenderNumber}` : 'e.g. WPSII/T/2026/001'}
+              value={committeeNumber}
+              onChange={e => setCommitteeNumber(e.target.value)}
+              error={errors.committeeNumber}
+              disabled={isReadOnlyStage}
+            />
+            <p className="text-xs text-slate-400 mt-1">Enter a committee reference number (optional)</p>
+          </div>
+
+          {/* Chairman */}
+          <BecMemberPicker
+            label="Chairman"
+            slot={chairman}
+            isRequired={true}
+            staffList={staffList as Staff[]}
+            selectedIdentifiers={selectedIdentifiers}
+            error={errors.chairman}
+            onSelect={staff => handleSelectStaff('chairman', staff)}
+            onClear={() => handleClearSlot('chairman')}
+            onAddNew={() => {
+              setInlineNewModalFor('chairman');
+              setNewName('');
+              setNewDesignation('');
+              setNewEmail('');
+              setNewPhone('');
+              setEmailManuallyEdited(false);
+              setExistingStaffMatch(null);
+              setNewMemberErrors({});
+            }}
+            onFixEmail={() => { setEditingEmailFor({ slotKey: 'chairman', staffId: chairman.staffId, currentEmail: chairman.email || '' }); setInlineEmailInput(chairman.email || ''); setInlineEmailError(null); }}
+            disabled={isReadOnlyStage}
+          />
+
+          {/* Member 1 & Member 2 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <BecMemberPicker
+              label="Member 1"
+              slot={member1}
+              isRequired={true}
+              staffList={staffList as Staff[]}
+              selectedIdentifiers={selectedIdentifiers}
+              error={errors.member1}
+              onSelect={staff => handleSelectStaff('member1', staff)}
+              onClear={() => handleClearSlot('member1')}
+              onAddNew={() => {
+                setInlineNewModalFor('member1');
+                setNewName('');
+                setNewDesignation('');
+                setNewEmail('');
+                setNewPhone('');
+                setEmailManuallyEdited(false);
+                setExistingStaffMatch(null);
+                setNewMemberErrors({});
+              }}
+              onFixEmail={() => { setEditingEmailFor({ slotKey: 'member1', staffId: member1.staffId, currentEmail: member1.email || '' }); setInlineEmailInput(member1.email || ''); setInlineEmailError(null); }}
+              disabled={isReadOnlyStage}
+            />
+            <BecMemberPicker
+              label="Member 2"
+              slot={member2}
+              isRequired={true}
+              staffList={staffList as Staff[]}
+              selectedIdentifiers={selectedIdentifiers}
+              error={errors.member2}
+              onSelect={staff => handleSelectStaff('member2', staff)}
+              onClear={() => handleClearSlot('member2')}
+              onAddNew={() => {
+                setInlineNewModalFor('member2');
+                setNewName('');
+                setNewDesignation('');
+                setNewEmail('');
+                setNewPhone('');
+                setEmailManuallyEdited(false);
+                setExistingStaffMatch(null);
+                setNewMemberErrors({});
+              }}
+              onFixEmail={() => { setEditingEmailFor({ slotKey: 'member2', staffId: member2.staffId, currentEmail: member2.email || '' }); setInlineEmailInput(member2.email || ''); setInlineEmailError(null); }}
+              disabled={isReadOnlyStage}
+            />
+          </div>
+
+          {/* Member 3 (Optional) */}
+          <BecMemberPicker
+            label="Member 3 (Optional)"
+            slot={member3}
+            isRequired={false}
+            staffList={staffList as Staff[]}
+            selectedIdentifiers={selectedIdentifiers}
+            error={errors.member3}
+            onSelect={staff => handleSelectStaff('member3', staff)}
+            onClear={() => handleClearSlot('member3')}
+            onAddNew={() => {
+              setInlineNewModalFor('member3');
+              setNewName('');
+              setNewDesignation('');
+              setNewEmail('');
+              setNewPhone('');
+              setEmailManuallyEdited(false);
+              setExistingStaffMatch(null);
+              setNewMemberErrors({});
+            }}
+            onFixEmail={() => { setEditingEmailFor({ slotKey: 'member3', staffId: member3.staffId, currentEmail: member3.email || '' }); setInlineEmailInput(member3.email || ''); setInlineEmailError(null); }}
+            disabled={isReadOnlyStage}
+          />
+        </div>
+
+        {/* ═══════════════════════════════════════════════════════════
+            SECTION 4: BID BOND (One per bidder, synced with opening sheet)
+            ═══════════════════════════════════════════════════════════ */}
+        <BidBondTabs
+          bidBonds={bidBonds}
+          onChange={setBidBonds}
+          readOnly={isReadOnlyStage}
+          errors={errors}
+          activeTabIndex={activeBidBondTabIndex}
+          onTabChange={setActiveBidBondTabIndex}
+        />
+
+        {/* BEC Appointment Emails Log (when editing existing record or after saved) */}
+        {isEdit && id && (
+          <BecEmailLogCard
+            tenderId={id}
+            committeeNumber={committeeNumber}
+          />
+        )}
+
+        {/* Action Bar (Cancel / Save Draft / Submit to Clerk 2) */}
+        {!isReadOnlyStage && (
+          <FormActionBar
+            onCancel={() => navigate('/clerk/dashboard')}
+            cancelLabel="Cancel"
+            cancelDisabled={isSaving || isSubmittingWorkflow}
+            submitLabel="Save Draft"
+            isSubmitting={isSaving}
+            statusText={
+              lastDraftSavedAt ? (
+                <span className="text-slate-600 font-medium">
+                  Draft saved at {lastDraftSavedAt}
+                  {isDirty && <span className="ml-2 text-amber-700 font-semibold">• Unsaved changes</span>}
+                </span>
+              ) : undefined
+            }
+            isDirty={isDirty}
+            workflowSubmitLabel="Submit to Clerk 2"
+            onWorkflowSubmit={() => {
+              if (validateForm() && tenderType) {
+                setIsSubmitModalOpen(true);
+              }
+            }}
+            isWorkflowSubmitting={isSubmittingWorkflow}
+          />
+        )}
+      </form>
+
+      {/* Workflow Confirmation Modal */}
+      <WorkflowConfirmModal
+        isOpen={isSubmitModalOpen}
+        title="Submit to Clerk 2"
+        message="After submitting you can't edit this record. Continue?"
+        confirmLabel="Continue & Submit"
+        isSubmitting={isSubmittingWorkflow}
+        onConfirm={handleConfirmWorkflowSubmit}
+        onCancel={() => setIsSubmitModalOpen(false)}
+      />
+
+      {/* Inline New Staff Member Modal */}
+      {inlineNewModalFor && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div className="flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-[#8B0A2B]" />
+                <h4 className="text-base font-bold text-slate-800">Add New Staff Member</h4>
+              </div>
+              <button type="button" onClick={() => setInlineNewModalFor(null)} className="text-slate-400 hover:text-slate-600 p-1 rounded">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {newMemberErrors.general && (
+              <div className="p-2.5 bg-red-50 text-red-600 rounded text-xs space-y-1.5">
+                <div>{newMemberErrors.general}</div>
+                {existingStaffMatch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (inlineNewModalFor) {
+                        handleSelectStaff(inlineNewModalFor, existingStaffMatch);
+                      }
+                      setInlineNewModalFor(null);
+                      setExistingStaffMatch(null);
+                      setNewName(''); setNewEmail(''); setNewDesignation(''); setNewPhone('');
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#8B0A2B] bg-[#FFF6E5] px-2.5 py-1 rounded hover:underline"
+                  >
+                    Select existing staff "{existingStaffMatch.name}" instead
+                  </button>
+                )}
+              </div>
+            )}
+            <form onSubmit={handleSaveInlineNewMember} className="space-y-3">
+              <Input
+                label="Full Name *"
+                placeholder="e.g. Eng. Nimal Perera"
+                value={newName}
+                onChange={e => {
+                  const val = e.target.value;
+                  setNewName(val);
+                  if (!emailManuallyEdited) {
+                    const suggested = buildEdlEmail(val);
+                    setNewEmail(suggested.email);
+                  }
+                  if (newMemberErrors.name) {
+                    setNewMemberErrors(prev => { const n = { ...prev }; delete n.name; return n; });
+                  }
+                }}
+                error={newMemberErrors.name}
+                autoFocus
+              />
+              <div>
+                <Input
+                  label="Email Address *"
+                  type="email"
+                  placeholder="e.g. nimal.perera@edl.lk"
+                  value={newEmail}
+                  onChange={e => {
+                    setNewEmail(e.target.value);
+                    setEmailManuallyEdited(true);
+                    if (newMemberErrors.email) {
+                      setNewMemberErrors(prev => { const n = { ...prev }; delete n.email; return n; });
+                    }
+                  }}
+                  error={newMemberErrors.email}
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Official EDL email format: <span className="font-mono text-slate-700">firstname.secondname@{getEdlDomain()}</span>
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Input label="Designation" placeholder="e.g. Chief Engineer" value={newDesignation} onChange={e => setNewDesignation(e.target.value)} />
+                <Input label="Phone (Optional)" placeholder="e.g. 0771234567" value={newPhone} onChange={e => setNewPhone(e.target.value)} />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onClick={() => setInlineNewModalFor(null)} disabled={isSavingNewMember} className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">Cancel</button>
+                <button type="submit" disabled={isSavingNewMember} className="px-4 py-2 text-sm font-semibold text-white bg-[#8B0A2B] hover:bg-[#A50D32] rounded-lg transition disabled:opacity-60">
+                  {isSavingNewMember ? 'Saving...' : 'Save & Select'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Inline Fix Email Modal */}
+      {editingEmailFor && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-3 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-[#8B0A2B]" />
+                <h4 className="text-sm font-bold text-slate-800">Add Email Address</h4>
+              </div>
+              <button type="button" onClick={() => setEditingEmailFor(null)} className="text-slate-400 hover:text-slate-600 p-1 rounded">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {inlineEmailError && <div className="p-2 bg-red-50 text-red-600 rounded text-xs">{inlineEmailError}</div>}
+            <form onSubmit={handleSaveInlineEmail} className="space-y-3">
+              <Input label="Email Address *" type="email" placeholder="e.g. user@ceb.lk" value={inlineEmailInput} onChange={e => setInlineEmailInput(e.target.value)} autoFocus />
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onClick={() => setEditingEmailFor(null)} disabled={isUpdatingEmail} className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">Cancel</button>
+                <button type="submit" disabled={isUpdatingEmail} className="px-4 py-2 text-sm font-semibold text-white bg-[#8B0A2B] hover:bg-[#A50D32] rounded-lg transition disabled:opacity-60">
+                  {isUpdatingEmail ? 'Saving...' : 'Update Email'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
