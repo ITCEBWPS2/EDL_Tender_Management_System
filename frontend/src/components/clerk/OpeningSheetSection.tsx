@@ -84,7 +84,7 @@ export function OpeningSheetSection({
           </div>
 
           <div className="flex-shrink-0 flex items-center gap-2">
-            <div title={!openingSheetType ? 'Please select an Opening Sheet Type first' : 'Open Opening Sheet Editor'} className="inline-block">
+            <div title={!openingSheetType ? 'Select a category / opening sheet type first' : 'Open Opening Sheet Editor'} className="inline-block">
               <button
                 type="button"
                 onClick={onOpenSheet}

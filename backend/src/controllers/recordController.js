@@ -57,6 +57,8 @@ async function syncLinkedOpeningSheet(record, user, explicitOpData = null) {
 
       sheet = new TenderOpeningSheet({
         tender_id: record._id,
+        tender_number: record.tender_number || '',
+        tender_description: record.description || '',
         sheet_type: sheetType,
         opening_date: record.bid_open_date || null,
         opening_time: tplConfig.defaultOpeningTime || openingConfig.defaultOpeningTime || '10.00 A.M.',
@@ -76,6 +78,13 @@ async function syncLinkedOpeningSheet(record, user, explicitOpData = null) {
       await sheet.save();
     } else {
       const overridden = sheet.overridden_fields || [];
+
+      if (!overridden.includes('tender_number') && record.tender_number) {
+        sheet.tender_number = record.tender_number;
+      }
+      if (!overridden.includes('tender_description') && record.description) {
+        sheet.tender_description = record.description;
+      }
 
       if (sheet.sheet_type !== sheetType) {
         sheet.sheet_type = sheetType;

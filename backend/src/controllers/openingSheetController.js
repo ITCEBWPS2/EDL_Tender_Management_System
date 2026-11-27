@@ -302,13 +302,20 @@ async function getMergedOpeningSheetData(tenderId) {
     ? saved.sheet_description.trim()
     : defaultSheetDescription;
 
+  const savedTenderNumber = (saved?.tender_number && saved.tender_number.trim())
+    ? saved.tender_number.trim()
+    : (tender.tender_number || '');
+  const savedTenderDescription = (saved?.tender_description && saved.tender_description.trim())
+    ? saved.tender_description.trim()
+    : (tender.description || '');
+
   return {
     tenderId: tender._id.toString(),
-    tenderNumber: tender.tender_number || '',
-    tenderDescription: tender.description || '',
+    tenderNumber: savedTenderNumber,
+    tenderDescription: savedTenderDescription,
     sheetDescription: sheetDescription,
     defaultSheetDescription: defaultSheetDescription,
-    spacedTenderNumber: formatSpacedTenderNumber(tender.tender_number),
+    spacedTenderNumber: formatSpacedTenderNumber(savedTenderNumber),
     sheetType: sheetType,
     bidSecurityAmount: bidSecurityAmount,
     footerText: footerText,
@@ -527,8 +534,18 @@ exports.saveOpeningSheet = async (req, res, next) => {
     const validCompanyHeading = String(companyHeading || tplConfig.defaultCompanyHeading || tplConfig.companyHeading || '').trim();
     const validSheetDescription = sheetDescription !== undefined && sheetDescription !== null ? String(sheetDescription).trim() : '';
 
+    const existingSheet = await TenderOpeningSheet.findOne({ tender_id: tender._id });
+    const validTenderNumber = req.body.tenderNumber !== undefined
+      ? String(req.body.tenderNumber).trim()
+      : (existingSheet?.tender_number || tender.tender_number || '');
+    const validTenderDescription = req.body.tenderDescription !== undefined
+      ? String(req.body.tenderDescription).trim()
+      : (existingSheet?.tender_description || tender.description || '');
+
     const updateDoc = {
       tender_id: tender._id,
+      tender_number: validTenderNumber,
+      tender_description: validTenderDescription,
       sheet_type: validSheetType,
       bid_security_amount: validBidSecurity,
       footer_text: validFooterText,
@@ -603,8 +620,18 @@ function buildOpeningSheetDataFromInput(baseData, input = {}) {
 
   const validOpeningDate = input.openingDate !== undefined ? (input.openingDate ? new Date(input.openingDate) : null) : baseData.openingDate;
 
+  const finalTenderNumber = input.tenderNumber !== undefined && String(input.tenderNumber).trim()
+    ? String(input.tenderNumber).trim()
+    : baseData.tenderNumber;
+  const finalTenderDescription = input.tenderDescription !== undefined && String(input.tenderDescription).trim()
+    ? String(input.tenderDescription).trim()
+    : baseData.tenderDescription;
+
   return {
     ...baseData,
+    tenderNumber: finalTenderNumber,
+    tenderDescription: finalTenderDescription,
+    spacedTenderNumber: formatSpacedTenderNumber(finalTenderNumber),
     sheetType: sheetType,
     bidSecurityAmount: input.bidSecurityAmount !== undefined ? String(input.bidSecurityAmount).trim() : baseData.bidSecurityAmount,
     companyHeading: input.companyHeading !== undefined ? String(input.companyHeading).trim() : baseData.companyHeading,

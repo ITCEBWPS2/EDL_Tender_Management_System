@@ -26,6 +26,16 @@ const tenderOpeningSheetSchema = new mongoose.Schema(
       required: true,
       unique: true
     },
+    tender_number: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    tender_description: {
+      type: String,
+      default: '',
+      trim: true
+    },
     opening_date: {
       type: Date,
       default: null

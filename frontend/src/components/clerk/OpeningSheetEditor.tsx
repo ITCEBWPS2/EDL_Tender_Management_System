@@ -1009,6 +1009,12 @@ export function OpeningSheetEditor({
               : (formData.sheetType === 'security_services' ? 'RS.70,000.00' : '5,000/-'))));
 
       const overriddenSet = new Set<string>(formData.overriddenFields || []);
+      if (formData.tenderDetails?.tenderNumber && formData.tenderNumber !== formData.tenderDetails.tenderNumber) {
+        overriddenSet.add('tender_number');
+      }
+      if (formData.tenderDetails?.description && formData.tenderDescription !== formData.tenderDetails.description) {
+        overriddenSet.add('tender_description');
+      }
       if (formData.sheetDescription && formData.sheetDescription !== formData.tenderDescription) {
         overriddenSet.add('tender_description');
       }
@@ -1019,6 +1025,8 @@ export function OpeningSheetEditor({
 
       const payload = {
         sheetType: formData.sheetType,
+        tenderNumber: formData.tenderNumber,
+        tenderDescription: formData.tenderDescription,
         bidSecurityAmount: formData.bidSecurityAmount !== undefined ? formData.bidSecurityAmount : defaultSec,
         companyHeading: formData.companyHeading,
         sheetDescription: formData.sheetDescription,
@@ -1092,6 +1100,8 @@ export function OpeningSheetEditor({
       const downloadPayload = {
         format,
         sheetType: formData.sheetType,
+        tenderNumber: formData.tenderNumber,
+        tenderDescription: formData.tenderDescription,
         companyHeading: formData.companyHeading,
         sheetDescription: formData.sheetDescription,
         openingDate: formData.openingDate,
@@ -1355,10 +1365,11 @@ export function OpeningSheetEditor({
               type="button"
               onClick={() => {
                 if (onBack) onBack();
+                else if (effectiveId) navigate(`/clerk/clerk1/tenders/edit/${effectiveId}`);
                 else navigate(-1);
               }}
               className="p-2 hover:bg-white/10 rounded-lg text-white/80 hover:text-white transition-colors"
-              title="Go Back"
+              title="Go Back to Tender Form"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
@@ -1479,30 +1490,89 @@ export function OpeningSheetEditor({
               </p>
             </div>
 
-            {/* Read-only Tender Reference Fields */}
+            {/* Editable Tender Number */}
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-slate-400" />
-                  Tender Number
-                </label>
-                <span className="text-[11px] text-slate-400 font-medium">From tender</span>
+                <label className="text-xs font-semibold text-slate-700">Tender Number</label>
+                {formData.tenderDetails?.tenderNumber &&
+                 formData.tenderDetails.tenderNumber.trim() !== (formData.tenderNumber || '').trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tenderVal = formData.tenderDetails?.tenderNumber || '';
+                      setFormData(prev => {
+                        if (!prev) return prev;
+                        const ov = new Set(prev.overriddenFields || []);
+                        ov.delete('tender_number');
+                        return {
+                          ...prev,
+                          tenderNumber: tenderVal,
+                          overriddenFields: Array.from(ov)
+                        };
+                      });
+                    }}
+                    className="text-[11px] font-semibold text-[#8B0A2B] hover:underline"
+                  >
+                    Use tender value ({formData.tenderDetails.tenderNumber})
+                  </button>
+                )}
               </div>
               <input
                 type="text"
-                readOnly
-                value={formData.tenderNumber}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 text-xs font-mono select-all cursor-not-allowed"
+                value={formData.tenderNumber || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFormData(prev => {
+                    if (!prev) return prev;
+                    const ov = new Set(prev.overriddenFields || []);
+                    ov.add('tender_number');
+                    return {
+                      ...prev,
+                      tenderNumber: val,
+                      overriddenFields: Array.from(ov)
+                    };
+                  });
+                }}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#8B0A2B]"
+                placeholder="e.g. WPSII / T / 2026 / 056"
               />
+              {formData.tenderDetails?.tenderNumber &&
+               formData.tenderDetails.tenderNumber.trim() !== (formData.tenderNumber || '').trim() && (
+                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center justify-between gap-2 shadow-sm animate-in fade-in">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span className="truncate">Changed in tender: <strong className="font-mono">{formData.tenderDetails.tenderNumber}</strong></span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tenderVal = formData.tenderDetails?.tenderNumber || '';
+                      setFormData(prev => {
+                        if (!prev) return prev;
+                        const ov = new Set(prev.overriddenFields || []);
+                        ov.delete('tender_number');
+                        return {
+                          ...prev,
+                          tenderNumber: tenderVal,
+                          overriddenFields: Array.from(ov)
+                        };
+                      });
+                    }}
+                    className="px-2 py-0.5 text-xs font-bold text-white bg-[#8B0A2B] hover:bg-[#6b0720] rounded shadow-sm shrink-0 cursor-pointer transition"
+                  >
+                    Use tender value
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Notice if tender description changed in Add/Edit Tender */}
             {formData.tenderDetails?.description &&
              formData.tenderDetails.description.trim() !== (formData.tenderDescription || '').trim() && (
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center justify-between gap-2 shadow-sm animate-in fade-in">
-                <div className="flex items-center gap-2">
+              <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center justify-between gap-2 shadow-sm animate-in fade-in">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>Tender description changed in the tender. Use the new value?</span>
+                  <span className="truncate">Changed in tender: <strong>{formData.tenderDetails.description}</strong></span>
                 </div>
                 <button
                   type="button"
@@ -1510,14 +1580,17 @@ export function OpeningSheetEditor({
                     const newDesc = formData.tenderDetails?.description || '';
                     setFormData(prev => {
                       if (!prev) return prev;
+                      const ov = new Set(prev.overriddenFields || []);
+                      ov.delete('tender_description');
                       return {
                         ...prev,
                         tenderDescription: newDesc,
-                        sheetDescription: (isPoles || isJanitorial || isMaterials || isLotWise) ? prev.sheetDescription : newDesc
+                        sheetDescription: (isPoles || isJanitorial || isMaterials || isLotWise) ? prev.sheetDescription : newDesc,
+                        overriddenFields: Array.from(ov)
                       };
                     });
                   }}
-                  className="px-2.5 py-1 text-xs font-bold text-white bg-[#8B0A2B] hover:bg-[#6b0720] rounded shadow-sm shrink-0 cursor-pointer transition"
+                  className="px-2 py-0.5 text-xs font-bold text-white bg-[#8B0A2B] hover:bg-[#6b0720] rounded shadow-sm shrink-0 cursor-pointer transition"
                 >
                   Use tender value
                 </button>
@@ -1566,19 +1639,64 @@ export function OpeningSheetEditor({
                 <textarea
                   rows={2}
                   value={formData.sheetDescription !== undefined && formData.sheetDescription !== null ? formData.sheetDescription : (formData.defaultSheetDescription || formData.tenderDescription)}
-                  onChange={(e) => setFormData(prev => prev ? { ...prev, sheetDescription: e.target.value } : prev)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFormData(prev => {
+                      if (!prev) return prev;
+                      const ov = new Set(prev.overriddenFields || []);
+                      ov.add('tender_description');
+                      return { ...prev, sheetDescription: val, overriddenFields: Array.from(ov) };
+                    });
+                  }}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] resize-none"
                   placeholder={isPoles ? "Opening Schedule for Supply & Delivery of 300 Nos Poles-Concrete Pre-Stressed 11.0m/850kg to Western Province South II" : (isLotWise ? "Opening Schedule for unserviceable items in WPS II" : (isMaterials ? "OPENING SCHEDULE FOR SUPPLY & DELIVERY 15 Nos WEARABLE MEDIUM VOLTAGE DETECTORS TO WPS II" : "Tender for Obtaining Janitorial Services to Avissawella Area"))}
                 />
               </div>
             ) : (
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Tender Description</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700">Tender Description</label>
+                  {formData.tenderDetails?.description &&
+                   formData.tenderDetails.description.trim() !== (formData.tenderDescription || '').trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const newDesc = formData.tenderDetails?.description || '';
+                        setFormData(prev => {
+                          if (!prev) return prev;
+                          const ov = new Set(prev.overriddenFields || []);
+                          ov.delete('tender_description');
+                          return {
+                            ...prev,
+                            tenderDescription: newDesc,
+                            overriddenFields: Array.from(ov)
+                          };
+                        });
+                      }}
+                      className="text-[11px] font-semibold text-[#8B0A2B] hover:underline"
+                    >
+                      Use tender value
+                    </button>
+                  )}
+                </div>
                 <textarea
-                  readOnly
                   rows={2}
-                  value={formData.tenderDescription}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 text-xs cursor-not-allowed resize-none"
+                  value={formData.tenderDescription || ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFormData(prev => {
+                      if (!prev) return prev;
+                      const ov = new Set(prev.overriddenFields || []);
+                      ov.add('tender_description');
+                      return {
+                        ...prev,
+                        tenderDescription: val,
+                        overriddenFields: Array.from(ov)
+                      };
+                    });
+                  }}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] resize-none"
+                  placeholder="Enter Tender Description"
                 />
               </div>
             )}
