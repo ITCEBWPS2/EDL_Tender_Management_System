@@ -1074,23 +1074,37 @@ export function Clerk1TenderFormPage() {
 
     let activeId = id || currentRecordIdRef.current;
 
-    // If tender is not yet saved, ask confirmation to save as draft first
+    // In Add mode (no ID yet): run Save Draft with confirmation dialog
     if (!activeId) {
       const confirmSaveDraft = window.confirm(
-        'The tender will be saved as a draft before opening the sheet. Continue?'
+        'A tender ID is required to open the official opening sheet. Save this tender as a draft now and continue?'
       );
       if (!confirmSaveDraft) return;
 
       const saved = await saveRecordInternal({ isDraft: true });
       if (!saved) return;
       activeId = saved._id || saved.id || currentRecordIdRef.current;
+    } else if (isDirty) {
+      // In Edit mode with unsaved changes: offer Save Draft & Open / Open without saving / Cancel
+      const choice = window.confirm(
+        'You have unsaved changes in this tender form.\n\nClick OK to Save Draft and open the official sheet.\nClick Cancel to choose whether to open without saving.'
+      );
+      if (choice) {
+        const saved = await saveRecordInternal({ isDraft: true });
+        if (!saved) return;
+      } else {
+        const proceedUnsaved = window.confirm(
+          'Open the official opening sheet without saving your recent tender form changes?'
+        );
+        if (!proceedUnsaved) return;
+      }
     }
 
     if (activeId) {
       localStorage.setItem('last_selected_opening_tender', activeId);
       navigate(`/clerk/clerk1/tenders/${activeId}/opening-sheet?template=${encodeURIComponent(openingSheetType)}`);
     }
-  }, [id, openingSheetType, saveRecordInternal, navigate]);
+  }, [id, openingSheetType, isDirty, saveRecordInternal, navigate]);
 
   // Handle Import button in Section 2
   const handleOpenImportModal = useCallback(async () => {
@@ -1100,20 +1114,28 @@ export function Clerk1TenderFormPage() {
 
     if (!activeId) {
       const confirmSaveDraft = window.confirm(
-        'The tender will be saved as a draft before importing opening sheet data. Continue?'
+        'A tender ID is required to import opening sheet data. Save this tender as a draft now and continue?'
       );
       if (!confirmSaveDraft) return;
 
       const saved = await saveRecordInternal({ isDraft: true });
       if (!saved) return;
       activeId = saved._id || saved.id || currentRecordIdRef.current;
+    } else if (isDirty) {
+      const choice = window.confirm(
+        'You have unsaved changes in this tender form.\n\nClick OK to Save Draft before importing.\nClick Cancel to proceed without saving.'
+      );
+      if (choice) {
+        const saved = await saveRecordInternal({ isDraft: true });
+        if (!saved) return;
+      }
     }
 
     if (activeId) {
       setImportTenderId(activeId);
       setIsImportModalOpen(true);
     }
-  }, [id, openingSheetType, saveRecordInternal]);
+  }, [id, openingSheetType, isDirty, saveRecordInternal]);
 
   // Handle Export of Opening Sheet & Save Versioned Document
   const handleExportOpeningSheet = useCallback(async (format: 'pdf' | 'docx' | 'xlsx' = 'pdf') => {

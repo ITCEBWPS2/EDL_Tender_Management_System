@@ -1,0 +1,3602 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  Download,
+  Save,
+  ArrowLeft,
+  AlertCircle,
+  CheckCircle2,
+  RefreshCw,
+  Printer,
+  Plus,
+  Trash2,
+  Copy,
+  Layers,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  ArrowUp,
+  ArrowDown
+} from 'lucide-react';
+import { Button } from '../../components/ui/Button';
+import { DatePicker } from '../../components/ui/DatePicker';
+import { apiFetch } from '../../utils/api';
+import { SHEET_SLUG_TO_TYPE_KEY } from '../../config/categoryOpeningSheetMap';
+
+interface CommitteeMember {
+  name: string;
+  designation: string;
+  order: number;
+}
+
+interface LocationRow {
+  name: string;
+  janitors: string;
+  supervisors: string;
+  daysPerMonth: string;
+}
+
+interface ItemRow {
+  description: string;
+  qty: string;
+  unit: string;
+}
+
+interface OpeningSheetData {
+  tenderId: string;
+  tenderNumber: string;
+  tenderDescription: string;
+  spacedTenderNumber: string;
+  sheetType: 'building_rental' | 'vehicle_hiring' | 'security_services' | 'janitorial_services' | 'materials_supply' | 'lot_wise_bids' | 'poles_supply';
+  bidSecurityAmount?: string;
+  footerText?: string;
+  descriptionRowA?: string;
+  descriptionRowB?: string;
+  items?: ItemRow[];
+  locationRows?: LocationRow[];
+  totalRowLabel?: string;
+  companyHeading?: string;
+  sheetDescription?: string;
+  defaultSheetDescription?: string;
+  openingDate: string | null;
+  openingDateFormatted: string;
+  openingTime: string;
+  tableColumns: string[];
+  rowCount: number;
+  lotCount?: number;
+  orientation: 'landscape';
+  committee: CommitteeMember[];
+  tecCommitteeFallback?: CommitteeMember[];
+  bidders: any[];
+  generatedBy?: string;
+  generatedAt?: string | null;
+  isSaved?: boolean;
+}
+
+export interface OpeningSheetEditorProps {
+  tenderId?: string;
+  type?: string;
+  lockType?: boolean;
+  onBack?: () => void;
+  showBack?: boolean;
+}
+
+export function OpeningSheetEditor({
+  tenderId: propTenderId,
+  type: propType,
+  lockType = false,
+  onBack,
+  showBack = true
+}: OpeningSheetEditorProps = {}) {
+  const { id: routeId } = useParams<{ id: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryTenderId = searchParams.get('tenderId');
+  const templateParam = propType || searchParams.get('template');
+  const navigate = useNavigate();
+
+  // Determine effective tender id: prop > route param > query param > localStorage
+  const [selectedTenderId, setSelectedTenderId] = useState<string>(() => {
+    return propTenderId || routeId || queryTenderId || localStorage.getItem('last_selected_opening_tender') || '';
+  });
+
+  const effectiveId = propTenderId || routeId || selectedTenderId;
+
+  // Tender options for selector
+  const [tenderList, setTenderList] = useState<Array<{ id: string; tenderNumber: string; description: string; category?: string }>>([]);
+  const [tenderSearch, setTenderSearch] = useState('');
+  const [isLoadingTenders, setIsLoadingTenders] = useState(false);
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isExportingDocx, setIsExportingDocx] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  // Form State
+  const [formData, setFormData] = useState<OpeningSheetData | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<string>('');
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [previewScale, setPreviewScale] = useState<number>(1);
+  const [expandedBidders, setExpandedBidders] = useState<Record<string, boolean>>({});
+  const previewWrapperRef = useRef<HTMLDivElement | null>(null);
+
+  // Keep routeId or query param or prop in sync with selectedTenderId
+  useEffect(() => {
+    if (propTenderId) {
+      setSelectedTenderId(propTenderId);
+      localStorage.setItem('last_selected_opening_tender', propTenderId);
+    } else if (routeId) {
+      setSelectedTenderId(routeId);
+      localStorage.setItem('last_selected_opening_tender', routeId);
+    } else if (queryTenderId) {
+      setSelectedTenderId(queryTenderId);
+      localStorage.setItem('last_selected_opening_tender', queryTenderId);
+    }
+  }, [propTenderId, routeId, queryTenderId]);
+
+  // Fetch tenders list for the selector
+  useEffect(() => {
+    let isMounted = true;
+    const fetchTenders = async () => {
+      setIsLoadingTenders(true);
+      try {
+        const res = await apiFetch('/api/records?limit=500');
+        if (res.ok) {
+          const json = await res.json();
+          const list = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
+          if (isMounted) {
+            const mapped = list.map((item: any) => ({
+              id: item._id || item.id,
+              tenderNumber: item.tenderNumber || item.tender_no || 'Untitled',
+              description: item.description || '',
+              category: item.category || ''
+            }));
+            setTenderList(mapped);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load tenders list:', err);
+      } finally {
+        if (isMounted) setIsLoadingTenders(false);
+      }
+    };
+    fetchTenders();
+    return () => { isMounted = false; };
+  }, []);
+
+  useEffect(() => {
+    const el = previewWrapperRef.current;
+    if (!el) return;
+    const updateScale = () => {
+      const containerWidth = el.clientWidth;
+      if (containerWidth > 0) {
+        const s = Math.min(1, containerWidth / 1000);
+        setPreviewScale(s);
+      }
+    };
+    updateScale();
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  // Format Helper: date to YYYY-MM-DD for input[type="date"]
+  const toDateInputString = (dateVal: any): string => {
+    if (!dateVal) return '';
+    try {
+      const d = new Date(dateVal);
+      if (isNaN(d.getTime())) return '';
+      return d.toISOString().slice(0, 10);
+    } catch {
+      return '';
+    }
+  };
+
+  // Format Helper: date to "dd.mm.yyyy"
+  const formatDotDate = (dateVal: string | null): string => {
+    if (!dateVal) return '';
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) return '';
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const year = d.getFullYear();
+    return `${day}.${month}.${year}`;
+  };
+
+  // Load merged Opening Sheet data
+  const loadData = useCallback(async () => {
+    if (!effectiveId) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+    setFetchError(null);
+    try {
+      const res = await apiFetch(`/api/tenders/${effectiveId}/opening-sheet`);
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        const statusText = res.statusText ? ` (${res.statusText})` : '';
+        throw new Error(errJson.message || `HTTP ${res.status}${statusText}: Failed to fetch opening sheet`);
+      }
+      const data: OpeningSheetData = await res.json();
+
+      // If a template is specified in URL query, normalize and switch to it
+      const targetTemplate = templateParam
+        ? (SHEET_SLUG_TO_TYPE_KEY[templateParam] || templateParam)
+        : data.sheetType;
+
+      setFormData(data);
+
+      // Ensure formData has at least 1 bidder entry if data.bidders is empty
+      if (!data.bidders || data.bidders.length === 0) {
+        const initialCount = Math.max(1, data.rowCount || 3);
+        const placeholderBidders = Array.from({ length: initialCount }).map((_, idx) => ({
+          id: `b_${Date.now()}_${idx}`,
+          bidderId: `b_${Date.now()}_${idx}`,
+          name: '',
+          address: '',
+          nameAndAddress: '',
+          values: {}
+        }));
+        data.bidders = placeholderBidders;
+        data.rowCount = placeholderBidders.length;
+      }
+
+      setSavedSnapshot(JSON.stringify({
+        sheetType: targetTemplate || data.sheetType,
+        companyHeading: data.companyHeading || '',
+        sheetDescription: data.sheetDescription || '',
+        openingDate: data.openingDate || '',
+        openingTime: data.openingTime || '',
+        bidSecurityAmount: data.bidSecurityAmount || '',
+        footerText: data.footerText || '',
+        rowCount: data.rowCount,
+        tableColumns: data.tableColumns || [],
+        committee: data.committee || [],
+        items: data.items || [],
+        locationRows: data.locationRows || [],
+        totalRowLabel: data.totalRowLabel || '',
+        descriptionRowA: data.descriptionRowA || '',
+        descriptionRowB: data.descriptionRowB || '',
+        bidders: data.bidders || []
+      }));
+
+      if (targetTemplate && targetTemplate !== data.sheetType) {
+        // Will be applied in useEffect or handleSheetTypeChange
+      }
+    } catch (err: any) {
+      console.error('Failed to load opening sheet:', err);
+      setFetchError(err.message || 'An unexpected error occurred while loading the opening sheet.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [effectiveId, templateParam]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // Apply template query parameter if provided
+  useEffect(() => {
+    if (!formData || !templateParam) return;
+    const resolvedType = (SHEET_SLUG_TO_TYPE_KEY[templateParam] || templateParam) as any;
+    const validTypes = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply'];
+    if (validTypes.includes(resolvedType) && formData.sheetType !== resolvedType) {
+      handleSheetTypeChange(resolvedType);
+    }
+  }, [templateParam, formData?.tenderId]);
+
+  // Template switch handler
+  const handleSheetTypeChange = (newType: 'building_rental' | 'vehicle_hiring' | 'security_services' | 'janitorial_services' | 'materials_supply' | 'lot_wise_bids' | 'poles_supply') => {
+    setFormData(prev => {
+      if (!prev) return prev;
+      // Check if user has manually edited sheetDescription away from default/tender description
+      const wasDescriptionUnedited =
+        !prev.sheetDescription ||
+        prev.sheetDescription === prev.defaultSheetDescription ||
+        prev.sheetDescription === prev.tenderDescription;
+
+      if (newType === 'poles_supply') {
+        const polesCommittee = (prev.committee && prev.committee.length > 0)
+          ? prev.committee
+          : [
+              { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+              { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
+              { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
+            ];
+        const defaultDesc = `Opening Schedule for Supply & Delivery of 300 Nos Poles-Concrete Pre-Stressed 11.0m/850kg to Western Province South II`;
+        return {
+          ...prev,
+          sheetType: 'poles_supply',
+          bidSecurityAmount: 'Rs.815,000.00',
+          openingTime: prev.openingTime || '10.00am',
+          footerText: prev.footerText || 'WPSII',
+          sheetDescription: wasDescriptionUnedited ? defaultDesc : prev.sheetDescription,
+          defaultSheetDescription: defaultDesc,
+          rowCount: Math.min(prev.rowCount || 4, 10),
+          committee: polesCommittee
+        };
+      } else if (newType === 'lot_wise_bids') {
+        const lotWiseCommittee = (prev.committee && prev.committee.length > 0)
+          ? prev.committee
+          : [
+              { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+              { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
+              { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
+            ];
+        const defaultDesc = `Opening Schedule for ${prev.tenderDescription || 'unserviceable items'} in WPS II`;
+        return {
+          ...prev,
+          sheetType: 'lot_wise_bids',
+          bidSecurityAmount: '',
+          footerText: prev.footerText || 'WPSII',
+          sheetDescription: wasDescriptionUnedited ? defaultDesc : prev.sheetDescription,
+          defaultSheetDescription: defaultDesc,
+          rowCount: Math.min(prev.rowCount || 4, 10),
+          lotCount: prev.lotCount || 6,
+          committee: lotWiseCommittee
+        };
+      } else if (newType === 'materials_supply') {
+        const materialsCommittee = (prev.committee && prev.committee.length > 0)
+          ? prev.committee
+          : [
+              { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+              { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
+              { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
+            ];
+        const defaultItems = (prev.items && prev.items.length > 0)
+          ? prev.items
+          : [
+              { description: 'Wearable Medium Voltage Detectors', qty: '15', unit: 'Nos' }
+            ];
+        const firstIt = defaultItems[0] || {};
+        const qtyStr = firstIt.qty ? `${firstIt.qty} ${firstIt.unit || 'Nos'}`.trim() : '15 Nos';
+        const itemDesc = firstIt.description || 'Wearable Medium Voltage Detectors';
+        const defaultDesc = `OPENING SCHEDULE FOR SUPPLY & DELIVERY ${qtyStr} ${itemDesc.toUpperCase()} TO WPS II`.trim();
+        return {
+          ...prev,
+          sheetType: 'materials_supply',
+          bidSecurityAmount: '20,000/-',
+          footerText: prev.footerText || 'WPSII',
+          items: defaultItems,
+          sheetDescription: wasDescriptionUnedited ? defaultDesc : prev.sheetDescription,
+          defaultSheetDescription: defaultDesc,
+          rowCount: Math.min(prev.rowCount || 2, 8),
+          committee: materialsCommittee
+        };
+      } else if (newType === 'janitorial_services') {
+        const janitorialCommittee = (prev.committee && prev.committee.length > 0)
+          ? prev.committee
+          : [
+              { name: 'Ms. (Eng.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+              { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)', order: 2 },
+              { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Cl.I', order: 3 }
+            ];
+        const defaultLocs = (prev.locationRows && prev.locationRows.length > 0)
+          ? prev.locationRows
+          : [
+              { name: 'Office of Area Engineer', janitors: '02', supervisors: '-', daysPerMonth: '26' },
+              { name: 'Area Maintenance Unit', janitors: '01', supervisors: '', daysPerMonth: '26' },
+              { name: 'Avissawell CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+              { name: 'Hanwella CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+              { name: 'Padukka CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+              { name: 'Avissawella Area', janitors: '-', supervisors: '01', daysPerMonth: '26' }
+            ];
+        const defaultDesc = `Tender for Obtaining Janitorial Services to ${prev.tenderDescription?.match(/([A-Z][a-z]+)\s+Area/i)?.[1] || 'Avissawella'} Area`;
+        return {
+          ...prev,
+          sheetType: 'janitorial_services',
+          bidSecurityAmount: 'Rs.50,000.00',
+          locationRows: defaultLocs,
+          totalRowLabel: prev.totalRowLabel || 'Total price for janitorial service per year including cost of materials, janitors and Supervisors (including VAT)',
+          sheetDescription: wasDescriptionUnedited ? defaultDesc : prev.sheetDescription,
+          defaultSheetDescription: defaultDesc,
+          rowCount: Math.min(prev.rowCount || 2, 6),
+          committee: janitorialCommittee
+        };
+      } else if (newType === 'security_services') {
+        const securityCommittee = (prev.committee && prev.committee.length > 0)
+          ? prev.committee
+          : [
+              { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+              { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)', order: 2 },
+              { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
+            ];
+        return {
+          ...prev,
+          sheetType: 'security_services',
+          bidSecurityAmount: 'RS.70,000.00',
+          descriptionRowA: prev.descriptionRowA || 'Per Person per 12 hr. shift Without firearms',
+          descriptionRowB: prev.descriptionRowB || 'Total amount for 366 days & 4 Units(Excluding Taxes)',
+          rowCount: Math.min(prev.rowCount || 3, 8),
+          committee: securityCommittee
+        };
+      } else if (newType === 'vehicle_hiring') {
+        const vehicleCommittee = (prev.committee && prev.committee.length > 0)
+          ? prev.committee
+          : [
+              { name: 'Eng.(Ms) G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+              { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)', order: 2 },
+              { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Procurement Clerk 1', order: 3 }
+            ];
+        return {
+          ...prev,
+          sheetType: 'vehicle_hiring',
+          bidSecurityAmount: '5,000/-',
+          footerText: prev.footerText || 'WPSII',
+          rowCount: Math.min(prev.rowCount || 3, 10),
+          committee: vehicleCommittee
+        };
+      } else {
+        const buildingCommittee = (prev.committee && prev.committee.length > 0)
+          ? prev.committee
+          : [
+              { name: 'Ms.(Eng.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+              { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Ass.(Exp.)', order: 2 },
+              { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro.Clerk 1', order: 3 }
+            ];
+        return {
+          ...prev,
+          sheetType: 'building_rental',
+          tableColumns: prev.tableColumns && prev.tableColumns.length >= 2
+            ? prev.tableColumns
+            : ['Name & Address of the Bidder', 'Monthly Rental', 'No. of saft.', 'Remarks'],
+          rowCount: Math.min(prev.rowCount || 3, 12),
+          committee: buildingCommittee
+        };
+      }
+    });
+  };
+
+  // Handlers for Form inputs
+  const handleDateChange = (val: string) => {
+    setFormData(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        openingDate: val,
+        openingDateFormatted: formatDotDate(val)
+      };
+    });
+  };
+
+  const handleTimeChange = (val: string) => {
+    setFormData(prev => (prev ? { ...prev, openingTime: val } : prev));
+  };
+
+  const handleRowCountChange = (val: number) => {
+    let maxAllowed = 12;
+    if (formData?.sheetType === 'janitorial_services') maxAllowed = 6;
+    else if (formData?.sheetType === 'security_services') maxAllowed = 8;
+    else if (formData?.sheetType === 'materials_supply') maxAllowed = 8;
+    else if (formData?.sheetType === 'lot_wise_bids') maxAllowed = 10;
+    else if (formData?.sheetType === 'poles_supply') maxAllowed = 10;
+    else if (formData?.sheetType === 'vehicle_hiring') maxAllowed = 10;
+
+    const clamped = Math.max(1, Math.min(maxAllowed, val || 1));
+    setFormData(prev => (prev ? { ...prev, rowCount: clamped } : prev));
+  };
+
+  const handleLotCountChange = (val: number) => {
+    const clamped = Math.max(1, Math.min(20, val || 1));
+    setFormData(prev => (prev ? { ...prev, lotCount: clamped } : prev));
+  };
+
+  // Item management (for Materials Supply)
+  const handleItemChange = (index: number, field: keyof ItemRow, value: string) => {
+    setFormData(prev => {
+      if (!prev || !prev.items) return prev;
+      const updated = [...prev.items];
+      updated[index] = { ...updated[index], [field]: value };
+      return { ...prev, items: updated };
+    });
+  };
+
+  const handleAddItem = () => {
+    setFormData(prev => {
+      if (!prev) return prev;
+      const current = prev.items || [];
+      if (current.length >= 8) {
+        showToast('Maximum 8 item rows allowed.', 'error');
+        return prev;
+      }
+      return {
+        ...prev,
+        items: [...current, { description: 'New Material Item', qty: '1', unit: 'Nos' }]
+      };
+    });
+  };
+
+  const handleRemoveItem = (index: number) => {
+    setFormData(prev => {
+      if (!prev || !prev.items) return prev;
+      if (prev.items.length <= 1) {
+        showToast('At least 1 item is required.', 'error');
+        return prev;
+      }
+      const updated = prev.items.filter((_, i) => i !== index);
+      return { ...prev, items: updated };
+    });
+  };
+
+  const handleLoadTenderMaterials = async () => {
+    if (!id) return;
+    try {
+      const res = await apiFetch(`/api/records/${id}/materials`);
+      if (res.ok) {
+        const matData = await res.json();
+        const matList = Array.isArray(matData.data) ? matData.data : (Array.isArray(matData) ? matData : []);
+        if (matList.length > 0) {
+          const loaded = matList.map((m: any) => ({
+            description: m.description || '',
+            qty: String(m.quantity || '1'),
+            unit: m.unit || 'Nos'
+          }));
+          setFormData(prev => prev ? { ...prev, items: loaded } : prev);
+          showToast(`Loaded ${loaded.length} material item(s) from tender.`, 'success');
+          return;
+        }
+      }
+      showToast('No material items found for this tender.', 'error');
+    } catch (err: any) {
+      console.error('Failed to load tender materials:', err);
+      showToast('Failed to load tender materials.', 'error');
+    }
+  };
+
+  // Location row management (for Janitorial Services)
+  const handleLocationRowChange = (index: number, field: keyof LocationRow, value: string) => {
+    setFormData(prev => {
+      if (!prev || !prev.locationRows) return prev;
+      const updated = [...prev.locationRows];
+      updated[index] = { ...updated[index], [field]: value };
+      return { ...prev, locationRows: updated };
+    });
+  };
+
+  const handleAddLocationRow = () => {
+    setFormData(prev => {
+      if (!prev) return prev;
+      const current = prev.locationRows || [];
+      if (current.length >= 10) {
+        showToast('Maximum 10 location rows allowed.', 'error');
+        return prev;
+      }
+      return {
+        ...prev,
+        locationRows: [...current, { name: 'New Location', janitors: '01', supervisors: '', daysPerMonth: '26' }]
+      };
+    });
+  };
+
+  const handleRemoveLocationRow = (index: number) => {
+    setFormData(prev => {
+      if (!prev || !prev.locationRows) return prev;
+      if (prev.locationRows.length <= 1) {
+        showToast('At least 1 location row is required.', 'error');
+        return prev;
+      }
+      const updated = prev.locationRows.filter((_, i) => i !== index);
+      return { ...prev, locationRows: updated };
+    });
+  };
+
+  // Column management (for Building Rental only)
+  const handleColumnTitleChange = (index: number, newTitle: string) => {
+    setFormData(prev => {
+      if (!prev) return prev;
+      const updated = [...prev.tableColumns];
+      updated[index] = newTitle;
+      return { ...prev, tableColumns: updated };
+    });
+  };
+
+  const handleAddColumn = () => {
+    setFormData(prev => {
+      if (!prev) return prev;
+      if (prev.tableColumns.length >= 6) {
+        showToast('Maximum 6 columns allowed.', 'error');
+        return prev;
+      }
+      return {
+        ...prev,
+        tableColumns: [...prev.tableColumns, `Column ${prev.tableColumns.length + 1}`]
+      };
+    });
+  };
+
+  const handleRemoveColumn = (index: number) => {
+    setFormData(prev => {
+      if (!prev) return prev;
+      if (prev.tableColumns.length <= 2) {
+        showToast('At least 2 columns are required.', 'error');
+        return prev;
+      }
+      const updated = prev.tableColumns.filter((_, i) => i !== index);
+      return { ...prev, tableColumns: updated };
+    });
+  };
+
+  // Helper: Get active columns for bidder entry by template
+  const getBidderFieldsForTemplate = useCallback((): Array<{ key: string; label: string; type: 'text' | 'textarea' | 'number' | 'currency' }> => {
+    if (!formData) return [];
+    const type = formData.sheetType;
+
+    if (type === 'building_rental') {
+      const cols = formData.tableColumns || ['Name & Address of the Bidder', 'Monthly Rental', 'No. of saft.', 'Remarks'];
+      return cols.map((colTitle, idx) => {
+        const lower = colTitle.toLowerCase();
+        let fieldType: 'text' | 'textarea' | 'number' | 'currency' = 'text';
+        if (lower.includes('name') || lower.includes('address')) {
+          fieldType = 'textarea';
+        } else if (lower.includes('rental') || lower.includes('price') || lower.includes('amount') || lower.includes('cost')) {
+          fieldType = 'currency';
+        } else if (lower.includes('sqft') || lower.includes('saft') || lower.includes('qty') || lower.includes('no.')) {
+          fieldType = 'number';
+        }
+        return {
+          key: `col_${idx}`,
+          label: colTitle,
+          type: fieldType
+        };
+      });
+    }
+
+    if (type === 'vehicle_hiring') {
+      return [
+        { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
+        { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'text' },
+        { key: 'capitalCost', label: 'CAPITAL COST (CC)', type: 'currency' },
+        { key: 'runningCost', label: 'RUNNING COST (RC)', type: 'currency' },
+        { key: 'fuelEconomy', label: 'FUEL ECONOMY ( e )', type: 'text' },
+        { key: 'bidPrices2000km', label: 'BID PRICES PER.(2000KM)', type: 'currency' },
+        { key: 'vehicleNo', label: 'VEHICLE NO', type: 'text' },
+        { key: 'yearOfRegistra', label: 'YEAR OF REGISTRA.', type: 'text' },
+        { key: 'vehicleType', label: 'VEHICLE TYPE', type: 'text' },
+        { key: 'bankPiv', label: 'BANK / PIV', type: 'text' },
+        { key: 'bondNo', label: 'BOND NO:', type: 'text' },
+        { key: 'bidBondExpierdOn', label: 'BID BOND EXPIERD ON', type: 'text' },
+        { key: 'noOfPages', label: 'NO OF PAGES', type: 'number' }
+      ];
+    }
+
+    if (type === 'security_services') {
+      return [
+        { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
+        { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'text' },
+        { key: 'ratesShiftWithoutFirearms', label: 'Price per person per 12-hr. shift (with commission)', type: 'currency' },
+        { key: 'priceC', label: 'Price Per 12 hour shift (c)', type: 'currency' },
+        { key: 'totalCostExclVat', label: 'Total Cost excluding VAT', type: 'currency' },
+        { key: 'vatComponent', label: 'VAT Component', type: 'currency' },
+        { key: 'bankPiv', label: 'Bank / PIV', type: 'text' },
+        { key: 'bondNo', label: 'Bond No:', type: 'text' },
+        { key: 'bidBondExpiredOn', label: 'Bid Bond Expired On', type: 'text' },
+        { key: 'noOfPages', label: 'NO OF PAGES', type: 'number' },
+        { key: 'remarks', label: 'Remaks', type: 'text' }
+      ];
+    }
+
+    if (type === 'janitorial_services') {
+      return [
+        { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
+        { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'text' },
+        { key: 'rateWithComm', label: 'Rate per day (With commission)', type: 'currency' },
+        { key: 'rateWithoutComm', label: 'Rate per day (Without commission)', type: 'currency' },
+        { key: 'daysPerMonth', label: 'No of Days per month', type: 'number' },
+        { key: 'pricePerMonthExclVat', label: 'Total Price per month (Excluding VAT)', type: 'currency' },
+        { key: 'totalPerYearWithVat', label: 'Total Price per Year with VAT in SL Rupees', type: 'currency' },
+        { key: 'bankPiv', label: 'Bank/PIV', type: 'text' },
+        { key: 'bondNo', label: 'Bond No.', type: 'text' },
+        { key: 'bidBondExpiredDate', label: 'Bid Bond Expired Date', type: 'text' },
+        { key: 'noOfPages', label: 'No of Pages', type: 'number' },
+        { key: 'remarks', label: 'REMAKS', type: 'text' }
+      ];
+    }
+
+    if (type === 'materials_supply') {
+      return [
+        { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
+        { key: 'itemDescription', label: 'Item Description', type: 'text' },
+        { key: 'qty', label: 'Qty', type: 'text' },
+        { key: 'unitPriceWithoutVat', label: 'UNIT PRICE WITHOUT VAT Rs.', type: 'currency' },
+        { key: 'totalPriceWithoutVat', label: 'TOTAL PRICE WITHOUT VAT Rs.', type: 'currency' },
+        { key: 'totalVat', label: 'TOTAL VAT Rs.', type: 'currency' },
+        { key: 'totalPriceWithVat', label: 'TOTAL PRICE WITH VAT Rs.', type: 'currency' },
+        { key: 'bankPiv', label: 'BANK / PIV', type: 'text' },
+        { key: 'bondNo', label: 'BOND NO:', type: 'text' },
+        { key: 'bidBondExpieredOn', label: 'BID BOND EXPIERED ON', type: 'text' },
+        { key: 'remarks', label: 'REMAKS', type: 'text' }
+      ];
+    }
+
+    if (type === 'lot_wise_bids') {
+      return [
+        { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
+        { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'text' },
+        { key: 'priceExclVat', label: 'Price (Excluding VAT)', type: 'currency' },
+        { key: 'priceInclVat', label: 'Price (Including VAT)', type: 'currency' },
+        { key: 'bankPiv', label: 'BANK / PIV', type: 'text' },
+        { key: 'bondNo', label: 'BOND NO:', type: 'text' },
+        { key: 'bidBondExpieredOn', label: 'BID BOND EXPIERED ON', type: 'text' },
+        { key: 'noOfPages', label: 'NO OF PAGES', type: 'number' },
+        { key: 'remarks', label: 'REMAKS', type: 'text' }
+      ];
+    }
+
+    // poles_supply
+    return [
+      { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
+      { key: 'duplicate', label: 'Duplicate', type: 'text' },
+      { key: 'unitPriceFigures', label: 'Unit Price per Pole in Figures Rs.', type: 'currency' },
+      { key: 'unitPriceWords', label: 'Unit Price per Pole in words', type: 'text' },
+      { key: 'totalWithoutVat', label: 'Total Amount Without VAT Rs.', type: 'currency' },
+      { key: 'totalVat', label: 'Total VAT Component Rs.', type: 'currency' },
+      { key: 'totalWithVat', label: 'Total Amount with VAT Rs.', type: 'currency' },
+      { key: 'bankPiv', label: 'Bank/PIV', type: 'text' },
+      { key: 'bondNo', label: 'Bond No.', type: 'text' },
+      { key: 'bidBondExpiredOn', label: 'Bid Bond Expired on', type: 'text' },
+      { key: 'noOfPages', label: 'No of Pages', type: 'number' },
+      { key: 'remarks', label: 'Remarks', type: 'text' }
+    ];
+  }, [formData]);
+
+  // Max bidders allowed by template
+  const getMaxBiddersForTemplate = useCallback(() => {
+    if (!formData) return 12;
+    const type = formData.sheetType;
+    if (type === 'janitorial_services') return 6;
+    if (type === 'security_services' || type === 'materials_supply') return 8;
+    if (type === 'vehicle_hiring' || type === 'lot_wise_bids' || type === 'poles_supply') return 10;
+    return 12;
+  }, [formData]);
+
+  // Helper: Read a bidder field value safely
+  const getBidderFieldValue = (bidder: any, fieldKey: string, colIdx?: number): string => {
+    if (!bidder) return '';
+    // If fieldKey is col_N, look inside bidder.values or bidder[fieldKey] or direct array
+    if (fieldKey.startsWith('col_')) {
+      const idx = colIdx !== undefined ? colIdx : parseInt(fieldKey.replace('col_', ''), 10);
+      if (bidder.values && bidder.values[fieldKey] !== undefined) return String(bidder.values[fieldKey]);
+      if (Array.isArray(bidder)) return String(bidder[idx] || '');
+      if (idx === 0) return String(bidder.nameAndAddress || bidder.name || '');
+      if (idx === 1) return String(bidder.monthlyRental || bidder.quotedPrice || '');
+      if (idx === 2) return String(bidder.sqft || bidder.saft || bidder.deliveryPeriod || '');
+      if (idx === 3) return String(bidder.remarks || '');
+      return String(bidder[fieldKey] || '');
+    }
+
+    // Direct property lookup with fallbacks
+    if (fieldKey === 'bidderNameAddress') {
+      return String(bidder.nameAndAddress || bidder.bidderNameAddress || bidder.name || bidder.bidderName || '');
+    }
+    if (fieldKey === 'duplicateReceived' || fieldKey === 'duplicate') {
+      const v = bidder.duplicateReceived ?? bidder.duplicate;
+      if (v === true) return 'Yes';
+      if (v === false) return 'No';
+      return v !== undefined && v !== null ? String(v) : '';
+    }
+    if (fieldKey === 'remarks') {
+      return String(bidder.remarks || bidder.remaks || '');
+    }
+    if (fieldKey === 'bidBondExpiredOn' || fieldKey === 'bidBondExpieredOn' || fieldKey === 'bidBondExpiredDate') {
+      return String(bidder.bidBondExpiredOn || bidder.bidBondExpieredOn || bidder.bidBondExpiredDate || '');
+    }
+
+    if (bidder.values && bidder.values[fieldKey] !== undefined) {
+      return String(bidder.values[fieldKey]);
+    }
+
+    return bidder[fieldKey] !== undefined && bidder[fieldKey] !== null ? String(bidder[fieldKey]) : '';
+  };
+
+  // Bidder CRUD handlers
+  const handleAddBidder = () => {
+    if (!formData) return;
+    const maxBidders = getMaxBiddersForTemplate();
+    const currentCount = (formData.bidders || []).length;
+    if (currentCount >= maxBidders) {
+      showToast(`Maximum ${maxBidders} bidders allowed for this template.`, 'error');
+      return;
+    }
+
+    const newId = `b_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const newBidder: any = {
+      id: newId,
+      bidderId: newId,
+      name: '',
+      address: '',
+      nameAndAddress: '',
+      values: {}
+    };
+
+    const updated = [...(formData.bidders || []), newBidder];
+    setFormData(prev => prev ? {
+      ...prev,
+      bidders: updated,
+      rowCount: updated.length
+    } : prev);
+
+    setExpandedBidders(prev => ({ ...prev, [newId]: true }));
+  };
+
+  const handleRemoveBidder = (index: number) => {
+    if (!formData || !formData.bidders) return;
+    if (formData.bidders.length <= 1) {
+      showToast('At least 1 bidder entry is required.', 'error');
+      return;
+    }
+    const bidder = formData.bidders[index];
+    const hasData = bidder && Object.keys(bidder).some(k => {
+      const v = (bidder as any)[k];
+      return v && typeof v === 'string' && v.trim() !== '' && k !== 'id' && k !== 'bidderId';
+    });
+
+    if (hasData) {
+      const confirmDelete = window.confirm(`Are you sure you want to delete Bidder #${index + 1}?`);
+      if (!confirmDelete) return;
+    }
+
+    const updated = formData.bidders.filter((_, i) => i !== index);
+    setFormData(prev => prev ? {
+      ...prev,
+      bidders: updated,
+      rowCount: updated.length
+    } : prev);
+  };
+
+  const handleMoveBidder = (index: number, direction: 'up' | 'down') => {
+    if (!formData || !formData.bidders) return;
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= formData.bidders.length) return;
+
+    const list = [...formData.bidders];
+    const temp = list[index];
+    list[index] = list[targetIndex];
+    list[targetIndex] = temp;
+
+    setFormData(prev => prev ? { ...prev, bidders: list } : prev);
+  };
+
+  const handleBidderFieldChange = (index: number, fieldKey: string, value: string) => {
+    if (!formData || !formData.bidders) return;
+    const updated = [...formData.bidders];
+    const b = { ...(updated[index] || {}) };
+
+    if (!b.values) b.values = {};
+    b.values[fieldKey] = value;
+    (b as any)[fieldKey] = value;
+
+    // Maintain common aliases for export and preview compatibility
+    if (fieldKey === 'bidderNameAddress' || fieldKey === 'col_0') {
+      b.nameAndAddress = value;
+      b.bidderNameAddress = value;
+      b.name = value;
+    } else if (fieldKey === 'duplicateReceived' || fieldKey === 'duplicate') {
+      b.duplicateReceived = value;
+      b.duplicate = value;
+    } else if (fieldKey === 'remarks' || fieldKey === 'remaks') {
+      b.remarks = value;
+      b.remaks = value;
+    } else if (fieldKey === 'col_1' && formData.sheetType === 'building_rental') {
+      b.monthlyRental = value;
+    } else if (fieldKey === 'col_2' && formData.sheetType === 'building_rental') {
+      b.sqft = value;
+      b.saft = value;
+    } else if (fieldKey === 'col_3' && formData.sheetType === 'building_rental') {
+      b.remarks = value;
+    }
+
+    updated[index] = b;
+    setFormData(prev => prev ? { ...prev, bidders: updated } : prev);
+  };
+
+  // Committee management (1-5 members)
+  const handleCommitteeChange = (index: number, field: 'name' | 'designation', value: string) => {
+    setFormData(prev => {
+      if (!prev) return prev;
+      const updated = [...prev.committee];
+      updated[index] = { ...updated[index], [field]: value };
+      return { ...prev, committee: updated };
+    });
+  };
+
+  const handleAddCommitteeMember = () => {
+    setFormData(prev => {
+      if (!prev) return prev;
+      if (prev.committee.length >= 5) {
+        showToast('Maximum 5 committee members allowed.', 'error');
+        return prev;
+      }
+      return {
+        ...prev,
+        committee: [...prev.committee, { name: '', designation: '', order: prev.committee.length + 1 }]
+      };
+    });
+  };
+
+  const handleRemoveCommitteeMember = (index: number) => {
+    setFormData(prev => {
+      if (!prev) return prev;
+      if (prev.committee.length <= 1) {
+        showToast('At least 1 committee member is required.', 'error');
+        return prev;
+      }
+      const updated = prev.committee.filter((_, i) => i !== index).map((m, idx) => ({ ...m, order: idx + 1 }));
+      return { ...prev, committee: updated };
+    });
+  };
+
+  const handleCopyFromTec = () => {
+    if (!formData?.tecCommitteeFallback || formData.tecCommitteeFallback.length === 0) {
+      showToast('No BEC committee members found on this tender record.', 'error');
+      return;
+    }
+    setFormData(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        committee: prev.tecCommitteeFallback!.map((m, idx) => ({ ...m, order: idx + 1 }))
+      };
+    });
+    showToast('Copied committee members from BEC successfully.', 'success');
+  };
+
+  // Submit / Save
+  const handleSave = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!formData || !effectiveId) return;
+
+    for (let i = 0; i < formData.committee.length; i++) {
+      if (!formData.committee[i].name.trim()) {
+        showToast(`Please enter the name for Committee Member #${i + 1}`, 'error');
+        return;
+      }
+    }
+
+    if (formData.sheetType === 'building_rental') {
+      for (let i = 0; i < formData.tableColumns.length; i++) {
+        if (!formData.tableColumns[i].trim()) {
+          showToast(`Column #${i + 1} title cannot be empty`, 'error');
+          return;
+        }
+      }
+    }
+
+    setIsSaving(true);
+    try {
+      const defaultSec = formData.sheetType === 'poles_supply'
+        ? 'Rs.815,000.00'
+        : (formData.sheetType === 'janitorial_services'
+          ? 'Rs.50,000.00'
+          : (formData.sheetType === 'materials_supply'
+            ? '20,000/-'
+            : (formData.sheetType === 'lot_wise_bids'
+              ? ''
+              : (formData.sheetType === 'security_services' ? 'RS.70,000.00' : '5,000/-'))));
+
+      const payload = {
+        sheetType: formData.sheetType,
+        bidSecurityAmount: formData.bidSecurityAmount !== undefined ? formData.bidSecurityAmount : defaultSec,
+        companyHeading: formData.companyHeading,
+        sheetDescription: formData.sheetDescription,
+        footerText: formData.footerText || 'WPSII',
+        descriptionRowA: formData.descriptionRowA,
+        descriptionRowB: formData.descriptionRowB,
+        items: formData.items,
+        locationRows: formData.locationRows,
+        totalRowLabel: formData.totalRowLabel,
+        openingDate: formData.openingDate,
+        openingTime: formData.openingTime,
+        tableColumns: formData.tableColumns,
+        rowCount: formData.rowCount,
+        lotCount: formData.lotCount || 6,
+        committee: formData.committee,
+        bidders: formData.bidders
+      };
+
+      const res = await apiFetch(`/api/tenders/${effectiveId}/opening-sheet`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.message || `Save failed (HTTP ${res.status})`);
+      }
+
+      const resData = await res.json();
+      if (resData.data) {
+        setFormData(resData.data);
+        setSavedSnapshot(JSON.stringify({
+          sheetType: resData.data.sheetType,
+          companyHeading: resData.data.companyHeading || '',
+          sheetDescription: resData.data.sheetDescription || '',
+          openingDate: resData.data.openingDate || '',
+          openingTime: resData.data.openingTime || '',
+          bidSecurityAmount: resData.data.bidSecurityAmount || '',
+          footerText: resData.data.footerText || '',
+          rowCount: resData.data.rowCount,
+          lotCount: resData.data.lotCount || 6,
+          tableColumns: resData.data.tableColumns || [],
+          committee: resData.data.committee || [],
+          items: resData.data.items || [],
+          locationRows: resData.data.locationRows || [],
+          totalRowLabel: resData.data.totalRowLabel || '',
+          descriptionRowA: resData.data.descriptionRowA || '',
+          descriptionRowB: resData.data.descriptionRowB || '',
+          bidders: resData.data.bidders || []
+        }));
+      }
+      showToast('Tender Opening Sheet saved successfully!', 'success');
+    } catch (err: any) {
+      console.error('Save error:', err);
+      showToast(err.message || 'Failed to save Tender Opening Sheet.', 'error');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Export Download Handlers
+  const handleDownload = async (format: 'pdf' | 'docx') => {
+    if (!effectiveId || !formData) return;
+    if (format === 'pdf') setIsExportingPdf(true);
+    else setIsExportingDocx(true);
+
+    try {
+      // Send current form state as POST payload so download strictly reflects current selected template and inputs
+      const downloadPayload = {
+        format,
+        sheetType: formData.sheetType,
+        companyHeading: formData.companyHeading,
+        sheetDescription: formData.sheetDescription,
+        openingDate: formData.openingDate,
+        openingTime: formData.openingTime,
+        bidSecurityAmount: formData.bidSecurityAmount,
+        footerText: formData.footerText,
+        rowCount: formData.rowCount,
+        lotCount: formData.lotCount || 6,
+        tableColumns: formData.tableColumns,
+        committee: formData.committee,
+        items: formData.items,
+        locationRows: formData.locationRows,
+        totalRowLabel: formData.totalRowLabel,
+        descriptionRowA: formData.descriptionRowA,
+        descriptionRowB: formData.descriptionRowB,
+        bidders: formData.bidders
+      };
+
+      const res = await apiFetch(`/api/tenders/${effectiveId}/opening-sheet/download?format=${format}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(downloadPayload)
+      });
+
+      if (!res.ok) {
+        let errMsg = `Download failed (HTTP ${res.status})`;
+        try {
+          const errText = await res.text();
+          const parsed = JSON.parse(errText);
+          if (parsed && parsed.message) errMsg = parsed.message;
+        } catch {
+          // not json text
+        }
+        throw new Error(errMsg);
+      }
+
+      // Read filename from Content-Disposition header if available
+      const disposition = res.headers.get('Content-Disposition') || '';
+      let filename = '';
+      const match = disposition.match(/filename=["']?([^"';]+)["']?/i);
+      if (match && match[1]) {
+        filename = match[1].trim();
+      } else {
+        const sanitizedNum = (formData.tenderNumber || 'Tender').replace(/[\/\\:]/g, '-');
+        filename = `Opening_Sheet_${sanitizedNum}.${format}`;
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+
+      showToast(`Opening Sheet downloaded as ${format.toUpperCase()}`, 'success');
+    } catch (err: any) {
+      console.error('Download error:', err);
+      showToast(err.message || `Failed to download ${format.toUpperCase()}.`, 'error');
+    } finally {
+      if (format === 'pdf') setIsExportingPdf(false);
+      else setIsExportingDocx(false);
+    }
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6 animate-pulse">
+        <div className="h-10 bg-white/20 rounded-lg w-64"></div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-5 h-[650px] bg-white rounded-xl"></div>
+          <div className="lg:col-span-7 h-[650px] bg-white rounded-xl"></div>
+        </div>
+      </div>
+    );
+  }
+
+  if (fetchError || (!formData && effectiveId)) {
+    return (
+      <div className="max-w-2xl mx-auto my-12 bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center space-y-4">
+        <div className="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto">
+          <AlertCircle className="w-6 h-6" />
+        </div>
+        <h2 className="text-xl font-bold text-slate-800">Unable to load Opening Sheet</h2>
+        <p className="text-slate-600 text-sm">{fetchError || 'Tender details could not be found.'}</p>
+        <div className="flex justify-center gap-3 pt-2">
+          <Button variant="secondary" onClick={() => navigate('/clerk/records')}>
+            Back to Records
+          </Button>
+          <Button onClick={loadData} leftIcon={<RefreshCw className="w-4 h-4" />}>
+            Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  // If no tender is selected yet (e.g. fresh click from sidebar without a prior tender)
+  if (!effectiveId || !formData) {
+    const filteredTenders = tenderList.filter(t => {
+      const q = tenderSearch.toLowerCase().trim();
+      if (!q) return true;
+      return t.tenderNumber.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q) ||
+        (t.category && t.category.toLowerCase().includes(q));
+    });
+
+    return (
+      <div className="space-y-6">
+        {/* Header Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className="p-2 hover:bg-white/10 rounded-lg text-white/80 hover:text-white transition-colors"
+              title="Go Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1
+                  className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight"
+                  style={{ textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}
+                >
+                  Tender Opening Sheet
+                </h1>
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFF1C2] text-[#7A5600] border border-[#FFE08A] shadow-sm">
+                  A4 Landscape
+                </span>
+              </div>
+              <p
+                className="text-white/80 text-xs sm:text-sm mt-0.5 font-normal"
+                style={{ textShadow: '0 1px 4px rgba(0,0,0,0.4)' }}
+              >
+                Select a tender to view and edit its official opening sheet
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Tender Selection Card */}
+        <div className="max-w-2xl mx-auto bg-white rounded-xl shadow-md border border-slate-200 p-6 md:p-8 space-y-5">
+          <div className="border-b border-slate-100 pb-3">
+            <h2 className="text-base font-bold text-slate-900">Select Tender</h2>
+            <p className="text-xs text-slate-500">
+              Choose an existing tender record to open its opening sheet editor
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <input
+                type="text"
+                placeholder="Search tender number, description, category..."
+                value={tenderSearch}
+                onChange={(e) => setTenderSearch(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] focus:bg-white text-slate-800"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">Tender Records ({filteredTenders.length})</label>
+              <select
+                className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] text-slate-800 font-medium"
+                defaultValue=""
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val) {
+                    setSelectedTenderId(val);
+                    localStorage.setItem('last_selected_opening_tender', val);
+                    const templateQuery = templateParam ? `&template=${encodeURIComponent(templateParam)}` : '';
+                    navigate(`/clerk/clerk1/tenders/${val}/opening-sheet${templateQuery ? `?${templateQuery.slice(1)}` : ''}`);
+                  }
+                }}
+              >
+                <option value="" disabled>-- Select a tender --</option>
+                {filteredTenders.map(t => (
+                  <option key={t.id} value={t.id}>
+                    {t.tenderNumber} - {t.description.slice(0, 60)}{t.description.length > 60 ? '...' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {isLoadingTenders && (
+              <p className="text-xs text-slate-400">Loading tenders...</p>
+            )}
+
+            {!isLoadingTenders && filteredTenders.length === 0 && (
+              <div className="p-4 bg-slate-50 rounded-lg text-center text-xs text-slate-500">
+                No matching tenders found.
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const isPoles = formData.sheetType === 'poles_supply';
+  const isLotWise = formData.sheetType === 'lot_wise_bids';
+  const isMaterials = formData.sheetType === 'materials_supply';
+  const isJanitorial = formData.sheetType === 'janitorial_services';
+  const isVehicle = formData.sheetType === 'vehicle_hiring';
+  const isSecurity = formData.sheetType === 'security_services';
+
+  const currentSnapshot = JSON.stringify({
+    sheetType: formData.sheetType,
+    companyHeading: formData.companyHeading || '',
+    sheetDescription: formData.sheetDescription || '',
+    openingDate: formData.openingDate || '',
+    openingTime: formData.openingTime || '',
+    bidSecurityAmount: formData.bidSecurityAmount || '',
+    footerText: formData.footerText || '',
+    rowCount: formData.rowCount,
+    lotCount: formData.lotCount || 6,
+    tableColumns: formData.tableColumns || [],
+    committee: formData.committee || [],
+    items: formData.items || [],
+    locationRows: formData.locationRows || [],
+    totalRowLabel: formData.totalRowLabel || '',
+    descriptionRowA: formData.descriptionRowA || '',
+    descriptionRowB: formData.descriptionRowB || '',
+    bidders: formData.bidders || []
+  });
+
+  const hasUnsavedChanges = Boolean(savedSnapshot && currentSnapshot !== savedSnapshot);
+
+  return (
+    <div className="space-y-6">
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={`fixed top-6 right-6 z-50 flex items-center gap-3 px-5 py-3 rounded-xl shadow-xl text-white text-sm font-medium animate-in slide-in-from-top-2 duration-300 ${
+            toast.type === 'success' ? 'bg-green-600' : 'bg-red-600'
+          }`}
+        >
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="w-5 h-5 shrink-0" />
+          ) : (
+            <AlertCircle className="w-5 h-5 shrink-0" />
+          )}
+          <span>{toast.message}</span>
+        </div>
+      )}
+
+      {/* Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          {showBack && (
+            <button
+              type="button"
+              onClick={() => {
+                if (onBack) onBack();
+                else navigate(-1);
+              }}
+              className="p-2 hover:bg-white/10 rounded-lg text-white/80 hover:text-white transition-colors"
+              title="Go Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+          )}
+          <div>
+            <div className="flex items-center gap-2">
+              <h1
+                className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight"
+                style={{ textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}
+              >
+                Tender Opening Sheet
+              </h1>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFF1C2] text-[#7A5600] border border-[#FFE08A] shadow-sm">
+                A4 Landscape
+              </span>
+            </div>
+            <p
+              className="text-white/80 text-xs sm:text-sm mt-0.5 font-normal"
+              style={{ textShadow: '0 1px 4px rgba(0,0,0,0.4)' }}
+            >
+              Opening document for: <strong className="text-white">{formData.tenderNumber}</strong>
+            </p>
+          </div>
+        </div>
+
+        {/* Download Buttons */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={handlePrint}
+            className="bg-white/90 hover:bg-[#FFF6E5] text-slate-700 shadow-sm border border-slate-200"
+            leftIcon={<Printer className="w-4 h-4 text-slate-600" />}
+          >
+            Print
+          </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => handleDownload('docx')}
+            isLoading={isExportingDocx}
+            className="bg-white/90 hover:bg-[#FFF6E5] text-slate-800 shadow-sm border border-slate-200"
+            leftIcon={<Download className="w-4 h-4 text-blue-600" />}
+          >
+            Download Word (.docx)
+          </Button>
+
+          <Button
+            type="button"
+            onClick={() => handleDownload('pdf')}
+            isLoading={isExportingPdf}
+            variant="primary"
+            leftIcon={<Download className="w-4 h-4 text-white" />}
+          >
+            Download PDF
+          </Button>
+        </div>
+      </div>
+
+      {/* Main Grid: Left Form Card + Right Live Preview */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT COLUMN: Sheet Details Form */}
+        <div className="lg:col-span-5 bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-6">
+          <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Sheet Details</h2>
+              <p className="text-xs text-slate-500">A4 Landscape tender opening sheet configuration</p>
+            </div>
+            {hasUnsavedChanges ? (
+              <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md animate-pulse">
+                Unsaved changes
+              </span>
+            ) : (
+              <span className={`text-xs font-medium px-2.5 py-1 rounded-md ${
+                formData.isSaved ? 'text-green-700 bg-green-50 border border-green-200' : 'text-slate-500 bg-slate-100'
+              }`}>
+                {formData.isSaved ? 'Saved' : 'Default Preset'}
+              </span>
+            )}
+          </div>
+
+          <form onSubmit={handleSave} className="space-y-5 text-sm">
+            {/* Sheet Type Selector */}
+            <div className="space-y-1.5 p-3.5 bg-amber-50/60 rounded-xl border border-amber-200/80">
+              <label className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-amber-700" />
+                Sheet Type (Template) {lockType && <span className="text-[10px] font-normal text-amber-700">(Locked for this sheet)</span>}
+              </label>
+              <select
+                value={formData.sheetType || 'building_rental'}
+                disabled={lockType}
+                onChange={(e) => handleSheetTypeChange(e.target.value as any)}
+                className="w-full px-3 py-2 text-sm bg-white border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] font-medium text-slate-800 disabled:bg-slate-100 disabled:cursor-not-allowed"
+              >
+                <option value="building_rental">Building Rental (4 Columns, Standard Top Block)</option>
+                <option value="vehicle_hiring">Vehicle Hiring (14 Columns Grouped, BOC Officials & Receipt Block)</option>
+                <option value="security_services">Security Services (18 Columns, 2-Row Bidder Blocks & BOC Officials)</option>
+                <option value="janitorial_services">Janitorial Services (17 Columns, 7-Row Bidder Blocks & BOC Officials)</option>
+                <option value="materials_supply">Materials Supply (12 Columns, Item Rows & BOC Officials)</option>
+                <option value="lot_wise_bids">Lot-wise Bids (Unserviceable Items) (11 Columns, Lot Rows & BOC Officials)</option>
+                <option value="poles_supply">Poles Supply (13 Columns, Bidder Rows & BOC Officials)</option>
+              </select>
+              <p className="text-[11.5px] text-amber-800/80">
+                {isPoles
+                  ? 'Poles supply template with 13 columns (Offer No, Name & Address, Duplicate, Unit Price in figures & words, Total without VAT, Total VAT, Total with VAT, Value of Bid Security with 3 sub-columns, No of Pages, Remarks), tall bidder rows, BOC officials, and receipt block.'
+                  : (isLotWise
+                    ? 'Lot-wise bids template with 11 columns, multi-lot bidder blocks (each lot 1..N has separate prices and bid security), BOC officials, and receipt block.'
+                    : (isMaterials
+                      ? 'Materials supply template with 12 columns, material item rows, bid security group header, BOC officials, and receipt block.'
+                      : (isJanitorial
+                        ? 'Janitorial services template with 17 columns, 7-row bidder blocks (locations + total), BOC officials, and receipt block.'
+                        : (isSecurity
+                          ? 'Security services template with 18 columns, two-row bidder blocks, BOC officials, and receipt block.'
+                          : (isVehicle
+                            ? 'Vehicle hiring template with two-level grouped headers, BOC officials, and receipt block.'
+                            : 'Standard building rental template with customizable columns and committee block.')))))}
+              </p>
+            </div>
+
+            {/* Read-only Tender Reference Fields */}
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Tender Number</label>
+              <input
+                type="text"
+                readOnly
+                value={formData.tenderNumber}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 text-xs font-mono select-all cursor-not-allowed"
+              />
+            </div>
+
+            {/* Description of the Tender: Editable for Poles Supply, Janitorial Services, Materials Supply & Lot-wise Bids with quick actions */}
+            {(isPoles || isJanitorial || isMaterials || isLotWise) ? (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700">DISCRIPTION OF THE TENDER</label>
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setFormData(prev => prev ? { ...prev, sheetDescription: prev.tenderDescription || '' } : prev)}
+                      className="text-[#8B0A2B] hover:underline"
+                    >
+                      Use tender's original description
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <button
+                      type="button"
+                      onClick={() => setFormData(prev => {
+                        if (!prev) return prev;
+                        let defDesc = prev.defaultSheetDescription || '';
+                        if (isPoles) {
+                          defDesc = `Opening Schedule for Supply & Delivery of 300 Nos Poles-Concrete Pre-Stressed 11.0m/850kg to Western Province South II`;
+                        } else if (isLotWise) {
+                          defDesc = `Opening Schedule for ${prev.tenderDescription || 'unserviceable items'} in WPS II`;
+                        } else if (isMaterials) {
+                          const firstIt: Partial<ItemRow> = (prev.items && prev.items[0]) || {};
+                          const qtyStr = firstIt.qty ? `${firstIt.qty} ${firstIt.unit || 'Nos'}`.trim() : '15 Nos';
+                          const itemDesc = firstIt.description || 'Wearable Medium Voltage Detectors';
+                          defDesc = `OPENING SCHEDULE FOR SUPPLY & DELIVERY ${qtyStr} ${itemDesc.toUpperCase()} TO WPS II`.trim();
+                        } else {
+                          defDesc = `Tender for Obtaining Janitorial Services to ${prev.tenderDescription.match(/([A-Z][a-z]+)\s+Area/i)?.[1] || 'Avissawella'} Area`;
+                        }
+                        return { ...prev, sheetDescription: defDesc };
+                      })}
+                      className="text-[#8B0A2B] hover:underline"
+                    >
+                      Reset to template default
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  rows={2}
+                  value={formData.sheetDescription !== undefined && formData.sheetDescription !== null ? formData.sheetDescription : (formData.defaultSheetDescription || formData.tenderDescription)}
+                  onChange={(e) => setFormData(prev => prev ? { ...prev, sheetDescription: e.target.value } : prev)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] resize-none"
+                  placeholder={isPoles ? "Opening Schedule for Supply & Delivery of 300 Nos Poles-Concrete Pre-Stressed 11.0m/850kg to Western Province South II" : (isLotWise ? "Opening Schedule for unserviceable items in WPS II" : (isMaterials ? "OPENING SCHEDULE FOR SUPPLY & DELIVERY 15 Nos WEARABLE MEDIUM VOLTAGE DETECTORS TO WPS II" : "Tender for Obtaining Janitorial Services to Avissawella Area"))}
+                />
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Tender Description</label>
+                <textarea
+                  readOnly
+                  rows={2}
+                  value={formData.tenderDescription}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 text-xs cursor-not-allowed resize-none"
+                />
+              </div>
+            )}
+
+            {/* Editable Opening Date & Time */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <DatePicker
+                  label="Opening Date"
+                  value={toDateInputString(formData.openingDate)}
+                  onChange={(e) => handleDateChange(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Opening Time</label>
+                <input
+                  type="text"
+                  value={formData.openingTime}
+                  onChange={(e) => handleTimeChange(e.target.value)}
+                  placeholder="10.00 A.M."
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-[#8B0A2B]"
+                />
+              </div>
+            </div>
+
+            {/* Poles Supply Specific Fields: Bid Security Amount & Unit Footer Text */}
+            {isPoles && (
+              <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Bid Security Amount</label>
+                  <input
+                    type="text"
+                    value={formData.bidSecurityAmount || 'Rs.815,000.00'}
+                    onChange={(e) => setFormData(prev => prev ? { ...prev, bidSecurityAmount: e.target.value } : prev)}
+                    placeholder="Rs.815,000.00"
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
+                  />
+                  <p className="text-[10.5px] text-slate-500">Group header columns 9–11</p>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Unit Footer Text</label>
+                  <input
+                    type="text"
+                    value={formData.footerText || 'WPSII'}
+                    onChange={(e) => setFormData(prev => prev ? { ...prev, footerText: e.target.value } : prev)}
+                    placeholder="WPSII"
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
+                  />
+                  <p className="text-[10.5px] text-slate-500">Bottom right footer label</p>
+                </div>
+              </div>
+            )}
+            {isMaterials && (
+              <div className="space-y-4 p-3.5 bg-slate-50 rounded-lg border border-slate-200">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">Bid Security Amount</label>
+                    <input
+                      type="text"
+                      value={formData.bidSecurityAmount || '20,000/-'}
+                      onChange={(e) => setFormData(prev => prev ? { ...prev, bidSecurityAmount: e.target.value } : prev)}
+                      placeholder="20,000/-"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
+                    />
+                    <p className="text-[10.5px] text-slate-500">Group header columns 9–11</p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">Unit Footer Text</label>
+                    <input
+                      type="text"
+                      value={formData.footerText || 'WPSII'}
+                      onChange={(e) => setFormData(prev => prev ? { ...prev, footerText: e.target.value } : prev)}
+                      placeholder="WPSII"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
+                    />
+                    <p className="text-[10.5px] text-slate-500">Bottom right footer label</p>
+                  </div>
+                </div>
+
+                {/* Items List Editor */}
+                <div className="space-y-2 pt-2 border-t border-slate-200">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        Material Items ({(formData.items || []).length})
+                      </label>
+                      <p className="text-[10.5px] text-slate-500">Repeated across every bidder block</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleLoadTenderMaterials}
+                        className="inline-flex items-center gap-1 text-[11px] text-slate-600 hover:text-slate-900 border border-slate-300 px-2 py-0.5 rounded bg-white"
+                        title="Load items from tender materials"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Load from tender materials
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAddItem}
+                        disabled={(formData.items || []).length >= 8}
+                        className="inline-flex items-center gap-1 text-xs text-[#8B0A2B] hover:text-[#6B0720] font-semibold disabled:opacity-40"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Add Item
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {(formData.items || []).map((it, iIdx) => (
+                      <div key={iIdx} className="flex items-center gap-1.5 bg-white p-2 rounded border border-slate-200 text-xs">
+                        <span className="w-4 text-center font-bold text-slate-400">{iIdx + 1}</span>
+                        <input
+                          type="text"
+                          value={it.description}
+                          onChange={(e) => handleItemChange(iIdx, 'description', e.target.value)}
+                          placeholder="Item Description"
+                          className="flex-1 px-1.5 py-1 border border-slate-300 rounded text-xs"
+                          title="Item Description"
+                        />
+                        <input
+                          type="text"
+                          value={it.qty}
+                          onChange={(e) => handleItemChange(iIdx, 'qty', e.target.value)}
+                          placeholder="Qty"
+                          className="w-16 px-1 py-1 border border-slate-300 rounded text-center text-xs"
+                          title="Quantity"
+                        />
+                        <input
+                          type="text"
+                          value={it.unit}
+                          onChange={(e) => handleItemChange(iIdx, 'unit', e.target.value)}
+                          placeholder="Unit"
+                          className="w-14 px-1 py-1 border border-slate-300 rounded text-center text-xs"
+                          title="Unit"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(iIdx)}
+                          disabled={(formData.items || []).length <= 1}
+                          className="p-1 text-slate-400 hover:text-red-500 disabled:opacity-30"
+                          title="Remove item"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Lot-wise Bids (Unserviceable Items) Specific Fields */}
+            {isLotWise && (
+              <div className="space-y-4 p-3.5 bg-slate-50 rounded-lg border border-slate-200">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">Bid Security (Optional)</label>
+                    <input
+                      type="text"
+                      value={formData.bidSecurityAmount || ''}
+                      onChange={(e) => setFormData(prev => prev ? { ...prev, bidSecurityAmount: e.target.value } : prev)}
+                      placeholder="e.g. Rs. 50,000/- (leave blank if none)"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
+                    />
+                    <p className="text-[10.5px] text-slate-500">Group header columns 7–9</p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">Unit Footer Text</label>
+                    <input
+                      type="text"
+                      value={formData.footerText || 'WPSII'}
+                      onChange={(e) => setFormData(prev => prev ? { ...prev, footerText: e.target.value } : prev)}
+                      placeholder="WPSII"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
+                    />
+                    <p className="text-[10.5px] text-slate-500">Bottom right footer label</p>
+                  </div>
+                </div>
+
+                {/* Number of Lots per Bidder Block */}
+                <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Number of Lots per Bidder ({formData.lotCount || 6})
+                    </label>
+                    <span className="text-[11px] text-slate-400">Default 6 (Range 1–20)</span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="range"
+                      min={1}
+                      max={20}
+                      value={formData.lotCount || 6}
+                      onChange={(e) => handleLotCountChange(parseInt(e.target.value, 10))}
+                      className="flex-1 accent-[#8B0A2B]"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={formData.lotCount || 6}
+                      onChange={(e) => handleLotCountChange(parseInt(e.target.value, 10))}
+                      className="w-16 px-2 py-1 text-center border border-slate-300 rounded-md text-sm font-semibold text-slate-800"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Janitorial Services Specific Fields */}
+            {isJanitorial && (
+              <div className="space-y-4 p-3.5 bg-slate-50 rounded-lg border border-slate-200">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Sheet Heading Text</label>
+                  <input
+                    type="text"
+                    value={formData.companyHeading !== undefined && formData.companyHeading !== null && formData.companyHeading !== '' ? formData.companyHeading : 'Electricity Distribution Lanka (Private) Limied'}
+                    onChange={(e) => setFormData(prev => prev ? { ...prev, companyHeading: e.target.value } : prev)}
+                    placeholder="Electricity Distribution Lanka (Private) Limied"
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
+                  />
+                  <p className="text-[10.5px] text-slate-500">Top heading centered text (exact spelling: Limied)</p>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Bid Security Amount</label>
+                  <input
+                    type="text"
+                    value={formData.bidSecurityAmount || 'Rs.50,000.00'}
+                    onChange={(e) => setFormData(prev => prev ? { ...prev, bidSecurityAmount: e.target.value } : prev)}
+                    placeholder="Rs.50,000.00"
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
+                  />
+                  <p className="text-[10.5px] text-slate-500">Displayed in group header columns 13–15</p>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Total Row Label</label>
+                  <textarea
+                    rows={2}
+                    value={formData.totalRowLabel || 'Total price for janitorial service per year including cost of materials, janitors and Supervisors (including VAT)'}
+                    onChange={(e) => setFormData(prev => prev ? { ...prev, totalRowLabel: e.target.value } : prev)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-[#8B0A2B] resize-none"
+                  />
+                  <p className="text-[10.5px] text-slate-500">Label text across columns 3–12 in Row 7 of each block</p>
+                </div>
+
+                {/* Work Locations Table Editor */}
+                <div className="space-y-2 pt-2 border-t border-slate-200">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        Work Location Rows ({(formData.locationRows || []).length})
+                      </label>
+                      <p className="text-[10.5px] text-slate-500">Rows 1–6 in each bidder block</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddLocationRow}
+                      disabled={(formData.locationRows || []).length >= 10}
+                      className="inline-flex items-center gap-1 text-xs text-[#8B0A2B] hover:text-[#6B0720] font-semibold disabled:opacity-40"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Location
+                    </button>
+                  </div>
+
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {(formData.locationRows || []).map((loc, lIdx) => (
+                      <div key={lIdx} className="flex items-center gap-1.5 bg-white p-2 rounded border border-slate-200 text-xs">
+                        <span className="w-4 text-center font-bold text-slate-400">{lIdx + 1}</span>
+                        <input
+                          type="text"
+                          value={loc.name}
+                          onChange={(e) => handleLocationRowChange(lIdx, 'name', e.target.value)}
+                          placeholder="Location name"
+                          className="flex-1 px-1.5 py-1 border border-slate-300 rounded text-xs"
+                          title="Location name"
+                        />
+                        <input
+                          type="text"
+                          value={loc.janitors}
+                          onChange={(e) => handleLocationRowChange(lIdx, 'janitors', e.target.value)}
+                          placeholder="Janitors"
+                          className="w-14 px-1 py-1 border border-slate-300 rounded text-center text-xs"
+                          title="Janitors count"
+                        />
+                        <input
+                          type="text"
+                          value={loc.supervisors}
+                          onChange={(e) => handleLocationRowChange(lIdx, 'supervisors', e.target.value)}
+                          placeholder="Sup."
+                          className="w-14 px-1 py-1 border border-slate-300 rounded text-center text-xs"
+                          title="Supervisors count"
+                        />
+                        <input
+                          type="text"
+                          value={loc.daysPerMonth}
+                          onChange={(e) => handleLocationRowChange(lIdx, 'daysPerMonth', e.target.value)}
+                          placeholder="Days"
+                          className="w-12 px-1 py-1 border border-slate-300 rounded text-center text-xs"
+                          title="Days per month"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveLocationRow(lIdx)}
+                          disabled={(formData.locationRows || []).length <= 1}
+                          className="p-1 text-slate-400 hover:text-red-500 disabled:opacity-30"
+                          title="Remove location row"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Security Services Specific Fields: Bid Security Amount & 2 Description texts */}
+            {isSecurity && (
+              <div className="space-y-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Bid Security Amount</label>
+                  <input
+                    type="text"
+                    value={formData.bidSecurityAmount || 'RS.70,000.00'}
+                    onChange={(e) => setFormData(prev => prev ? { ...prev, bidSecurityAmount: e.target.value } : prev)}
+                    placeholder="RS.70,000.00"
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
+                  />
+                  <p className="text-[10.5px] text-slate-500">Displayed in group header columns 14–16</p>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Row A Description</label>
+                  <input
+                    type="text"
+                    value={formData.descriptionRowA || 'Per Person per 12 hr. shift Without firearms'}
+                    onChange={(e) => setFormData(prev => prev ? { ...prev, descriptionRowA: e.target.value } : prev)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-[#8B0A2B]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Row B Description</label>
+                  <input
+                    type="text"
+                    value={formData.descriptionRowB || 'Total amount for 366 days & 4 Units(Excluding Taxes)'}
+                    onChange={(e) => setFormData(prev => prev ? { ...prev, descriptionRowB: e.target.value } : prev)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-[#8B0A2B]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Vehicle Hiring Specific Fields: Bid Security Amount & Unit Footer Text */}
+            {isVehicle && (
+              <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Bid Security Amount</label>
+                  <input
+                    type="text"
+                    value={formData.bidSecurityAmount || '5,000/-'}
+                    onChange={(e) => setFormData(prev => prev ? { ...prev, bidSecurityAmount: e.target.value } : prev)}
+                    placeholder="5,000/-"
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
+                  />
+                  <p className="text-[10.5px] text-slate-500">Displayed in group header #11-13</p>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Unit Footer Text</label>
+                  <input
+                    type="text"
+                    value={formData.footerText || 'WPSII'}
+                    onChange={(e) => setFormData(prev => prev ? { ...prev, footerText: e.target.value } : prev)}
+                    placeholder="WPSII"
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
+                  />
+                  <p className="text-[10.5px] text-slate-500">Bottom right footer label</p>
+                </div>
+              </div>
+            )}
+
+            {/* BIDDER DETAILS (N) Area - Replaces Slider */}
+            <div className="space-y-3 pt-3 border-t border-slate-200">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                      BIDDER DETAILS ({(formData.bidders || []).length})
+                    </label>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                      {isJanitorial
+                        ? 'Max 6 (2 on 1 page)'
+                        : isMaterials
+                        ? 'Max 8 (2 on 1 page)'
+                        : isSecurity
+                        ? 'Max 8 (Up to 4 on 1 page)'
+                        : isVehicle
+                        ? 'Max 10 (Up to 5 on 1 page)'
+                        : isPoles || isLotWise
+                        ? 'Max 10 (Up to 4 on 1 page)'
+                        : 'Max 12 (Up to 5 on 1 page)'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Enter details per bidder. Each entry fills one row in the opening sheet.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleAddBidder}
+                  disabled={(formData.bidders || []).length >= getMaxBiddersForTemplate()}
+                  title={(formData.bidders || []).length >= getMaxBiddersForTemplate() ? `Maximum limit of ${getMaxBiddersForTemplate()} reached` : 'Add bidder'}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#8B0A2B] hover:bg-[#6b0720] text-white rounded-lg text-xs font-semibold shadow-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  + Add Bidder
+                </button>
+              </div>
+
+              {/* Bidder Cards List */}
+              <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+                {(formData.bidders || []).map((bidder: any, bIdx: number) => {
+                  const bId = bidder.id || bidder.bidderId || `bidder_${bIdx}`;
+                  const isExpanded = expandedBidders[bId] !== false; // default open
+                  const templateFields = getBidderFieldsForTemplate();
+                  const displayName = bidder.nameAndAddress || bidder.bidderNameAddress || bidder.name || `Bidder #${bIdx + 1}`;
+
+                  return (
+                    <div
+                      key={bId}
+                      className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden transition-all"
+                    >
+                      {/* Bidder Card Header */}
+                      <div className="px-3 py-2 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-2">
+                        <div
+                          className="flex items-center gap-2 cursor-pointer flex-1 min-w-0"
+                          onClick={() => setExpandedBidders(prev => ({ ...prev, [bId]: !isExpanded }))}
+                        >
+                          <span className="w-6 h-6 rounded-md bg-[#8B0A2B]/10 text-[#8B0A2B] font-bold text-xs flex items-center justify-center shrink-0">
+                            #{bIdx + 1}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-800 truncate" title={displayName}>
+                            {displayName.trim() ? displayName.split('\n')[0].slice(0, 40) : `Bidder #${bIdx + 1}`}
+                          </span>
+                          <span className="text-slate-400">
+                            {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          </span>
+                        </div>
+
+                        {/* Action buttons: Move Up, Move Down, Delete */}
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleMoveBidder(bIdx, 'up')}
+                            disabled={bIdx === 0}
+                            className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-20 transition-colors"
+                            title="Move Up"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveBidder(bIdx, 'down')}
+                            disabled={bIdx === (formData.bidders || []).length - 1}
+                            className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-20 transition-colors"
+                            title="Move Down"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveBidder(bIdx)}
+                            disabled={(formData.bidders || []).length <= 1}
+                            className="p-1 text-slate-400 hover:text-red-600 disabled:opacity-20 transition-colors"
+                            title="Delete Bidder"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Bidder Card Body (when expanded) */}
+                      {isExpanded && (
+                        <div className="p-3 bg-white space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {templateFields.map((field) => {
+                              const val = getBidderFieldValue(bidder, field.key);
+                              const isFullWidth = field.type === 'textarea';
+
+                              return (
+                                <div
+                                  key={field.key}
+                                  className={`space-y-1 ${isFullWidth ? 'sm:col-span-2' : ''}`}
+                                >
+                                  <label className="text-[11px] font-semibold text-slate-700 flex items-center justify-between">
+                                    <span>{field.label}</span>
+                                    {field.type === 'currency' && (
+                                      <span className="text-[10px] text-slate-400 font-normal">LKR</span>
+                                    )}
+                                  </label>
+
+                                  {field.type === 'textarea' ? (
+                                    <textarea
+                                      rows={2}
+                                      value={val}
+                                      onChange={(e) => handleBidderFieldChange(bIdx, field.key, e.target.value)}
+                                      placeholder={`Enter ${field.label.toLowerCase()}...`}
+                                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] resize-none"
+                                    />
+                                  ) : (
+                                    <input
+                                      type={field.type === 'number' ? 'number' : 'text'}
+                                      value={val}
+                                      onChange={(e) => handleBidderFieldChange(bIdx, field.key, e.target.value)}
+                                      placeholder={field.type === 'currency' ? 'e.g. 50,000.00' : `Enter ${field.label.toLowerCase()}...`}
+                                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Column Titles Editor (Building Rental only) */}
+            {!isVehicle && !isSecurity && !isJanitorial && !isMaterials && !isLotWise && !isPoles ? (
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    Table Columns ({formData.tableColumns.length})
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAddColumn}
+                    disabled={formData.tableColumns.length >= 6}
+                    className="inline-flex items-center gap-1 text-xs text-[#8B0A2B] hover:text-[#6B0720] font-semibold disabled:opacity-40"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Column
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {formData.tableColumns.map((colTitle, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <span className="w-5 text-center text-xs font-semibold text-slate-400">
+                        {idx + 1}
+                      </span>
+                      <input
+                        type="text"
+                        value={colTitle}
+                        onChange={(e) => handleColumnTitleChange(idx, e.target.value)}
+                        placeholder={`Column ${idx + 1}`}
+                        className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveColumn(idx)}
+                        disabled={formData.tableColumns.length <= 2}
+                        className="p-1.5 text-slate-400 hover:text-red-500 disabled:opacity-30 transition-colors"
+                        title="Remove Column"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : isPoles ? (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
+                <div className="font-bold text-slate-700 flex items-center justify-between">
+                  <span>13 Table Columns (Poles Supply Layout)</span>
+                  <span className="text-[11px] text-[#8B0A2B] font-normal">Sheet 8.jpg Spec</span>
+                </div>
+                <p className="text-[11.5px] text-slate-500 leading-relaxed">
+                  Offer No, Name & Address of Bidder, Duplicate, Unit Price in figures & words, Total without VAT, Total VAT, Total with VAT, Value of Bid Security (Bank/PIV, Bond No., Bid Bond Expired on), No of Pages, Remarks.
+                </p>
+              </div>
+            ) : isLotWise ? (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
+                <div className="font-bold text-slate-700 flex items-center justify-between">
+                  <span>11 Table Columns (Multi-Lot Bidder Blocks)</span>
+                  <span className="text-[11px] text-[#8B0A2B] font-normal">Sheet 7.jpg Spec</span>
+                </div>
+                <p className="text-[11.5px] text-slate-500 leading-relaxed">
+                  Offer No, Name & Address of Bidder, Duplicate Received, Bid Prices (Lot No., Price Excl VAT, Price Incl VAT), Value of Bid Security (Bank/PIV, Bond No:, Bid Bond Expiered On), No of Pages, REMAKS.
+                </p>
+              </div>
+            ) : isMaterials ? (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
+                <div className="font-bold text-slate-700 flex items-center justify-between">
+                  <span>12 Table Columns (Multi-Item Bidder Blocks)</span>
+                  <span className="text-[11px] text-[#8B0A2B] font-normal">Sheet 6.jpg Spec</span>
+                </div>
+                <p className="text-[11.5px] text-slate-500 leading-relaxed">
+                  Offer No, Bidder Name & Address, Item Description, Qty, Prices (cols 5–8), Bid Security (3 cols), REMAKS.
+                </p>
+              </div>
+            ) : isJanitorial ? (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
+                <div className="font-bold text-slate-700 flex items-center justify-between">
+                  <span>17 Table Columns (7-Row Bidder Blocks)</span>
+                  <span className="text-[11px] text-[#8B0A2B] font-normal">Sheet 5.jpg Spec</span>
+                </div>
+                <p className="text-[11.5px] text-slate-500 leading-relaxed">
+                  Name & Address, Duplicate Received, Employees (Janitors | Supervisors), Rate per day (With | Without commission), Days per month, Monthly & VAT components, Total Price per Year, Bid Security (3 cols), No of Pages, REMAKS.
+                </p>
+              </div>
+            ) : isSecurity ? (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
+                <div className="font-bold text-slate-700 flex items-center justify-between">
+                  <span>18 Table Columns (2-Row Bidder Blocks)</span>
+                  <span className="text-[11px] text-[#8B0A2B] font-normal">Sheet 4.jpg Spec</span>
+                </div>
+                <p className="text-[11.5px] text-slate-500 leading-relaxed">
+                  Offer No, Bidder Name & Address, Duplicate Received, Description, Prices & Shift breakdown (cols 5–13), Bid Security (3 cols), No of Pages, Remaks.
+                </p>
+              </div>
+            ) : (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
+                <div className="font-bold text-slate-700 flex items-center justify-between">
+                  <span>14 Table Columns (Fixed Grouped Layout)</span>
+                  <span className="text-[11px] text-[#8B0A2B] font-normal">Sheet 2.jpg Spec</span>
+                </div>
+                <p className="text-[11.5px] text-slate-500 leading-relaxed">
+                  Offer No, Bidder Name & Address, Duplicate Received, Capital Cost, Running Cost, Fuel Economy, Bid Prices, Details of Vehicle (3 cols), Bid Security (3 cols), No of Pages.
+                </p>
+              </div>
+            )}
+            {/* Committee Members Editor */}
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    {isJanitorial || isVehicle || isSecurity || isMaterials || isLotWise || isPoles ? 'BOC Officials (1–5 Rows)' : 'Opening Committee (1–5 Rows)'}
+                  </label>
+                  <p className="text-[11px] text-slate-400">Officials signing the opening sheet</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {formData.tecCommitteeFallback && formData.tecCommitteeFallback.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleCopyFromTec}
+                      className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900 font-medium px-2 py-1 bg-slate-100 rounded hover:bg-slate-200 transition-colors"
+                      title="Copy names and designations from tender's BEC Committee"
+                    >
+                      <Copy className="w-3 h-3 text-slate-500" />
+                      Copy BEC
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleAddCommitteeMember}
+                    disabled={formData.committee.length >= 5}
+                    className="inline-flex items-center gap-1 text-xs text-[#8B0A2B] hover:text-[#6B0720] font-semibold disabled:opacity-40"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {formData.committee.map((member, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <span className="w-5 text-center text-xs font-semibold text-slate-400">
+                      {idx + 1}
+                    </span>
+                    <input
+                      type="text"
+                      value={member.name}
+                      onChange={(e) => handleCommitteeChange(idx, 'name', e.target.value)}
+                      placeholder="Full Name / Title"
+                      className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                    />
+                    <input
+                      type="text"
+                      value={member.designation}
+                      onChange={(e) => handleCommitteeChange(idx, 'designation', e.target.value)}
+                      placeholder="Designation"
+                      className="w-36 px-2.5 py-1.5 border border-slate-300 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveCommitteeMember(idx)}
+                      disabled={formData.committee.length <= 1}
+                      className="p-1.5 text-slate-400 hover:text-red-500 disabled:opacity-30 transition-colors"
+                      title="Remove Member"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Save Button */}
+            <div className="pt-4 border-t border-slate-100 flex items-center justify-end">
+              <Button
+                type="submit"
+                isLoading={isSaving}
+                variant="primary"
+                leftIcon={<Save className="w-4 h-4" />}
+              >
+                Save Details
+              </Button>
+            </div>
+          </form>
+        </div>
+
+        {/* RIGHT COLUMN: Live Sheet Preview (A4 Landscape aspect ratio 297 : 210) */}
+        <div className="lg:col-span-7 space-y-3">
+          <div className="flex items-center justify-between px-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-white drop-shadow">
+              Live Sheet Preview ({isPoles ? 'Poles Supply' : (isLotWise ? 'Lot-wise Bids' : (isMaterials ? 'Materials Supply' : (isJanitorial ? 'Janitorial Services' : (isSecurity ? 'Security Services' : (isVehicle ? 'Vehicle Hiring' : 'Building Rental')))))} - A4 Landscape 297 × 210 mm)
+            </span>
+            <span className="text-xs text-white/80 italic">
+              Serif (Times New Roman)
+            </span>
+          </div>
+
+          {/* Sheet Preview Outer Container (scales smoothly to fit parent width without right-edge cutoff) */}
+          <div ref={previewWrapperRef} className="w-full overflow-hidden pb-4">
+            <div
+              style={{
+                width: '1000px',
+                height: `${Math.round(707 * previewScale)}px`,
+                position: 'relative'
+              }}
+            >
+              <div
+                id="opening-sheet-preview"
+                className="bg-white rounded-xl shadow-xl border border-slate-300 text-slate-900 mx-auto transition-all absolute top-0 left-0"
+                style={{
+                  width: '1000px',
+                  minHeight: '707px',
+                  padding: '34px 44px',
+                  fontFamily: '"Times New Roman", Times, Georgia, serif',
+                  fontSize: '14.5px',
+                  lineHeight: 1.3,
+                  transform: `scale(${previewScale})`,
+                  transformOrigin: 'top left'
+                }}
+              >
+              {/* === TEMPLATE 7: POLES SUPPLY PREVIEW (matching 8.jpg) === */}
+              {isPoles ? (
+                <div>
+                  {/* Heading: Centered Bold 13pt */}
+                  <div className="text-center font-bold text-[18px] mb-3 text-slate-900">
+                    {formData.companyHeading && formData.companyHeading.trim()
+                      ? formData.companyHeading.trim()
+                      : 'Electricity Distribution Lanka (Private) Limited'}
+                  </div>
+
+                  {/* Top Block: Colons aligned, exact spelling "DISCRIPTION" */}
+                  <div className="mb-3 space-y-1.5 text-[13px]">
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">TENDER NUMBER</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">{formData.tenderNumber || '[Tender No]'}</span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1 leading-snug">
+                        {formData.sheetDescription !== undefined && formData.sheetDescription !== null
+                          ? formData.sheetDescription
+                          : (formData.defaultSheetDescription || formData.tenderDescription || '[Tender Description]')}
+                      </span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">DATE & TIME OF THE OPENING</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">
+                        {(formData.openingDateFormatted || formatDotDate(formData.openingDate))
+                          ? `${formData.openingDateFormatted || formatDotDate(formData.openingDate)} at ${formData.openingTime || '10.00am'}`
+                          : `at ${formData.openingTime || '10.00am'}`}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 13-Column Table with two-level header */}
+                  <div className="mb-4 overflow-hidden">
+                    <table
+                      className="w-full text-[9px] border-collapse leading-tight"
+                      style={{ border: '1px solid #000', borderCollapse: 'collapse' }}
+                    >
+                      <thead>
+                        {/* Header Row 1 */}
+                        <tr style={{ height: '30px' }}>
+                          <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Offer No
+                          </th>
+                          <th rowSpan={2} style={{ width: '19.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            NAME & ADDRESS OF THE BIDDER
+                          </th>
+                          <th rowSpan={2} style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Duplicate
+                          </th>
+                          <th rowSpan={2} style={{ width: '9.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost)
+                          </th>
+                          <th rowSpan={2} style={{ width: '9.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Unit Price per Pole in words (with transport, loading & unloading cost)
+                          </th>
+                          <th rowSpan={2} style={{ width: '9.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Total Amount Without VAT Rs. (with transport, loading & unloading cost)
+                          </th>
+                          <th rowSpan={2} style={{ width: '9.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Total VAT Component Rs.
+                          </th>
+                          <th rowSpan={2} style={{ width: '9.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Total Amount with VAT Rs. (with transport, loading & unloading cost)
+                          </th>
+                          {/* Group header: Value of the Bid Security */}
+                          <th colSpan={3} style={{ width: '16.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Value of the Bid Security {formData.bidSecurityAmount || 'Rs.815,000.00'}
+                          </th>
+                          <th rowSpan={2} style={{ width: '4.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            No of Pages
+                          </th>
+                          <th rowSpan={2} style={{ width: '9.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Remarks
+                          </th>
+                        </tr>
+                        {/* Header Row 2: Sub-columns for Bid Security */}
+                        <tr style={{ height: '22px' }}>
+                          <th style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Bank/PIV
+                          </th>
+                          <th style={{ width: '5.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Bond No.
+                          </th>
+                          <th style={{ width: '5.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Bid Bond Expired on
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Array.from({ length: Math.max((formData.bidders || []).length, 4) }).map((_, rIdx) => {
+                          const bidder = formData.bidders && formData.bidders[rIdx];
+                          const bidderName = bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || '';
+                          const dupStr = bidder?.duplicate || bidder?.duplicateReceived || '';
+
+                          return (
+                            <tr key={rIdx} style={{ height: (formData.bidders || []).length <= 4 ? '70px' : ((formData.bidders || []).length === 5 ? '58px' : '42px') }}>
+                              <td style={{ border: '1px solid #000' }} className="text-center font-bold align-middle">
+                                {bidder ? rIdx + 1 : ''}
+                              </td>
+                              <td style={{ border: '1px solid #000' }} className="p-1 align-top font-normal text-left whitespace-pre-line">
+                                {bidderName}
+                              </td>
+                              <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">
+                                {dupStr}
+                              </td>
+                              <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">
+                                {getBidderFieldValue(bidder, 'unitPriceFigures')}
+                              </td>
+                              <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">
+                                {getBidderFieldValue(bidder, 'unitPriceWords')}
+                              </td>
+                              <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">
+                                {getBidderFieldValue(bidder, 'totalWithoutVat')}
+                              </td>
+                              <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">
+                                {getBidderFieldValue(bidder, 'totalVat')}
+                              </td>
+                              <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">
+                                {getBidderFieldValue(bidder, 'totalWithVat')}
+                              </td>
+                              <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">
+                                {getBidderFieldValue(bidder, 'bankPiv')}
+                              </td>
+                              <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">
+                                {getBidderFieldValue(bidder, 'bondNo')}
+                              </td>
+                              <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">
+                                {getBidderFieldValue(bidder, 'bidBondExpiredOn')}
+                              </td>
+                              <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">
+                                {getBidderFieldValue(bidder, 'noOfPages')}
+                              </td>
+                              <td style={{ border: '1px solid #000' }} className="p-1 align-top font-normal text-left">
+                                {getBidderFieldValue(bidder, 'remarks')}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* BOC Officials & Receipt Block */}
+                  <div className="grid grid-cols-12 gap-4 text-xs mt-3">
+                    <div className="col-span-7">
+                      <div className="font-bold underline mb-2 text-[13px]">BOC OFFICIALS</div>
+                      <table className="w-full text-[11.5px] border-none border-collapse">
+                        <thead>
+                          <tr>
+                            <th className="w-6"></th>
+                            <th className="text-left pb-1 font-bold">NAME</th>
+                            <th className="text-left pb-1 font-bold">DESIGNATION</th>
+                            <th className="text-left pb-1 font-bold">SIGNATURE</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {formData.committee.map((member, idx) => (
+                            <tr key={idx} style={{ height: '24px' }}>
+                              <td className="align-middle font-bold">{idx + 1}</td>
+                              <td className="align-middle font-bold pr-2">{member.name}</td>
+                              <td className="align-middle font-bold pr-2">{member.designation}</td>
+                              <td className="align-middle text-slate-700 font-normal">
+                                ..........................
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="col-span-5 space-y-1.5 text-[12px] font-bold pl-4 border-l border-slate-200">
+                      <div>Received ................originals & duplicates of the above tender.</div>
+                      <div className="pt-1">Name        :..............................</div>
+                      <div>Designation :..............................</div>
+                      <div>Signature   :..............................</div>
+                    </div>
+                  </div>
+
+                  <div className="text-right text-xs font-bold text-slate-700 mt-3">
+                    {formData.footerText || 'WPSII'}
+                  </div>
+                </div>
+              ) : isLotWise ? (
+                <div>
+                  {/* Heading: Centered Bold 12pt */}
+                  <div className="text-center font-bold text-[17px] mb-3 text-slate-900">
+                    {formData.companyHeading && formData.companyHeading.trim()
+                      ? formData.companyHeading.trim()
+                      : 'Electricity Distribution Lanka (Private) Limited'}
+                  </div>
+
+                  {/* Top Block: Colons aligned, exact spelling "DISCRIPTION" */}
+                  <div className="mb-3 space-y-1.5 text-[13px]">
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">TENDER NUMBER</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">{formData.tenderNumber || '[Tender No]'}</span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1 leading-snug">
+                        {formData.sheetDescription !== undefined && formData.sheetDescription !== null
+                          ? formData.sheetDescription
+                          : (formData.defaultSheetDescription || formData.tenderDescription || '[Tender Description]')}
+                      </span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">DATE & TIME OF THE OPENING</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <div className="font-bold flex items-center gap-16">
+                        <span>{formData.openingTime || '10.00A.M'}</span>
+                        <span>{formData.openingDateFormatted || formatDotDate(formData.openingDate) || ''}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 11-Column Table */}
+                  <div className="mb-3 overflow-hidden">
+                    <table
+                      className="w-full text-[9px] border-collapse leading-tight"
+                      style={{ border: '1px solid #000', borderCollapse: 'collapse' }}
+                    >
+                      <thead>
+                        {/* Header Row 1 */}
+                        <tr style={{ height: '22px' }}>
+                          <th rowSpan={2} style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            OFFER<br/>NO
+                          </th>
+                          <th rowSpan={2} style={{ width: '20.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            NAME & ADDRESS OF THE BIDDER
+                          </th>
+                          <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            DUPLICATE<br/>RECEIVED
+                          </th>
+                          {/* Group 1: BID PRICES */}
+                          <th colSpan={3} style={{ width: '25.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            BID PRICES
+                          </th>
+                          {/* Group 2: VALUE OF THE BID SECURITY */}
+                          <th colSpan={3} style={{ width: '27.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            {formData.bidSecurityAmount && formData.bidSecurityAmount.trim()
+                              ? `VALUE OF THE BID SECURITY ${formData.bidSecurityAmount.trim()}`
+                              : 'VALUE OF THE BID SECURITY'}
+                          </th>
+                          <th rowSpan={2} style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            NO OF<br/>PAGES
+                          </th>
+                          <th rowSpan={2} style={{ width: '11.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            REMAKS
+                          </th>
+                        </tr>
+                        {/* Header Row 2: Sub-columns */}
+                        <tr style={{ height: '22px' }}>
+                          {/* Sub-cols of BID PRICES */}
+                          <th style={{ width: '3.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Lot<br/>No.
+                          </th>
+                          <th style={{ width: '11.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Price<br/>(Excluding VAT)
+                          </th>
+                          <th style={{ width: '11.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Price<br/>(Including VAT)
+                          </th>
+                          {/* Sub-cols of VALUE OF THE BID SECURITY */}
+                          <th style={{ width: '8.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            BANK / PIV
+                          </th>
+                          <th style={{ width: '10.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            BOND NO:
+                          </th>
+                          <th style={{ width: '9.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            BID BOND<br/>EXPIERED ON
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Array.from({ length: Math.max((formData.bidders || []).length, 2) }).map((_, bIdx) => {
+                          const bidder = formData.bidders && formData.bidders[bIdx];
+                          const offerNo = bidder?.offerNo || (bidder ? `${bIdx + 1}` : '');
+                          const bidderName = bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || '';
+                          const dupReceived = bidder ? getBidderFieldValue(bidder, 'duplicateReceived') : '';
+                          const noOfPages = bidder ? getBidderFieldValue(bidder, 'noOfPages') : '';
+                          const remarks = bidder ? getBidderFieldValue(bidder, 'remarks') : '';
+
+                          const lotsCount = formData.lotCount || 6;
+
+                          return Array.from({ length: lotsCount }).map((__, lIdx) => {
+                            const isFirstLot = lIdx === 0;
+                            return (
+                              <tr key={`${bIdx}-${lIdx}`} style={{ height: '18px' }}>
+                                {/* Vertically merged columns on first lot row */}
+                                {isFirstLot && (
+                                  <>
+                                    <td
+                                      rowSpan={lotsCount}
+                                      className="p-1 text-center align-middle font-bold text-[10px]"
+                                      style={{ border: '1px solid #000' }}
+                                    >
+                                      {offerNo}
+                                    </td>
+                                    <td
+                                      rowSpan={lotsCount}
+                                      className="p-1 text-left align-top font-normal text-[9.5px] leading-tight whitespace-pre-line"
+                                      style={{ border: '1px solid #000' }}
+                                    >
+                                      {bidderName}
+                                    </td>
+                                    <td
+                                      rowSpan={lotsCount}
+                                      className="p-1 text-center align-middle font-normal text-[9.5px]"
+                                      style={{ border: '1px solid #000' }}
+                                    >
+                                      {dupReceived}
+                                    </td>
+                                  </>
+                                )}
+
+                                {/* Middle columns separate per lot row */}
+                                <td className="p-0.5 text-center align-middle font-bold text-[9px]" style={{ border: '1px solid #000' }}>
+                                  {lIdx + 1}
+                                </td>
+                                <td className="p-0.5 text-right align-middle text-[9px]" style={{ border: '1px solid #000' }}>
+                                  {isFirstLot && bidder ? getBidderFieldValue(bidder, 'priceExclVat') : ''}
+                                </td>
+                                <td className="p-0.5 text-right align-middle text-[9px]" style={{ border: '1px solid #000' }}>
+                                  {isFirstLot && bidder ? getBidderFieldValue(bidder, 'priceInclVat') : ''}
+                                </td>
+                                <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>
+                                  {isFirstLot && bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}
+                                </td>
+                                <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>
+                                  {isFirstLot && bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}
+                                </td>
+                                <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>
+                                  {isFirstLot && bidder ? getBidderFieldValue(bidder, 'bidBondExpieredOn') : ''}
+                                </td>
+
+                                {/* Vertically merged columns on first lot row */}
+                                {isFirstLot && (
+                                  <>
+                                    <td
+                                      rowSpan={lotsCount}
+                                      className="p-1 text-center align-middle font-normal text-[9.5px]"
+                                      style={{ border: '1px solid #000' }}
+                                    >
+                                      {noOfPages}
+                                    </td>
+                                    <td
+                                      rowSpan={lotsCount}
+                                      className="p-1 text-left align-top font-normal text-[9.5px]"
+                                      style={{ border: '1px solid #000' }}
+                                    >
+                                      {remarks}
+                                    </td>
+                                  </>
+                                )}
+                              </tr>
+                            );
+                          });
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Bottom Block: BOC OFFICIALS (Left) + Receipt Block (Right) */}
+                  <div className="flex items-start justify-between gap-6 pt-1 text-[11px]">
+                    {/* Left: BOC OFFICIALS Block */}
+                    <div className="w-[58%]">
+                      <div className="font-bold underline text-[12.5px] mb-2 tracking-wide">
+                        BOC OFFICIALS
+                      </div>
+                      <table className="w-full border-none border-collapse text-[10.5px]">
+                        <thead>
+                          <tr className="text-left font-bold">
+                            <th className="w-5 pb-1"></th>
+                            <th className="w-44 pb-1">NAME</th>
+                            <th className="w-36 pb-1">DESIGNATION</th>
+                            <th className="pb-1">SIGNATURE</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {formData.committee.slice(0, 5).map((member, idx) => (
+                            <tr key={idx} style={{ height: '20px' }}>
+                              <td className="align-middle font-bold">{idx + 1}</td>
+                              <td className="align-middle font-bold pr-2">{member.name}</td>
+                              <td className="align-middle font-bold pr-2">{member.designation}</td>
+                              <td className="align-middle text-slate-700 font-normal">..........................</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Right: Receipt Block */}
+                    <div className="w-[40%] space-y-1.5 text-[10.5px] font-bold pt-2">
+                      <div>Received ................originals & duplicates of the above tender.</div>
+                      <div className="pt-0.5">Name        :..............................</div>
+                      <div>Designation :..............................</div>
+                      <div>Signature   :..............................</div>
+                    </div>
+                  </div>
+
+                  {/* Footer Label: "WPSII" Bottom Right */}
+                  <div className="mt-2 text-right font-bold text-[11px] text-slate-800">
+                    {formData.footerText || 'WPSII'}
+                  </div>
+                </div>
+              ) : isMaterials ? (
+                <div>
+                  {/* Heading: Centered Bold 13pt */}
+                  <div className="text-center font-bold text-[17px] mb-3 text-slate-900">
+                    {formData.companyHeading && formData.companyHeading.trim()
+                      ? formData.companyHeading.trim()
+                      : 'Electricity Distribution Lanka (Private) Limited'}
+                  </div>
+
+                  {/* Top Block: Colons aligned */}
+                  <div className="mb-3 space-y-1.5 text-[13px]">
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">TENDER NUMBER</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">{formData.tenderNumber || '[Tender No]'}</span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1 leading-snug">
+                        {formData.sheetDescription !== undefined && formData.sheetDescription !== null
+                          ? formData.sheetDescription
+                          : (formData.defaultSheetDescription || formData.tenderDescription || '[Tender Description]')}
+                      </span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">DATE & TIME OF THE OPENING</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <div className="font-bold flex items-center gap-16">
+                        <span>{formData.openingTime || '10.00A.M.'}</span>
+                        <span>{formData.openingDateFormatted || formatDotDate(formData.openingDate) || ''}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 12-Column Table */}
+                  <div className="mb-3 overflow-hidden">
+                    <table
+                      className="w-full text-[9px] border-collapse leading-tight"
+                      style={{ border: '1px solid #000', borderCollapse: 'collapse' }}
+                    >
+                      <thead>
+                        {/* Header Row 1 */}
+                        <tr style={{ height: '22px' }}>
+                          <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            OFFER<br/>NO
+                          </th>
+                          <th rowSpan={2} style={{ width: '18.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            NAME & ADDRESS OF<br/>THE BIDDER
+                          </th>
+                          <th rowSpan={2} style={{ width: '15.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Item Description
+                          </th>
+                          <th rowSpan={2} style={{ width: '5.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Qty
+                          </th>
+                          <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            UNIT PRICE<br/>WITHOUT<br/>VAT Rs.
+                          </th>
+                          <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            TOTAL PRICE<br/>WITHOUT<br/>VAT Rs.
+                          </th>
+                          <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            TOTAL VAT<br/>Rs.
+                          </th>
+                          <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            TOTAL PRICE<br/>WITH VAT<br/>Rs.
+                          </th>
+
+                          {/* Group: VALUE OF THE BID SECURITY {bidSecurityAmount} */}
+                          <th colSpan={3} style={{ width: '20.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">
+                            VALUE OF THE BID SECURITY {formData.bidSecurityAmount || '20,000/-'}
+                          </th>
+
+                          <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            REMAKS
+                          </th>
+                        </tr>
+
+                        {/* Header Row 2: Sub-columns for Bid Security */}
+                        <tr style={{ height: '22px' }}>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">BANK /<br/>PIV</th>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">BOND<br/>NO:</th>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">BID BOND<br/>EXPIERED ON</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {Array.from({ length: Math.max((formData.bidders || []).length, 2) }).map((_, bIdx) => {
+                          const bidder = formData.bidders && formData.bidders[bIdx];
+                          const itemsList = (formData.items && formData.items.length > 0)
+                            ? formData.items
+                            : [{ description: 'Wearable Medium Voltage Detectors', qty: '15', unit: 'Nos' }];
+                          const itemsPerBlock = itemsList.length;
+
+                          return (
+                            <React.Fragment key={bIdx}>
+                              {itemsList.map((it, iIdx) => (
+                                <tr
+                                  key={iIdx}
+                                  style={{
+                                    height: itemsPerBlock === 1
+                                      ? ((formData.bidders || []).length <= 2 ? '78px' : '48px')
+                                      : '32px'
+                                  }}
+                                >
+                                  {/* Col 0: OFFER NO (merged across item rows of block) */}
+                                  {iIdx === 0 && (
+                                    <td
+                                      rowSpan={itemsPerBlock}
+                                      className="p-1 align-middle text-center font-normal"
+                                      style={{ border: '1px solid #000' }}
+                                    >
+                                      {bidder ? bIdx + 1 : ''}
+                                    </td>
+                                  )}
+
+                                  {/* Col 1: NAME & ADDRESS OF THE BIDDER (merged) */}
+                                  {iIdx === 0 && (
+                                    <td
+                                      rowSpan={itemsPerBlock}
+                                      className="p-2 align-middle text-left font-normal whitespace-pre-line"
+                                      style={{ border: '1px solid #000' }}
+                                    >
+                                      {bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || ''}
+                                    </td>
+                                  )}
+
+                                  {/* Col 2: Item Description */}
+                                  <td className="p-2 align-top text-left font-normal" style={{ border: '1px solid #000' }}>
+                                    {it.description || (bidder ? getBidderFieldValue(bidder, 'itemDescription') : '')}
+                                  </td>
+
+                                  {/* Col 3: Qty */}
+                                  <td className="p-1 align-top text-center font-normal" style={{ border: '1px solid #000' }}>
+                                    {it.qty ? `${it.qty} ${it.unit || 'Nos'}`.trim() : (bidder ? getBidderFieldValue(bidder, 'qty') : '')}
+                                  </td>
+
+                                  {/* Cols 4-7: Price columns */}
+                                  <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">
+                                    {bidder ? getBidderFieldValue(bidder, 'unitPriceWithoutVat') : ''}
+                                  </td>
+                                  <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">
+                                    {bidder ? getBidderFieldValue(bidder, 'totalPriceWithoutVat') : ''}
+                                  </td>
+                                  <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">
+                                    {bidder ? getBidderFieldValue(bidder, 'totalVat') : ''}
+                                  </td>
+                                  <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">
+                                    {bidder ? getBidderFieldValue(bidder, 'totalPriceWithVat') : ''}
+                                  </td>
+
+                                  {/* Cols 8-11: Bid Security & REMAKS (merged across item rows of block) */}
+                                  {iIdx === 0 && (
+                                    <>
+                                      <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                                      <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
+                                      <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bidBondExpieredOn') : ''}</td>
+                                      <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="p-1 text-left align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
+                                    </>
+                                  )}
+                                </tr>
+                              ))}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Bottom Section: BOC OFFICIALS (Left) + Receipt Block (Right) */}
+                  <div className="grid grid-cols-12 gap-6 pt-2">
+                    <div className="col-span-7 space-y-2">
+                      <div className="font-bold text-[13.5px]">
+                        <span className="underline underline-offset-4">BOC OFFICIALS</span>
+                      </div>
+                      <table className="w-full border-none border-collapse text-[12.5px]">
+                        <thead>
+                          <tr>
+                            <th className="w-6"></th>
+                            <th className="text-left pb-1 font-bold">NAME</th>
+                            <th className="text-left pb-1 font-bold">DESIGNATION</th>
+                            <th className="text-left pb-1 font-bold">SIGNATURE</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {formData.committee.map((member, idx) => (
+                            <tr key={idx} style={{ height: '24px' }}>
+                              <td className="align-middle font-bold">{idx + 1}</td>
+                              <td className="align-middle font-bold pr-2">{member.name}</td>
+                              <td className="align-middle font-bold pr-2">{member.designation}</td>
+                              <td className="align-middle text-slate-700 font-normal">
+                                ..........................
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="col-span-5 space-y-1.5 text-[12.5px] font-bold pl-4 border-l border-slate-100">
+                      <div>Received ................originals & duplicates of the above tender.</div>
+                      <div className="pt-1">Name        :..............................</div>
+                      <div>Designation :..............................</div>
+                      <div>Signature   :..............................</div>
+                    </div>
+                  </div>
+
+                  {/* Footer Text ("WPSII") */}
+                  {formData.footerText && (
+                    <div className="text-right font-bold text-[13px] pt-3 text-slate-800">
+                      {formData.footerText}
+                    </div>
+                  )}
+                </div>
+              ) : isJanitorial ? (
+                <div>
+                  {/* Heading: Centered Bold 13pt */}
+                  <div className="text-center font-bold text-[17px] mb-3 text-slate-900">
+                    {formData.companyHeading && formData.companyHeading.trim()
+                      ? formData.companyHeading.trim()
+                      : 'Electricity Distribution Lanka (Private) Limied'}
+                  </div>
+
+                  {/* Top Block: Colons aligned */}
+                  <div className="mb-3 space-y-1.5 text-[13px]">
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">TENDER NUMBER</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">{formData.tenderNumber || '[Tender No]'}</span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">
+                        {formData.sheetDescription !== undefined && formData.sheetDescription !== null
+                          ? formData.sheetDescription
+                          : (formData.defaultSheetDescription || formData.tenderDescription || '[Tender Description]')}
+                      </span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">DATE & TIME OF THE OPENING</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <div className="font-bold flex items-center gap-16">
+                        <span>{formData.openingTime || '10.00A.M'}</span>
+                        <span>{formData.openingDateFormatted || formatDotDate(formData.openingDate) || ''}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 18-Column Table (18 physical columns matching 5.jpg) */}
+                  <div className="mb-3 overflow-hidden">
+                    <table
+                      className="w-full text-[8px] border-collapse leading-tight"
+                      style={{ border: '1px solid #000', borderCollapse: 'collapse' }}
+                    >
+                      <thead>
+                        {/* Header Row 1 */}
+                        <tr style={{ height: '20px' }}>
+                          <th rowSpan={2} style={{ width: '13.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">
+                            NAME & ADDRESS OF<br/>THE BIDDER
+                          </th>
+                          <th rowSpan={2} style={{ width: '4.8%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">
+                            DUPLICATE<br/>RECEIVED
+                          </th>
+                          {/* Narrow location column header */}
+                          <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold"></th>
+
+                          {/* Group 1: No. of employees to be employed */}
+                          <th colSpan={2} style={{ width: '7.8%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">
+                            No. of employees to be employed
+                          </th>
+
+                          {/* Group 2: Rate per day per 1 employee */}
+                          <th colSpan={2} style={{ width: '10.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">
+                            Rate per day per 1 employee
+                          </th>
+
+                          <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            No of Days<br/>per month
+                          </th>
+                          <th rowSpan={2} style={{ width: '6.8%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Total Price per month<br/>(Excluding VAT)<br/>(d)=a x c
+                          </th>
+                          <th rowSpan={2} style={{ width: '7.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Total Price for Materials<br/>and equipment per month<br/>(Excluding VAT) ( e )
+                          </th>
+                          <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Total Price for Janitorial<br/>Services (including expenses<br/>of materials & employees)<br/>per month (Excluding<br/>VAT) (f) = d+e
+                          </th>
+                          <th rowSpan={2} style={{ width: '5.2%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Total VAT<br/>Component<br/>per month (g)
+                          </th>
+                          <th rowSpan={2} style={{ width: '7.2%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            Total Price per Year<br/>with VAT in SL Rupees<br/>I=(f+g)x12
+                          </th>
+
+                          {/* Group 3: Value of Bid Security */}
+                          <th colSpan={3} style={{ width: '14.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">
+                            Value of Bid Security {formData.bidSecurityAmount || 'Rs.50,000.00'}
+                          </th>
+
+                          <th rowSpan={2} style={{ width: '4.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            No of Pages
+                          </th>
+                          <th rowSpan={2} style={{ width: '4.7%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                            REMAKS
+                          </th>
+                        </tr>
+
+                        {/* Header Row 2: Sub-columns */}
+                        <tr style={{ height: '22px' }}>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Janitors</th>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Supervisors</th>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">With<br/>commission</th>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Without<br/>commission</th>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bank/PIV</th>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bond No.</th>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bid Bond<br/>Expired Date</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {Array.from({ length: Math.max((formData.bidders || []).length, 2) }).map((_, bIdx) => {
+                          const bidder = formData.bidders && formData.bidders[bIdx];
+                          const locList = (formData.locationRows && formData.locationRows.length > 0)
+                            ? formData.locationRows
+                            : [
+                                { name: 'Office of Area Engineer', janitors: '02', supervisors: '-', daysPerMonth: '26' },
+                                { name: 'Area Maintenance Unit', janitors: '01', supervisors: '', daysPerMonth: '26' },
+                                { name: 'Avissawell CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+                                { name: 'Hanwella CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+                                { name: 'Padukka CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
+                                { name: 'Avissawella Area', janitors: '-', supervisors: '01', daysPerMonth: '26' }
+                              ];
+                          const numLocs = locList.length;
+                          const totalRowsInBlock = numLocs + 1; // 7 rows
+
+                          return (
+                            <React.Fragment key={bIdx}>
+                              {/* Rows 1 to numLocs: Locations */}
+                              {locList.map((loc, lIdx) => (
+                                <tr key={lIdx} style={{ height: '18px' }}>
+                                  {/* Col 0: NAME & ADDRESS (rowSpan totalRowsInBlock) */}
+                                  {lIdx === 0 && (
+                                    <td
+                                      rowSpan={totalRowsInBlock}
+                                      className="p-1 align-middle text-left font-normal whitespace-pre-line"
+                                      style={{ border: '1px solid #000' }}
+                                    >
+                                      {bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || ''}
+                                    </td>
+                                  )}
+
+                                  {/* Col 1: DUPLICATE RECEIVED (rowSpan totalRowsInBlock) */}
+                                  {lIdx === 0 && (
+                                    <td
+                                      rowSpan={totalRowsInBlock}
+                                      className="p-0.5 align-middle text-center font-normal"
+                                      style={{ border: '1px solid #000' }}
+                                    >
+                                      {bidder ? getBidderFieldValue(bidder, 'duplicateReceived') : ''}
+                                    </td>
+                                  )}
+
+                                  {/* Col 2: Location label column (one cell per row, 6pt font) */}
+                                  <td className="p-0.5 align-middle text-left font-normal text-[7px] leading-tight" style={{ border: '1px solid #000' }}>
+                                    {loc.name || ''}
+                                  </td>
+
+                                  {/* Col 3: Janitors */}
+                                  <td className="p-0.5 align-middle text-center font-normal text-[7.5px]" style={{ border: '1px solid #000' }}>
+                                    {loc.janitors || ''}
+                                  </td>
+
+                                  {/* Col 4: Supervisors (merged blank cell for first 5 rows, 01 on the last row) */}
+                                  {lIdx === 0 ? (
+                                    <td
+                                      rowSpan={Math.max(1, numLocs - 1)}
+                                      className="p-0.5 align-middle text-center font-normal text-[7.5px]"
+                                      style={{ border: '1px solid #000' }}
+                                    ></td>
+                                  ) : lIdx === numLocs - 1 ? (
+                                    <td
+                                      className="p-0.5 align-middle text-center font-normal text-[7.5px]"
+                                      style={{ border: '1px solid #000' }}
+                                    >
+                                      {loc.supervisors || '01'}
+                                    </td>
+                                  ) : null}
+
+                                  {/* Col 5: With commission */}
+                                  <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">
+                                    {lIdx === 0 && bidder ? getBidderFieldValue(bidder, 'rateWithComm') : ''}
+                                  </td>
+
+                                  {/* Col 6: Without commission */}
+                                  <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">
+                                    {lIdx === 0 && bidder ? getBidderFieldValue(bidder, 'rateWithoutComm') : ''}
+                                  </td>
+
+                                  {/* Col 7: Days per month */}
+                                  <td className="p-0.5 align-middle text-center font-normal text-[7.5px]" style={{ border: '1px solid #000' }}>
+                                    {loc.daysPerMonth || '26'}
+                                  </td>
+
+                                  {/* Cols 8-11: Price/VAT columns */}
+                                  <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">
+                                    {lIdx === 0 && bidder ? getBidderFieldValue(bidder, 'pricePerMonthExclVat') : ''}
+                                  </td>
+                                  <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]"></td>
+                                  <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]"></td>
+                                  <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]"></td>
+
+                                  {/* Col 12: Total Price per Year (blank in rows 1-6) */}
+                                  <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]"></td>
+
+                                  {/* Cols 13-17: Bid Security, No of Pages, REMAKS (rowSpan totalRowsInBlock) */}
+                                  {lIdx === 0 && (
+                                    <>
+                                      <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                                      <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
+                                      <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bidBondExpiredDate') : ''}</td>
+                                      <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}</td>
+                                      <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-1 text-left align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
+                                    </>
+                                  )}
+                                </tr>
+                              ))}
+
+                              {/* Row 7: Merged label row from Location column across to Col 11 (Total VAT) + amount cell for Col 12 */}
+                              <tr style={{ height: '18px' }}>
+                                <td
+                                  colSpan={10}
+                                  className="p-1 align-middle text-left font-bold text-[7.5px]"
+                                  style={{ border: '1px solid #000' }}
+                                >
+                                  {formData.totalRowLabel || 'Total price for janitorial service per year including cost of materials, janitors and Supervisors (including VAT)'}
+                                </td>
+                                <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">
+                                  {bidder ? getBidderFieldValue(bidder, 'totalPerYearWithVat') : ''}
+                                </td>
+                              </tr>
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Bottom Section: BOC OFFICIALS (Left) + Receipt Block (Right) */}
+                  <div className="grid grid-cols-12 gap-6 pt-2">
+                    <div className="col-span-7 space-y-2">
+                      <div className="font-bold text-[13.5px]">
+                        <span className="underline underline-offset-4">BOC OFFICIALS</span>
+                      </div>
+                      <table className="w-full border-none border-collapse text-[12.5px]">
+                        <thead>
+                          <tr>
+                            <th className="w-6"></th>
+                            <th className="text-left pb-1 font-bold">NAME</th>
+                            <th className="text-left pb-1 font-bold">Designation</th>
+                            <th className="text-left pb-1 font-bold">SIGNATURE</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {formData.committee.map((member, idx) => (
+                            <tr key={idx} style={{ height: '24px' }}>
+                              <td className="align-middle font-bold">{idx + 1}</td>
+                              <td className="align-middle font-bold pr-2">{member.name}</td>
+                              <td className="align-middle font-bold pr-2">{member.designation}</td>
+                              <td className="align-middle text-slate-700 font-normal">
+                                ..........................
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="col-span-5 space-y-1.5 text-[12.5px] font-bold pl-4 border-l border-slate-100">
+                      <div>Received...............Originals &...............</div>
+                      <div>Duplicates of the above Tender.</div>
+                      <div className="pt-1">Name        :..............................</div>
+                      <div>Designation :..............................</div>
+                      <div>Signature   :..............................</div>
+                    </div>
+                  </div>
+                </div>
+              ) : isSecurity ? (
+                <div>
+                  {/* Heading: Centered Bold 13pt */}
+                  <div className="text-center font-bold text-[17px] mb-3 text-slate-900">
+                    ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED
+                  </div>
+
+                  {/* Top Block: Colons aligned */}
+                  <div className="mb-3 space-y-1.5 text-[13px]">
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">TENDER NUMBER</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">{formData.tenderNumber || '[Tender No]'}</span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">{formData.tenderDescription || '[Tender Description]'}</span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-60 shrink-0 font-normal">DATE & TIME OF THE OPENING</span>
+                      <span className="w-6 shrink-0 text-center font-normal">:</span>
+                      <div className="font-bold flex items-center gap-16">
+                        <span>{formData.openingTime || '10.00 A.M.'}</span>
+                        <span>{formData.openingDateFormatted || formatDotDate(formData.openingDate) || '[Date]'}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 18-Column Table */}
+                  <div className="mb-3 overflow-hidden">
+                    <table
+                      className="w-full text-[8.5px] border-collapse leading-tight"
+                      style={{ border: '1px solid #000', borderCollapse: 'collapse' }}
+                    >
+                      <thead>
+                        {/* Header Row 1 */}
+                        <tr style={{ height: '20px' }}>
+                          <th rowSpan={2} style={{ width: '3.4%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">OFFER<br/>NO</th>
+                          <th rowSpan={2} style={{ width: '12.6%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">NAME & ADDRESS OF<br/>THE BIDDER</th>
+                          <th rowSpan={2} style={{ width: '4.8%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">DUPLICATE<br/>RECEIVED</th>
+                          <th rowSpan={2} style={{ width: '11.6%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Description</th>
+                          <th rowSpan={2} style={{ width: '5.2%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price Per 12 hr<br/>shift (with<br/>commission)(b)</th>
+                          <th rowSpan={2} style={{ width: '5.2%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price Per<br/>12 hr<br/>shift (c)</th>
+                          <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">EPF<br/>(Paid to<br/>employee)(d)</th>
+                          <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">ETF<br/>(Paid to<br/>employee)(e)</th>
+                          <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">EPF<br/>(Paid from<br/>shift)(f)</th>
+                          <th rowSpan={2} style={{ width: '5.2%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price Per 12 hr<br/>shift (Including<br/>EPF)(c-f)</th>
+                          <th rowSpan={2} style={{ width: '6.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Commission for<br/>12 hrs shift<br/>(per 1 day)<br/>(b-(c+d+e))</th>
+                          <th rowSpan={2} style={{ width: '5.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Cost<br/>excluding<br/>VAT</th>
+                          <th rowSpan={2} style={{ width: '4.7%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">VAT<br/>Component</th>
+
+                          {/* Group: VALUE OF THE BID SECURITY {amount} */}
+                          <th colSpan={3} style={{ width: '15.8%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">
+                            VALUE OF THE BID SECURITY {formData.bidSecurityAmount || 'RS.70,000.00'}
+                          </th>
+
+                          <th rowSpan={2} style={{ width: '3.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">NO OF<br/>PAGES</th>
+                          <th rowSpan={2} style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Remaks</th>
+                        </tr>
+
+                        {/* Header Row 2: Sub-columns */}
+                        <tr style={{ height: '22px' }}>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bank /<br/>PIV</th>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bond<br/>No:</th>
+                          <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bid Bond<br/>Expired On</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {Array.from({ length: Math.max((formData.bidders || []).length, 2) }).map((_, bIdx) => {
+                          const bidder = formData.bidders && formData.bidders[bIdx];
+                          return (
+                            <React.Fragment key={bIdx}>
+                              {/* Row A */}
+                              <tr style={{ height: (formData.bidders || []).length <= 3 ? '26px' : '22px' }}>
+                                {/* Col 0: OFFER NO (rowSpan 2) */}
+                                <td rowSpan={2} className="text-center align-top pt-1 font-normal" style={{ border: '1px solid #000' }}>
+                                  {bidder ? bIdx + 1 : ''}
+                                </td>
+
+                                {/* Col 1: NAME & ADDRESS (rowSpan 2) */}
+                                <td rowSpan={2} className="p-1 align-middle text-left font-normal whitespace-pre-line" style={{ border: '1px solid #000' }}>
+                                  {bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || ''}
+                                </td>
+
+                                {/* Col 2: DUPLICATE RECEIVED (rowSpan 2) */}
+                                <td rowSpan={2} className="p-0.5 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>
+                                  {bidder ? getBidderFieldValue(bidder, 'duplicateReceived') : ''}
+                                </td>
+
+                                {/* Col 3: Description Row A */}
+                                <td className="p-1 align-middle text-left font-normal text-[8px]" style={{ border: '1px solid #000' }}>
+                                  {formData.descriptionRowA || 'Per Person per 12 hr. shift Without firearms'}
+                                </td>
+
+                                {/* Cols 4-12: Shift prices / statutory in Row A */}
+                                <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]">
+                                  {bidder ? getBidderFieldValue(bidder, 'ratesShiftWithoutFirearms') : ''}
+                                </td>
+                                <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]">
+                                  {bidder ? getBidderFieldValue(bidder, 'priceC') : ''}
+                                </td>
+                                {Array.from({ length: 7 }).map((__, c) => (
+                                  <td key={c} style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]"></td>
+                                ))}
+
+                                {/* Cols 13-17: (rowSpan 2) */}
+                                <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                                <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
+                                <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bidBondExpiredOn') : ''}</td>
+                                <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}</td>
+                                <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-1 text-left align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
+                              </tr>
+
+                              {/* Row B */}
+                              <tr style={{ height: (formData.bidders || []).length <= 3 ? '26px' : '22px' }}>
+                                <td className="p-1 align-middle text-left font-normal text-[8px]" style={{ border: '1px solid #000' }}>
+                                  {formData.descriptionRowB || 'Total amount for 366 days & 4 Units(Excluding Taxes)'}
+                                </td>
+                                <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]">
+                                  {bidder ? getBidderFieldValue(bidder, 'totalCostExclVat') : ''}
+                                </td>
+                                <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]">
+                                  {bidder ? getBidderFieldValue(bidder, 'vatComponent') : ''}
+                                </td>
+                                {Array.from({ length: 7 }).map((__, c) => (
+                                  <td key={c} style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]"></td>
+                                ))}
+                              </tr>
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Bottom Section: BOC OFFICIALS (Left) + Receipt Block (Right) */}
+                  <div className="grid grid-cols-12 gap-6 pt-2">
+                    <div className="col-span-7 space-y-2">
+                      <div className="font-bold text-[13.5px]">
+                        <span className="underline underline-offset-4">BOC OFFICIALS</span>
+                      </div>
+                      <table className="w-full border-none border-collapse text-[12.5px]">
+                        <thead>
+                          <tr>
+                            <th className="w-6"></th>
+                            <th className="text-left pb-1 font-bold">NAME</th>
+                            <th className="text-left pb-1 font-bold">DESIGNATION</th>
+                            <th className="text-left pb-1 font-bold">SIGNATURE</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {formData.committee.map((member, idx) => (
+                            <tr key={idx} style={{ height: '24px' }}>
+                              <td className="align-middle font-bold">{idx + 1}</td>
+                              <td className="align-middle font-bold pr-2">{member.name}</td>
+                              <td className="align-middle font-bold pr-2">{member.designation}</td>
+                              <td className="align-middle text-slate-700 font-normal">
+                                ..........................
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="col-span-5 space-y-1.5 text-[12.5px] font-bold pl-4 border-l border-slate-100">
+                      <div>Received...............Originals &............... Duplicates</div>
+                      <div>of the above Tender.</div>
+                      <div className="pt-1">Name        :..............................</div>
+                      <div>Designation :..............................</div>
+                      <div>Signature   :..............................</div>
+                    </div>
+                  </div>
+                </div>
+              ) : isVehicle ? (
+                /* === TEMPLATE 2: VEHICLE HIRING PREVIEW === */
+                <div>
+                  <div className="text-center font-bold text-[18px] mb-4 text-slate-900">
+                    Electricity Distribution Lanka (Private) Limited
+                  </div>
+
+                  <div className="mb-4 space-y-2 text-[13.5px]">
+                    <div className="flex items-start">
+                      <span className="w-64 shrink-0 font-normal">TENDER NUMBER</span>
+                      <span className="w-8 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">{formData.tenderNumber || '[Tender No]'}</span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-64 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
+                      <span className="w-8 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">{formData.tenderDescription || '[Tender Description]'}</span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-64 shrink-0 font-normal">DATE & TIME OF THE OPENING</span>
+                      <span className="w-8 shrink-0 text-center font-normal">:</span>
+                      <div className="font-bold flex items-center gap-16">
+                        <span>{formData.openingTime || '10.00A.M.'}</span>
+                        <span>{formData.openingDateFormatted || formatDotDate(formData.openingDate) || '[Date]'}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mb-4 overflow-hidden">
+                    <table
+                      className="w-full text-[10.5px] border-collapse leading-tight"
+                      style={{ border: '1px solid #000', borderCollapse: 'collapse' }}
+                    >
+                      <thead>
+                        <tr style={{ height: '22px' }}>
+                          <th rowSpan={2} style={{ width: '4.2%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">OFFER<br/>NO</th>
+                          <th rowSpan={2} style={{ width: '15%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">NAME & ADDRESS OF<br/>THE BIDDER</th>
+                          <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">DUPLICATE<br/>RECEIVED</th>
+                          <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">CAPITAL<br/>COST (CC)</th>
+                          <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">RUNNING<br/>COST (RC)</th>
+                          <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">FUEL<br/>ECONOMY<br/>( e )</th>
+                          <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BID PRICES<br/>PER.(2000KM)</th>
+                          <th colSpan={3} style={{ width: '20.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase bg-slate-50/50">DETAILS OF THE VEHICLE</th>
+                          <th colSpan={3} style={{ width: '21.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase bg-slate-50/50">VALUE OF THE BID SECURITY {formData.bidSecurityAmount || '5,000/-'}</th>
+                          <th rowSpan={2} style={{ width: '5.3%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">NO OF<br/>PAGES</th>
+                        </tr>
+
+                        <tr style={{ height: '24px' }}>
+                          <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">VEHICLE<br/>NO</th>
+                          <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">YEAR OF<br/>REGISTRA.</th>
+                          <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">VEHICLE<br/>TYPE</th>
+                          <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BANK /<br/>PIV</th>
+                          <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BOND<br/>NO:</th>
+                          <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BID BOND<br/>EXPIERD ON</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {Array.from({ length: Math.max((formData.bidders || []).length, 3) }).map((_, rIdx) => {
+                          const bidder = formData.bidders && formData.bidders[rIdx];
+                          return (
+                            <tr key={rIdx} style={{ height: (formData.bidders || []).length <= 3 ? '72px' : ((formData.bidders || []).length === 4 ? '58px' : '46px') }}>
+                              <td className="text-center align-middle font-normal" style={{ border: '1px solid #000' }}>
+                                {bidder ? (bidder?.offerNo || rIdx + 1) : ''}
+                              </td>
+                              <td className="p-1 align-middle text-left font-normal whitespace-pre-line" style={{ border: '1px solid #000' }}>
+                                {bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || ''}
+                              </td>
+                              <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'duplicateReceived') : ''}</td>
+                              <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'capitalCost') : ''}</td>
+                              <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'runningCost') : ''}</td>
+                              <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'fuelEconomy') : ''}</td>
+                              <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'bidPrices2000km') : ''}</td>
+                              <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'vehicleNo') : ''}</td>
+                              <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'yearOfRegistra') : ''}</td>
+                              <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'vehicleType') : ''}</td>
+                              <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                              <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
+                              <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'bidBondExpierdOn') : ''}</td>
+                              <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="grid grid-cols-12 gap-6 pt-2">
+                    <div className="col-span-7 space-y-2">
+                      <div className="font-bold text-[14px]">
+                        <span className="underline underline-offset-4">BOC OFFICIALS</span>
+                      </div>
+                      <table className="w-full border-none border-collapse text-[13px]">
+                        <thead>
+                          <tr>
+                            <th className="w-6"></th>
+                            <th className="text-left pb-1 font-bold">NAME</th>
+                            <th className="text-left pb-1 font-bold">DESIGNATION</th>
+                            <th className="text-left pb-1 font-bold">SIGNATURE</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {formData.committee.map((member, idx) => (
+                            <tr key={idx} style={{ height: '26px' }}>
+                              <td className="align-middle font-bold">{idx + 1}</td>
+                              <td className="align-middle font-bold pr-2">{member.name}</td>
+                              <td className="align-middle font-bold pr-2">{member.designation}</td>
+                              <td className="align-middle text-slate-700 font-normal">
+                                ..........................
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="col-span-5 space-y-2 text-[13.5px] font-bold pl-4 border-l border-slate-100">
+                      <div>Received...............Originals</div>
+                      <div>&................ Duplicates of the Tender.</div>
+                      <div className="pt-1">Name :..............................</div>
+                      <div>Designation :.........................</div>
+                      <div>Signature :...........................</div>
+                    </div>
+                  </div>
+
+                  <div className="text-right text-xs text-slate-600 mt-4">
+                    {formData.footerText || 'WPSII'}
+                  </div>
+                </div>
+              ) : (
+                /* === TEMPLATE 1: BUILDING RENTAL PREVIEW === */
+                <div>
+                  <div className="mb-6 space-y-3 text-[15px]">
+                    <div className="flex items-start">
+                      <span className="w-64 shrink-0 font-normal">Name of the Tender</span>
+                      <span className="w-8 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">{formData.tenderDescription || '[Tender Description]'}</span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-64 shrink-0 font-normal">Tender No.</span>
+                      <span className="w-8 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">{formData.spacedTenderNumber || formData.tenderNumber || '[Tender No]'}</span>
+                    </div>
+                    <div className="flex items-start">
+                      <span className="w-64 shrink-0 font-normal">Date & Time of the Opening</span>
+                      <span className="w-8 shrink-0 text-center font-normal">:</span>
+                      <span className="font-bold flex-1">
+                        {formData.openingDateFormatted || formatDotDate(formData.openingDate) || '[Date]'} - {formData.openingTime || '10.00 A.M.'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mb-6 overflow-hidden">
+                    <table
+                      className="w-full text-[13.5px] border-collapse"
+                      style={{ border: '1px solid #000', borderCollapse: 'collapse' }}
+                    >
+                      <thead>
+                        <tr style={{ height: '42px' }}>
+                          <th style={{ width: '7%', border: '1px solid #000', backgroundColor: '#ffffff' }}></th>
+                          {formData.tableColumns.map((col, idx) => {
+                            let colWidth = '23%';
+                            if (formData.tableColumns.length === 4) {
+                              if (idx === 0) colWidth = '38%';
+                              else if (idx === 1) colWidth = '17%';
+                              else if (idx === 2) colWidth = '17%';
+                              else if (idx === 3) colWidth = '21%';
+                            }
+                            return (
+                              <th
+                                key={idx}
+                                className="p-2 text-center font-bold italic align-middle"
+                                style={{ width: colWidth, border: '1px solid #000', backgroundColor: '#ffffff' }}
+                              >
+                                {col}
+                              </th>
+                            );
+                          })}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Array.from({ length: Math.max((formData.bidders || []).length, 3) }).map((_, rIdx) => {
+                          const bidder = formData.bidders && formData.bidders[rIdx];
+                          return (
+                            <tr key={rIdx} style={{ height: (formData.bidders || []).length <= 3 ? '75px' : ((formData.bidders || []).length === 4 ? '60px' : '48px') }}>
+                              <td className="text-center align-middle font-normal" style={{ border: '1px solid #000' }}>
+                                {bidder ? rIdx + 1 : ''}
+                              </td>
+                              {formData.tableColumns.map((_, cIdx) => {
+                                let cellVal = '';
+                                if (bidder) {
+                                  cellVal = getBidderFieldValue(bidder, `col_${cIdx}`, cIdx);
+                                }
+                                const isNumeric = /^[0-9,.]+(?:\s*(?:LKR|sqft|saft))?$/i.test(String(cellVal).trim());
+                                return (
+                                  <td
+                                    key={cIdx}
+                                    className={`p-2 align-middle font-normal whitespace-pre-line ${isNumeric ? 'text-right' : 'text-left'}`}
+                                    style={{ border: '1px solid #000' }}
+                                  >
+                                    {cellVal}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="space-y-3 text-[14.5px]">
+                    <div>
+                      <span className="font-bold text-[15px]">Tender Opening Committee:</span>
+                    </div>
+                    <table className="w-full border-none border-collapse text-[14px]">
+                      <thead>
+                        <tr>
+                          <th className="w-8"></th>
+                          <th className="text-left pb-2 w-72 font-bold italic">
+                            <span className="underline underline-offset-4">Name</span>
+                          </th>
+                          <th className="text-left pb-2 w-72 font-bold italic">
+                            <span className="underline underline-offset-4">Designation</span>
+                          </th>
+                          <th className="text-left pb-2 font-bold italic">
+                            <span className="underline underline-offset-4">Signature</span>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {formData.committee.map((member, idx) => (
+                          <tr key={idx} style={{ height: '32px' }}>
+                            <td className="align-middle font-bold italic text-slate-900">{idx + 1}.</td>
+                            <td className="align-middle font-bold italic text-slate-900 pr-4">{member.name}</td>
+                            <td className="align-middle font-bold italic text-slate-900 pr-4">{member.designation}</td>
+                            <td className="align-middle text-slate-700 font-normal">
+                              .......................................................
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+}
