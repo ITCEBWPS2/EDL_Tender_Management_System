@@ -13,6 +13,10 @@ router.use('/audits', require('./audits'));
 router.use('/notifications', require('./notifications'));
 router.use('/suppliers', require('./suppliers'));
 router.use('/tenders', require('./tenders'));
+
+const { protect, authorize } = require('../middleware/auth');
+const openingImportCtrl = require('../controllers/openingSheetImportController');
+router.get('/opening-sheet/template', protect, authorize(['clerk1', 'admin', 'super_admin']), openingImportCtrl.downloadImportTemplate);
 router.use('/access-rights', require('./accessRights'));
 router.use('/reports', require('./reports'));
 router.use('/report-sheets', require('./reportSheets'));

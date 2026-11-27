@@ -115,6 +115,39 @@ router.post(
   openingCtrl.exportAndSaveOpeningSheet
 );
 
+const openingImportCtrl = require('../controllers/openingSheetImportController');
+const excelUpload = require('../middleware/excelUpload');
+
+function handleExcelUpload(req, res, next) {
+  excelUpload.single('file')(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({ message: 'File size exceeds the 10 MB limit.' });
+      }
+      if (err.code === 'INVALID_FILE_TYPE' || err.status === 415) {
+        return res.status(415).json({ message: err.message || 'Invalid file type. Allowed: .xlsx, .xls, .csv' });
+      }
+      return res.status(err.status || 400).json({ message: err.message || 'File upload failed.' });
+    }
+    next();
+  });
+}
+
+router.post(
+  '/:id/opening-sheet/import-preview',
+  protect,
+  authorize(['clerk1', 'admin', 'super_admin']),
+  handleExcelUpload,
+  openingImportCtrl.previewImport
+);
+
+router.post(
+  '/:id/opening-sheet/import',
+  protect,
+  authorize(['clerk1', 'admin', 'super_admin']),
+  openingImportCtrl.confirmImport
+);
+
 // ── Bond Extension Letter Routes (Clerk 3 only: Bid Bond & Performance Bond) ───────────────
 // Permissions: clerk3, admin, super_admin. Others: 403 Forbidden.
 const bondExtendCtrl = require('../controllers/bondExtendController');

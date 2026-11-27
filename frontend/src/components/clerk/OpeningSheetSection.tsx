@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileSpreadsheet, Sparkles } from 'lucide-react';
+import { FileSpreadsheet, Sparkles, Upload } from 'lucide-react';
 import { Select } from '../ui/Select';
 import { OPENING_SHEET_OPTIONS, getOpeningSheetLabel } from '../../config/categoryOpeningSheetMap';
 
@@ -14,6 +14,7 @@ export interface OpeningSheetSectionProps {
   onApplySuggested?: () => void;
   isAutoSelected?: boolean;
   onOpenSheet?: () => void;
+  onImportSheet?: () => void;
   // Kept for backward compatibility with existing callers
   bidders?: any[];
   onBiddersChange?: (bidders: any[]) => void;
@@ -36,7 +37,8 @@ export function OpeningSheetSection({
   suggestedSheetType,
   onApplySuggested,
   isAutoSelected = false,
-  onOpenSheet
+  onOpenSheet,
+  onImportSheet
 }: OpeningSheetSectionProps) {
   const suggestedLabel = getOpeningSheetLabel(suggestedSheetType);
 
@@ -81,7 +83,7 @@ export function OpeningSheetSection({
             />
           </div>
 
-          <div className="flex-shrink-0">
+          <div className="flex-shrink-0 flex items-center gap-2">
             <button
               type="button"
               onClick={onOpenSheet}
@@ -91,6 +93,19 @@ export function OpeningSheetSection({
             >
               Open
             </button>
+
+            {onImportSheet && (
+              <button
+                type="button"
+                onClick={onImportSheet}
+                disabled={disabled || !openingSheetType}
+                title={!openingSheetType ? 'Select an opening sheet type first' : 'Import bidders from Excel / CSV'}
+                className="w-full sm:w-auto h-[42px] px-5 py-2.5 rounded-lg text-sm font-semibold tracking-wide text-[#8B0A2B] bg-white border border-[#8B0A2B] hover:bg-[#8B0A2B]/5 active:bg-[#8B0A2B]/10 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#8B0A2B]/40"
+              >
+                <Upload className="w-4 h-4" />
+                Import
+              </button>
+            )}
           </div>
         </div>
 

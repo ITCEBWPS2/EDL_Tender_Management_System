@@ -29,6 +29,7 @@ import {
   OPEN_OPENING_SHEET_IN_NEW_TAB
 } from '../../config/categoryOpeningSheetMap';
 import { OpeningSheetSection } from '../../components/clerk/OpeningSheetSection';
+import { OpeningSheetImportModal } from '../../components/clerk/OpeningSheetImportModal';
 import { SheetBidder } from '../../types/openingSheetEmbedded';
 import { BidBondTabs } from '../../components/clerk/BidBondTabs';
 import { BidBondItem } from '../../types/bidBond';
@@ -1064,6 +1065,9 @@ export function Clerk1TenderFormPage() {
     }
   }, [openingSheetType, sheetBidders, biddersByType, errors.openingSheetType]);
 
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importTenderId, setImportTenderId] = useState<string>('');
+
   // Handle Open button in Section 2
   const handleOpenOpeningSheet = useCallback(async () => {
     if (!openingSheetType) return;
@@ -1087,6 +1091,29 @@ export function Clerk1TenderFormPage() {
       navigate(`/clerk/clerk1/tenders/${activeId}/opening-sheet?template=${encodeURIComponent(openingSheetType)}`);
     }
   }, [id, openingSheetType, saveRecordInternal, navigate]);
+
+  // Handle Import button in Section 2
+  const handleOpenImportModal = useCallback(async () => {
+    if (!openingSheetType) return;
+
+    let activeId = id || currentRecordIdRef.current;
+
+    if (!activeId) {
+      const confirmSaveDraft = window.confirm(
+        'The tender will be saved as a draft before importing opening sheet data. Continue?'
+      );
+      if (!confirmSaveDraft) return;
+
+      const saved = await saveRecordInternal({ isDraft: true });
+      if (!saved) return;
+      activeId = saved._id || saved.id || currentRecordIdRef.current;
+    }
+
+    if (activeId) {
+      setImportTenderId(activeId);
+      setIsImportModalOpen(true);
+    }
+  }, [id, openingSheetType, saveRecordInternal]);
 
   // Handle Export of Opening Sheet & Save Versioned Document
   const handleExportOpeningSheet = useCallback(async (format: 'pdf' | 'docx' | 'xlsx' = 'pdf') => {
@@ -1753,6 +1780,7 @@ export function Clerk1TenderFormPage() {
             }
           }}
           onOpenSheet={handleOpenOpeningSheet}
+          onImportSheet={handleOpenImportModal}
         />
 
         {/* SECTION 3: Important Dates */}
@@ -2118,6 +2146,21 @@ export function Clerk1TenderFormPage() {
             </form>
           </div>
         </div>
+      )}
+      {isImportModalOpen && importTenderId && (
+        <OpeningSheetImportModal
+          isOpen={isImportModalOpen}
+          onClose={() => setIsImportModalOpen(false)}
+          tenderId={importTenderId}
+          sheetType={openingSheetType}
+          onImportSuccess={(count) => {
+            showToast(`Successfully imported ${count} row(s) into Opening Sheet.`, 'success');
+          }}
+          onOpenOpeningSheet={() => {
+            localStorage.setItem('last_selected_opening_tender', importTenderId);
+            navigate(`/clerk/clerk1/tenders/${importTenderId}/opening-sheet?template=${encodeURIComponent(openingSheetType)}`);
+          }}
+        />
       )}
     </div>
   );
