@@ -90,7 +90,7 @@ export function Clerk1TenderFormPage() {
           const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
           if (currentHasBidders) {
             const confirmChange = window.confirm(
-              `Category "${newCat}" suggests "${suggested}". Switch opening sheet type? (Existing bidders will be saved per type).`
+              'Changing the sheet type will reset the opening sheet data. Continue?'
             );
             if (!confirmChange) return;
           }
@@ -246,8 +246,8 @@ export function Clerk1TenderFormPage() {
     const trimmedSeq = tenderSeq.trim();
     const trimmedYear = tenderYear.trim();
 
-    // Only check if we have a valid positive integer and valid year
-    if (!trimmedSeq || !/^\d+$/.test(trimmedSeq) || parseInt(trimmedSeq, 10) < 1 || !/^\d{4}$/.test(trimmedYear)) {
+    // Only check if we have digits and a valid 4-digit year
+    if (!trimmedSeq || !/^\d+$/.test(trimmedSeq) || !/^\d{4}$/.test(trimmedYear)) {
       setDuplicateError(null);
       return;
     }
@@ -339,16 +339,24 @@ export function Clerk1TenderFormPage() {
       const data = await res.json().catch(() => ({}));
 
       // Parse stored tender number: WPSII / {T|Q} / {yyyy} / {xxxx}
-      const tenderStr = data.tenderNumber || data.tender_number || '';
-      const match = tenderStr.match(/^WPSII\s*\/\s*([TQ])\s*\/\s*(\d{4})\s*\/\s*(\d+)$/i);
-      if (match) {
-        setTenderType(match[1].toUpperCase() as 'T' | 'Q');
+      const tenderStr = (data.tenderNumber || data.tender_number || '').trim();
+      const parts = tenderStr.split('/').map((p: string) => p.trim());
+      if (parts.length >= 4 && parts[0].toUpperCase() === 'WPSII' && ['T', 'Q'].includes(parts[1].toUpperCase())) {
+        setTenderType(parts[1].toUpperCase() as 'T' | 'Q');
         setTypeSelected(true);
-        setTenderYear(match[2]);
-        setTenderSeq(match[3]);
+        setTenderYear(parts[2]);
+        setTenderSeq(parts[3]);
       } else {
-        // Fallback if record was created outside Clerk 1 format
-        setTenderSeq(tenderStr);
+        const match = tenderStr.match(/^WPSII\s*\/\s*([TQ])\s*\/\s*(\d{4})\s*\/\s*(\d+)$/i);
+        if (match) {
+          setTenderType(match[1].toUpperCase() as 'T' | 'Q');
+          setTypeSelected(true);
+          setTenderYear(match[2]);
+          setTenderSeq(match[3]);
+        } else {
+          // Fallback if record was created outside Clerk 1 format
+          setTenderSeq(tenderStr);
+        }
       }
 
       setPlCode((data.plCode || data.pl_code || '').toUpperCase());
@@ -733,10 +741,10 @@ export function Clerk1TenderFormPage() {
 
     if (!tenderSeq.trim()) {
       newErrors.tenderSeq = 'Sequence number is required';
-    } else if (!/^\d+$/.test(tenderSeq.trim()) || parseInt(tenderSeq.trim(), 10) < 1) {
-      newErrors.tenderSeq = 'Sequence number must be a whole number >= 1 with digits only';
-    } else if (tenderSeq.trim().length > 1 && tenderSeq.trim().startsWith('0')) {
-      newErrors.tenderSeq = 'Sequence number must not have zero-padding (e.g. 5 instead of 05)';
+    } else if (!/^\d+$/.test(tenderSeq.trim())) {
+      newErrors.tenderSeq = 'Sequence number must contain digits only';
+    } else if (tenderSeq.trim().length > 6) {
+      newErrors.tenderSeq = 'Sequence number must not exceed 6 digits';
     }
 
     if (duplicateError) {
@@ -1039,7 +1047,7 @@ export function Clerk1TenderFormPage() {
     const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
     if (currentHasBidders) {
       const confirmSwitch = window.confirm(
-        'Switching the opening sheet type will keep your entered bidders in memory for this type. Continue?'
+        'Changing the sheet type will reset the opening sheet data. Continue?'
       );
       if (!confirmSwitch) return;
     }
@@ -1077,7 +1085,7 @@ export function Clerk1TenderFormPage() {
     // In Add mode (no ID yet): run Save Draft with confirmation dialog
     if (!activeId) {
       const confirmSaveDraft = window.confirm(
-        'A tender ID is required to open the official opening sheet. Save this tender as a draft now and continue?'
+        'The tender will be saved as a draft before opening the sheet. Continue?'
       );
       if (!confirmSaveDraft) return;
 
@@ -1085,19 +1093,18 @@ export function Clerk1TenderFormPage() {
       if (!saved) return;
       activeId = saved._id || saved.id || currentRecordIdRef.current;
     } else if (isDirty) {
-      // In Edit mode with unsaved changes: offer Save Draft & Open / Open without saving / Cancel
+      // In Edit mode with unsaved changes: update the draft so latest values sync to opening sheet
       const choice = window.confirm(
-        'You have unsaved changes in this tender form.\n\nClick OK to Save Draft and open the official sheet.\nClick Cancel to choose whether to open without saving.'
+        'The tender has unsaved changes. Save tender draft and open the official sheet?'
       );
       if (choice) {
         const saved = await saveRecordInternal({ isDraft: true });
         if (!saved) return;
-      } else {
-        const proceedUnsaved = window.confirm(
-          'Open the official opening sheet without saving your recent tender form changes?'
-        );
-        if (!proceedUnsaved) return;
+        activeId = saved._id || saved.id || activeId;
       }
+    } else {
+      // Even if not dirty, ensure the latest linked sheet is saved/synced
+      await saveRecordInternal({ isDraft: true, isAutoSave: true }).catch(() => null);
     }
 
     if (activeId) {
@@ -1581,13 +1588,12 @@ export function Clerk1TenderFormPage() {
                   <input
                     type="text"
                     inputMode="numeric"
+                    maxLength={6}
                     disabled={isEdit}
                     value={seqLoading ? '' : tenderSeq}
                     onChange={(e) => {
-                      // Whole number >= 1, digits only
-                      const val = e.target.value.replace(/\D/g, '');
-                      // Strip leading zeros if user typed e.g. 05 -> 5 (or allow typing nothing)
-                      const cleanVal = val.replace(/^0+/, '');
+                      // Keep digits only, max 6, preserve leading zeros exactly as typed
+                      const cleanVal = e.target.value.replace(/\D/g, '').slice(0, 6);
                       setTenderSeq(cleanVal);
                       if (errors.tenderSeq) {
                         setErrors(prev => {
@@ -1597,7 +1603,7 @@ export function Clerk1TenderFormPage() {
                         });
                       }
                     }}
-                    placeholder={!typeSelected && !isEdit ? 'xxxx' : seqLoading ? '' : 'No.'}
+                    placeholder="xxxx"
                     className={`w-24 px-2.5 py-1.5 text-sm border rounded text-center font-medium focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none ${
                       isEdit
                         ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'

@@ -330,6 +330,20 @@ async function getMergedOpeningSheetData(tenderId) {
     bidders: bidders,
     generatedBy: saved?.generated_by || '',
     generatedAt: saved?.generated_at || null,
+    overriddenFields: saved?.overridden_fields || [],
+    lastSyncedValues: saved?.last_synced_values || {
+      tenderNumber: tender.tender_number || '',
+      tenderDescription: tender.description || '',
+      openingDate: tender.bid_open_date || null,
+      sheetType: sheetType
+    },
+    tenderDetails: {
+      tenderNumber: tender.tender_number || '',
+      description: tender.description || '',
+      bidOpenDate: tender.bid_open_date || null,
+      category: tender.category || '',
+      openingSheetType: tender.opening_sheet_type || ''
+    },
     isSaved: Boolean(saved)
   };
 }
@@ -387,7 +401,8 @@ exports.saveOpeningSheet = async (req, res, next) => {
       rowCount,
       lotCount,
       committee,
-      bidders
+      bidders,
+      overriddenFields
     } = req.body;
 
     // 1. Sheet Type validation
@@ -532,6 +547,14 @@ exports.saveOpeningSheet = async (req, res, next) => {
       orientation: 'landscape',
       committee: cleanedCommittee,
       bidders: Array.isArray(bidders) ? bidders : [],
+      overridden_fields: Array.isArray(overriddenFields) ? overriddenFields : [],
+      last_synced_values: {
+        tender_number: tender.tender_number || '',
+        tender_description: tender.description || '',
+        opening_date: tender.bid_open_date || null,
+        sheet_type: validSheetType
+      },
+      updated_by: req.user?._id || null,
       generated_by: req.user?.email || req.user?.name || 'Clerk 1',
       generated_at: new Date()
     };

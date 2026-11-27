@@ -246,11 +246,19 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
       setFullRecord(rec);
 
       // Populate Part 1
-      const numMatch = rec.tenderNumber ? rec.tenderNumber.match(/^WPSII\/([TQ])\/(\d{4})\/(\d+)$/) : null;
-      if (numMatch) {
-        setTenderType(numMatch[1] as 'T' | 'Q');
-        setTenderYear(numMatch[2]);
-        setTenderSeq(numMatch[3]);
+      const tenderStr = (rec.tenderNumber || '').trim();
+      const parts = tenderStr.split('/').map(p => p.trim());
+      if (parts.length >= 4 && parts[0].toUpperCase() === 'WPSII' && ['T', 'Q'].includes(parts[1].toUpperCase())) {
+        setTenderType(parts[1].toUpperCase() as 'T' | 'Q');
+        setTenderYear(parts[2]);
+        setTenderSeq(parts[3]);
+      } else {
+        const numMatch = rec.tenderNumber ? rec.tenderNumber.match(/^WPSII\/([TQ])\/(\d{4})\/(\d+)$/i) : null;
+        if (numMatch) {
+          setTenderType(numMatch[1] as 'T' | 'Q');
+          setTenderYear(numMatch[2]);
+          setTenderSeq(numMatch[3]);
+        }
       }
       setPlCode(rec.plCode || '');
       setRelevantTo(rec.relevantTo || '');

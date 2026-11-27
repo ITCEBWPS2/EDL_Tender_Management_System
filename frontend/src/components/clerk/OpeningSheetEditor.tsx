@@ -13,6 +13,7 @@ import {
   Copy,
   Layers,
   Search,
+  Lock,
   ChevronDown,
   ChevronUp,
   ArrowUp,
@@ -68,6 +69,20 @@ interface OpeningSheetData {
   committee: CommitteeMember[];
   tecCommitteeFallback?: CommitteeMember[];
   bidders: any[];
+  overriddenFields?: string[];
+  lastSyncedValues?: {
+    tenderNumber?: string;
+    tenderDescription?: string;
+    openingDate?: string | null;
+    sheetType?: string;
+  };
+  tenderDetails?: {
+    tenderNumber?: string;
+    description?: string;
+    bidOpenDate?: string | null;
+    category?: string;
+    openingSheetType?: string;
+  };
   generatedBy?: string;
   generatedAt?: string | null;
   isSaved?: boolean;
@@ -293,6 +308,20 @@ export function OpeningSheetEditor({
 
   // Template switch handler
   const handleSheetTypeChange = (newType: 'building_rental' | 'vehicle_hiring' | 'security_services' | 'janitorial_services' | 'materials_supply' | 'lot_wise_bids' | 'poles_supply') => {
+    if (!formData) return;
+    if (formData.sheetType === newType) return;
+
+    const hasBidderData = Array.isArray(formData.bidders) && formData.bidders.some(b =>
+      (b.name && String(b.name).trim()) ||
+      (b.address && String(b.address).trim()) ||
+      (b.values && Object.values(b.values).some(v => String(v).trim()))
+    );
+
+    if (hasBidderData) {
+      const confirmChange = window.confirm('Changing the sheet type will reset the opening sheet data. Continue?');
+      if (!confirmChange) return;
+    }
+
     setFormData(prev => {
       if (!prev) return prev;
       // Check if user has manually edited sheetDescription away from default/tender description
@@ -979,6 +1008,15 @@ export function OpeningSheetEditor({
               ? ''
               : (formData.sheetType === 'security_services' ? 'RS.70,000.00' : '5,000/-'))));
 
+      const overriddenSet = new Set<string>(formData.overriddenFields || []);
+      if (formData.sheetDescription && formData.sheetDescription !== formData.tenderDescription) {
+        overriddenSet.add('tender_description');
+      }
+      if (formData.openingDate && formData.tenderDetails?.bidOpenDate &&
+          toDateInputString(formData.openingDate) !== toDateInputString(formData.tenderDetails.bidOpenDate)) {
+        overriddenSet.add('opening_date');
+      }
+
       const payload = {
         sheetType: formData.sheetType,
         bidSecurityAmount: formData.bidSecurityAmount !== undefined ? formData.bidSecurityAmount : defaultSec,
@@ -996,7 +1034,8 @@ export function OpeningSheetEditor({
         rowCount: formData.rowCount,
         lotCount: formData.lotCount || 6,
         committee: formData.committee,
-        bidders: formData.bidders
+        bidders: formData.bidders,
+        overriddenFields: Array.from(overriddenSet)
       };
 
       const res = await apiFetch(`/api/tenders/${effectiveId}/opening-sheet`, {
@@ -1442,7 +1481,13 @@ export function OpeningSheetEditor({
 
             {/* Read-only Tender Reference Fields */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Tender Number</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  Tender Number
+                </label>
+                <span className="text-[11px] text-slate-400 font-medium">From tender</span>
+              </div>
               <input
                 type="text"
                 readOnly
@@ -1450,6 +1495,34 @@ export function OpeningSheetEditor({
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 text-xs font-mono select-all cursor-not-allowed"
               />
             </div>
+
+            {/* Notice if tender description changed in Add/Edit Tender */}
+            {formData.tenderDetails?.description &&
+             formData.tenderDetails.description.trim() !== (formData.tenderDescription || '').trim() && (
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center justify-between gap-2 shadow-sm animate-in fade-in">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>Tender description changed in the tender. Use the new value?</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newDesc = formData.tenderDetails?.description || '';
+                    setFormData(prev => {
+                      if (!prev) return prev;
+                      return {
+                        ...prev,
+                        tenderDescription: newDesc,
+                        sheetDescription: (isPoles || isJanitorial || isMaterials || isLotWise) ? prev.sheetDescription : newDesc
+                      };
+                    });
+                  }}
+                  className="px-2.5 py-1 text-xs font-bold text-white bg-[#8B0A2B] hover:bg-[#6b0720] rounded shadow-sm shrink-0 cursor-pointer transition"
+                >
+                  Use tender value
+                </button>
+              </div>
+            )}
 
             {/* Description of the Tender: Editable for Poles Supply, Janitorial Services, Materials Supply & Lot-wise Bids with quick actions */}
             {(isPoles || isJanitorial || isMaterials || isLotWise) ? (
@@ -1462,7 +1535,7 @@ export function OpeningSheetEditor({
                       onClick={() => setFormData(prev => prev ? { ...prev, sheetDescription: prev.tenderDescription || '' } : prev)}
                       className="text-[#8B0A2B] hover:underline"
                     >
-                      Use tender's original description
+                      Use tender value
                     </button>
                     <span className="text-slate-300">|</span>
                     <button
@@ -1513,8 +1586,20 @@ export function OpeningSheetEditor({
             {/* Editable Opening Date & Time */}
             <div className="grid grid-cols-2 gap-3">
               <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs font-semibold text-slate-700">Opening Date</span>
+                  {formData.tenderDetails?.bidOpenDate &&
+                   toDateInputString(formData.tenderDetails.bidOpenDate) !== toDateInputString(formData.openingDate) && (
+                    <button
+                      type="button"
+                      onClick={() => handleDateChange(toDateInputString(formData.tenderDetails?.bidOpenDate))}
+                      className="text-[11px] font-semibold text-[#8B0A2B] hover:underline"
+                    >
+                      Use tender date ({formatDotDate(formData.tenderDetails.bidOpenDate)})
+                    </button>
+                  )}
+                </div>
                 <DatePicker
-                  label="Opening Date"
                   value={toDateInputString(formData.openingDate)}
                   onChange={(e) => handleDateChange(e.target.value)}
                 />

@@ -131,6 +131,21 @@ const tenderOpeningSheetSchema = new mongoose.Schema(
       default: '',
       trim: true
     },
+    overridden_fields: {
+      type: [String],
+      default: []
+    },
+    last_synced_values: {
+      tender_number: { type: String, default: '' },
+      tender_description: { type: String, default: '' },
+      opening_date: { type: Date, default: null },
+      sheet_type: { type: String, default: '' }
+    },
+    updated_by: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
     generated_by: {
       type: String,
       default: ''

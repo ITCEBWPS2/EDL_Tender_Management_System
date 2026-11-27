@@ -159,16 +159,14 @@ export function TenderInfoSection({
               <input
                 type="text"
                 inputMode="numeric"
+                maxLength={6}
                 disabled={disabled || isEdit}
                 value={seqLoading ? '' : tenderSeq}
                 onChange={(e) => {
-                  let cleanVal = e.target.value.replace(/\D/g, '');
-                  if (cleanVal.length > 6) {
-                    cleanVal = cleanVal.slice(0, 6);
-                  }
+                  let cleanVal = e.target.value.replace(/\D/g, '').slice(0, 6);
                   onTenderSeqChange(cleanVal);
                 }}
-                placeholder={!typeSelected && !isEdit ? 'xxxx' : seqLoading ? '' : 'No.'}
+                placeholder="xxxx"
                 className={`w-24 px-2.5 py-1.5 text-sm border rounded text-center font-medium focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none ${
                   isEdit
                     ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
@@ -189,9 +187,6 @@ export function TenderInfoSection({
                   <Loader2 className="w-3 h-3 animate-spin text-slate-400" />
                 </span>
               )}
-              <span className="text-[11px] text-slate-400 block mt-1">
-                Leading zeros are allowed (e.g. 056 or 0056)
-              </span>
             </div>
 
             {!isEdit && seqError && onRetryNextNumber && (

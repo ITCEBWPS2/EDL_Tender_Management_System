@@ -17,6 +17,115 @@ const { isPlCodeRequired } = require('../utils/plCodeRule');
 const { sendBecCommitteeEmails } = require('../utils/becEmailService');
 const Committee = require('../models/Committee');
 const TenderOpeningSheet = require('../models/TenderOpeningSheet');
+const Staff = require('../models/Staff');
+const openingConfig = require('../config/openingSheetConfig');
+
+async function lookupStaffDesignation(name) {
+  if (!name || typeof name !== 'string') return '';
+  const clean = name.trim();
+  if (!clean) return '';
+  const found = await Staff.findOne({
+    name: { $regex: new RegExp(`^${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+  });
+  return found?.designation || '';
+}
+
+async function syncLinkedOpeningSheet(record, user, explicitOpData = null) {
+  const sheetType = record.opening_sheet_type;
+  if (!sheetType) return;
+
+  try {
+    let sheet = await TenderOpeningSheet.findOne({ tender_id: record._id });
+    const tplConfig = openingConfig.TEMPLATES[sheetType] || openingConfig.TEMPLATES.building_rental;
+    const opData = explicitOpData || record.opening_sheet_data || {};
+    const inputBidders = Array.isArray(opData.bidders) ? opData.bidders : (Array.isArray(record.bidders) ? record.bidders : []);
+
+    if (!sheet) {
+      const committee = [];
+      const tecList = [
+        record.tec_chairman,
+        record.tec_member1,
+        record.tec_member2,
+        record.tec_member3
+      ].filter(Boolean);
+
+      for (let i = 0; i < tecList.length; i++) {
+        const name = tecList[i];
+        const designation = await lookupStaffDesignation(name);
+        committee.push({ name, designation, order: i + 1 });
+      }
+
+      sheet = new TenderOpeningSheet({
+        tender_id: record._id,
+        sheet_type: sheetType,
+        opening_date: record.bid_open_date || null,
+        opening_time: tplConfig.defaultOpeningTime || openingConfig.defaultOpeningTime || '10.00 A.M.',
+        table_columns: tplConfig.defaultColumns || openingConfig.defaultColumns,
+        row_count: inputBidders.length > 0 ? inputBidders.length : (tplConfig.defaultRowCount || 3),
+        committee: committee.length > 0 ? committee : (tplConfig.defaultCommittee || []),
+        bidders: inputBidders,
+        overridden_fields: [],
+        last_synced_values: {
+          tender_number: record.tender_number || '',
+          tender_description: record.description || '',
+          opening_date: record.bid_open_date || null,
+          sheet_type: sheetType
+        },
+        updated_by: user?._id || null
+      });
+      await sheet.save();
+    } else {
+      const overridden = sheet.overridden_fields || [];
+
+      if (sheet.sheet_type !== sheetType) {
+        sheet.sheet_type = sheetType;
+        if (!overridden.includes('table_columns')) {
+          sheet.table_columns = tplConfig.defaultColumns || openingConfig.defaultColumns;
+        }
+      }
+
+      if (!overridden.includes('opening_date') && record.bid_open_date) {
+        sheet.opening_date = record.bid_open_date;
+      }
+
+      if (!overridden.includes('committee')) {
+        const tecList = [
+          record.tec_chairman,
+          record.tec_member1,
+          record.tec_member2,
+          record.tec_member3
+        ].filter(Boolean);
+
+        if (tecList.length > 0 && (!sheet.committee || sheet.committee.length === 0 || sheet.committee.every(m => !m.name))) {
+          const committee = [];
+          for (let i = 0; i < tecList.length; i++) {
+            const name = tecList[i];
+            const designation = await lookupStaffDesignation(name);
+            committee.push({ name, designation, order: i + 1 });
+          }
+          sheet.committee = committee;
+        }
+      }
+
+      if (explicitOpData && Array.isArray(explicitOpData.bidders) && explicitOpData.bidders.length > 0) {
+        sheet.bidders = explicitOpData.bidders;
+        sheet.row_count = explicitOpData.bidders.length;
+      }
+
+      sheet.last_synced_values = {
+        tender_number: record.tender_number || '',
+        tender_description: record.description || '',
+        opening_date: record.bid_open_date || null,
+        sheet_type: sheetType
+      };
+      sheet.updated_by = user?._id || null;
+
+      await sheet.save();
+    }
+  } catch (sheetSyncErr) {
+    console.error('[OpeningSheet Sync Error]:', sheetSyncErr.message);
+  }
+}
 
 const UPLOAD_ROOT = path.join(
   __dirname,
@@ -957,26 +1066,9 @@ exports.create = async (
         insertData
       );
 
-    // Synchronize TenderOpeningSheet if opening sheet data or type is provided
-    if (insertData.opening_sheet_type || insertData.opening_sheet_data) {
-      try {
-        const opData = insertData.opening_sheet_data || {};
-        await TenderOpeningSheet.findOneAndUpdate(
-          { tender_id: record._id },
-          {
-            $set: {
-              tender_id: record._id,
-              sheet_type: insertData.opening_sheet_type || opData.sheetType || '',
-              bidders: Array.isArray(opData.bidders) ? opData.bidders : [],
-              row_count: Array.isArray(opData.bidders) ? opData.bidders.length : 0,
-              updated_by: req.user?._id || null
-            }
-          },
-          { upsert: true, new: true, setDefaultsOnInsert: true }
-        );
-      } catch (sheetSyncErr) {
-        console.error('[OpeningSheet Sync Error on create]:', sheetSyncErr.message);
-      }
+    // Automatically create or synchronize linked TenderOpeningSheet
+    if (record.opening_sheet_type) {
+      await syncLinkedOpeningSheet(record, req.user, insertData.opening_sheet_data);
     }
 
     const item =
@@ -1271,27 +1363,9 @@ exports.update = async (
     const updated =
       await record.save();
 
-    // Synchronize TenderOpeningSheet if opening sheet data or type is updated
-    if (updates.opening_sheet_type !== undefined || updates.opening_sheet_data !== undefined) {
-      try {
-        const sheetType = updates.opening_sheet_type || updated.opening_sheet_type || '';
-        const opData = updates.opening_sheet_data || updated.opening_sheet_data || {};
-        await TenderOpeningSheet.findOneAndUpdate(
-          { tender_id: updated._id },
-          {
-            $set: {
-              tender_id: updated._id,
-              sheet_type: sheetType,
-              bidders: Array.isArray(opData.bidders) ? opData.bidders : [],
-              row_count: Array.isArray(opData.bidders) ? opData.bidders.length : 0,
-              updated_by: req.user?._id || null
-            }
-          },
-          { upsert: true, new: true, setDefaultsOnInsert: true }
-        );
-      } catch (sheetSyncErr) {
-        console.error('[OpeningSheet Sync Error on update]:', sheetSyncErr.message);
-      }
+    // Automatically update or synchronize linked TenderOpeningSheet
+    if (updated.opening_sheet_type) {
+      await syncLinkedOpeningSheet(updated, req.user, updates.opening_sheet_data);
     }
 
     const docs =

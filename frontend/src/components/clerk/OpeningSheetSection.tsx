@@ -84,15 +84,16 @@ export function OpeningSheetSection({
           </div>
 
           <div className="flex-shrink-0 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onOpenSheet}
-              disabled={disabled || !openingSheetType}
-              title={!openingSheetType ? 'Please select an Opening Sheet Type first' : 'Open Opening Sheet Editor'}
-              className="w-full sm:w-auto h-[42px] px-6 py-2.5 rounded-lg text-sm font-semibold tracking-wide text-white bg-[#8B0A2B] hover:bg-[#6b0720] active:bg-[#520518] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#8B0A2B] shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#8B0A2B]/40"
-            >
-              Open
-            </button>
+            <div title={!openingSheetType ? 'Please select an Opening Sheet Type first' : 'Open Opening Sheet Editor'} className="inline-block">
+              <button
+                type="button"
+                onClick={onOpenSheet}
+                disabled={disabled || !openingSheetType}
+                className="w-full sm:w-auto h-[42px] px-6 py-2.5 rounded-lg text-sm font-semibold tracking-wide text-white bg-[#8B0A2B] hover:bg-[#6b0720] active:bg-[#520518] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#8B0A2B] shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#8B0A2B]/40"
+              >
+                Open
+              </button>
+            </div>
 
             {onImportSheet && (
               <button
