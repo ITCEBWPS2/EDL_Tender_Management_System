@@ -496,6 +496,8 @@ export function Clerk1TenderFormPage() {
       setServerError(err.message || 'Failed to load tender record');
     } finally {
       setIsLoading(false);
+      setIsDirty(false);
+      isFormInitializedRef.current = false;
     }
   }, [id, isEdit]);
 
@@ -671,11 +673,15 @@ export function Clerk1TenderFormPage() {
   }, [sheetBidders, isLoading]);
 
   // Track dirty changes for unsaved warning and autosave
+  const isFormInitializedRef = useRef<boolean>(false);
   useEffect(() => {
-    // If not initial load
-    if (!isLoading) {
-      setIsDirty(true);
+    // If loading or still initializing on mount/load, skip marking dirty
+    if (isLoading) return;
+    if (!isFormInitializedRef.current) {
+      isFormInitializedRef.current = true;
+      return;
     }
+    setIsDirty(true);
   }, [
     tenderType, tenderYear, tenderSeq, plCode, relevantTo, category, description,
     openingSheetType, openingSheetRemarks, sheetBidders,
@@ -1084,30 +1090,6 @@ export function Clerk1TenderFormPage() {
   const [importTenderId, setImportTenderId] = useState<string>('');
   const [isOpeningSheetActionRunning, setIsOpeningSheetActionRunning] = useState(false);
 
-  // Section 1 completion condition for opening sheet: Tender Number + Description must be provided
-  const isSection1CompleteForOpening = Boolean(
-    tenderType &&
-    tenderSeq.trim() &&
-    /^\d+$/.test(tenderSeq.trim()) &&
-    description.trim()
-  );
-
-  const canOpenOpeningSheet = Boolean(
-    openingSheetType &&
-    isSection1CompleteForOpening &&
-    !seqLoading &&
-    !isCheckingDuplicate &&
-    !duplicateError
-  );
-
-  const openDisabledReason = !openingSheetType
-    ? 'Select an Opening Sheet Type first'
-    : !isSection1CompleteForOpening
-    ? 'Enter the Tender Number and Description first so the opening sheet uses them'
-    : duplicateError
-    ? duplicateError
-    : '';
-
   // Scroll to Section 2 if returned from opening sheet or with returnTo query param
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -1121,7 +1103,27 @@ export function Clerk1TenderFormPage() {
 
   // Handle Open button in Section 2
   const handleOpenOpeningSheet = useCallback(async () => {
-    if (!openingSheetType || !isSection1CompleteForOpening || isOpeningSheetActionRunning) return;
+    if (!openingSheetType) {
+      setErrors(prev => ({ ...prev, openingSheetType: 'Select a category / opening sheet type first' }));
+      return;
+    }
+    if (isOpeningSheetActionRunning) return;
+
+    // Check draft validation before saving
+    if (!validateDraft()) {
+      const errValues = Object.values(errors).filter(Boolean);
+      const errMsg = errValues.length > 0 ? errValues.join('. ') : 'Please correct the invalid field before opening the sheet.';
+      setServerError(`Cannot save draft: ${errMsg}`);
+      const firstErrKey = Object.keys(errors)[0];
+      if (firstErrKey) {
+        const el = document.querySelector(`[name="${firstErrKey}"]`) as HTMLElement;
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus?.();
+        }
+      }
+      return;
+    }
 
     setIsOpeningSheetActionRunning(true);
     let activeId = id || currentRecordIdRef.current;
@@ -1130,7 +1132,7 @@ export function Clerk1TenderFormPage() {
       // In Add mode (no ID yet): run Save Draft with confirmation dialog
       if (!activeId) {
         const confirmSaveDraft = window.confirm(
-          'The tender will be saved as a draft with the entered Tender Number and Description before opening the sheet. Continue?'
+          'The tender will be saved as a draft before opening the sheet. Continue?'
         );
         if (!confirmSaveDraft) {
           setIsOpeningSheetActionRunning(false);
@@ -1147,36 +1149,38 @@ export function Clerk1TenderFormPage() {
           sessionStorage.setItem('active_tender_draft_id', activeId);
           navigate(`/clerk/clerk1/tenders/edit/${activeId}`, { replace: true });
         }
-      } else if (isDirty) {
-        // In Edit mode with unsaved changes: update the draft so latest values sync to opening sheet
-        const choice = window.confirm(
-          'The tender has unsaved changes. Save tender draft and open the official sheet?'
-        );
-        if (choice) {
-          const saved = await saveRecordInternal({ isDraft: true });
-          if (!saved) {
-            setIsOpeningSheetActionRunning(false);
-            return;
-          }
-          activeId = saved._id || saved.id || activeId;
-        }
       } else {
-        // Even if not dirty, ensure the latest linked sheet is saved/synced
+        // If the tender is already saved, save the latest values and navigate
         await saveRecordInternal({ isDraft: true, isAutoSave: true }).catch(() => null);
       }
 
       if (activeId) {
         localStorage.setItem('last_selected_opening_tender', activeId);
         navigate(`/clerk/clerk1/tenders/${activeId}/opening-sheet?template=${encodeURIComponent(openingSheetType)}`);
+      } else {
+        setServerError('Could not resolve tender ID to open the opening sheet.');
       }
+    } catch (err: any) {
+      setServerError(err?.message || 'Failed to open opening sheet.');
     } finally {
       setIsOpeningSheetActionRunning(false);
     }
-  }, [id, openingSheetType, isSection1CompleteForOpening, isOpeningSheetActionRunning, isDirty, saveRecordInternal, navigate]);
+  }, [id, openingSheetType, isOpeningSheetActionRunning, validateDraft, errors, saveRecordInternal, navigate]);
 
   // Handle Import button in Section 2
   const handleOpenImportModal = useCallback(async () => {
-    if (!openingSheetType || !isSection1CompleteForOpening || isOpeningSheetActionRunning) return;
+    if (!openingSheetType) {
+      setErrors(prev => ({ ...prev, openingSheetType: 'Select a category / opening sheet type first' }));
+      return;
+    }
+    if (isOpeningSheetActionRunning) return;
+
+    if (!validateDraft()) {
+      const errValues = Object.values(errors).filter(Boolean);
+      const errMsg = errValues.length > 0 ? errValues.join('. ') : 'Please correct the invalid field before importing.';
+      setServerError(`Cannot save draft: ${errMsg}`);
+      return;
+    }
 
     setIsOpeningSheetActionRunning(true);
     let activeId = id || currentRecordIdRef.current;
@@ -1184,7 +1188,7 @@ export function Clerk1TenderFormPage() {
     try {
       if (!activeId) {
         const confirmSaveDraft = window.confirm(
-          'A tender record must be saved before importing opening sheet data. Save this tender as a draft now and continue?'
+          'A tender ID is required to import opening sheet data. Save this tender as a draft now and continue?'
         );
         if (!confirmSaveDraft) {
           setIsOpeningSheetActionRunning(false);
@@ -1201,28 +1205,22 @@ export function Clerk1TenderFormPage() {
           sessionStorage.setItem('active_tender_draft_id', activeId);
           navigate(`/clerk/clerk1/tenders/edit/${activeId}`, { replace: true });
         }
-      } else if (isDirty) {
-        const choice = window.confirm(
-          'You have unsaved changes in this tender form.\n\nClick OK to Save Draft before importing.\nClick Cancel to proceed without saving.'
-        );
-        if (choice) {
-          const saved = await saveRecordInternal({ isDraft: true });
-          if (!saved) {
-            setIsOpeningSheetActionRunning(false);
-            return;
-          }
-          activeId = saved._id || saved.id || activeId;
-        }
+      } else {
+        await saveRecordInternal({ isDraft: true, isAutoSave: true }).catch(() => null);
       }
 
       if (activeId) {
         setImportTenderId(activeId);
         setIsImportModalOpen(true);
+      } else {
+        setServerError('Could not resolve tender ID to import opening sheet.');
       }
+    } catch (err: any) {
+      setServerError(err?.message || 'Failed to open import modal.');
     } finally {
       setIsOpeningSheetActionRunning(false);
     }
-  }, [id, openingSheetType, isSection1CompleteForOpening, isOpeningSheetActionRunning, isDirty, saveRecordInternal, navigate]);
+  }, [id, openingSheetType, isOpeningSheetActionRunning, validateDraft, errors, saveRecordInternal, navigate]);
 
   // Handle Export of Opening Sheet & Save Versioned Document
   const handleExportOpeningSheet = useCallback(async (format: 'pdf' | 'docx' | 'xlsx' = 'pdf') => {
@@ -1878,8 +1876,8 @@ export function Clerk1TenderFormPage() {
           openingSheetType={openingSheetType}
           onOpeningSheetTypeChange={handleOpeningSheetTypeSelection}
           disabled={isReadOnlyStage}
-          canOpen={canOpenOpeningSheet}
-          openDisabledReason={openDisabledReason}
+          canOpen={Boolean(openingSheetType)}
+          openDisabledReason="Select a category / opening sheet type first"
           isOpening={isOpeningSheetActionRunning}
           error={errors.openingSheetType}
           isOverridden={openingSheetOverridden}

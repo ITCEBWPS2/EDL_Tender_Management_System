@@ -297,6 +297,15 @@ async function getMergedOpeningSheetData(tenderId) {
     const subject = tender.description || 'unserviceable items';
     const unitName = tender.relevant_to || tender.province || 'WPS II';
     defaultSheetDescription = `Opening Schedule for ${subject} in ${unitName}`;
+  } else if (sheetType === 'security_services') {
+    const unitName = tender.relevant_to || tender.province || 'WPS II';
+    defaultSheetDescription = tender.description || `Providing of Security Services to ${unitName}`;
+  } else if (sheetType === 'building_rental') {
+    const unitName = tender.relevant_to || tender.province || 'WPS II';
+    defaultSheetDescription = tender.description || `Opening Schedule for Building Rental in ${unitName}`;
+  } else if (sheetType === 'vehicle_hiring') {
+    const unitName = tender.relevant_to || tender.province || 'WPS II';
+    defaultSheetDescription = tender.description || `Opening Schedule for Vehicle Hiring in ${unitName}`;
   }
   const sheetDescription = saved?.sheet_description && saved.sheet_description.trim()
     ? saved.sheet_description.trim()
@@ -313,7 +322,7 @@ async function getMergedOpeningSheetData(tenderId) {
     ? tender.description.trim()
     : ((saved?.tender_description && saved.tender_description.trim())
       ? saved.tender_description.trim()
-      : (tender.description || ''));
+      : (tender.description || defaultSheetDescription || ''));
 
   return {
     tenderId: tender._id.toString(),

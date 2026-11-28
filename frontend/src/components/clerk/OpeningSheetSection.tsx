@@ -48,14 +48,17 @@ export function OpeningSheetSection({
 }: OpeningSheetSectionProps) {
   const suggestedLabel = getOpeningSheetLabel(suggestedSheetType);
 
-  const isActionDisabled = disabled || !openingSheetType || !canOpen || isOpening;
+  const isActionDisabled = disabled || !openingSheetType || isOpening;
   const actionTooltip = !openingSheetType
-    ? 'Select an Opening Sheet Type first'
-    : !canOpen
-    ? (openDisabledReason || 'Enter the Tender Number and Description first so the opening sheet uses them')
+    ? 'Select a category / opening sheet type first'
     : isOpening
     ? 'Opening sheet editor...'
-    : '';
+    : 'Open Opening Sheet Editor';
+  const importTooltip = !openingSheetType
+    ? 'Select a category / opening sheet type first'
+    : isOpening
+    ? 'Opening sheet editor...'
+    : 'Import bidders from Excel / CSV';
 
   return (
     <div id="section-opening-sheet" className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8 space-y-6">
@@ -118,7 +121,7 @@ export function OpeningSheetSection({
             </div>
 
             {onImportSheet && (
-              <div title={actionTooltip || 'Import bidders from Excel / CSV'} className="inline-block">
+              <div title={importTooltip} className="inline-block">
                 <button
                   type="button"
                   onClick={onImportSheet}
