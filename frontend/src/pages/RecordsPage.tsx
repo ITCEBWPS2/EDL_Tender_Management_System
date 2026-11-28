@@ -41,6 +41,7 @@ export function RecordsPage() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
+  const [showDrafts, setShowDrafts] = useState<boolean>(false);
 
   // Part completion filters
   const [part1Filter, setPart1Filter] = useState<'all' | PartStatus>('all');
@@ -71,7 +72,8 @@ export function RecordsPage() {
   // ---------------------------------------------------------
 
   const reloadRecords = async () => {
-    const res = await apiFetch('/api/records');
+    const query = showDrafts ? '?showDrafts=true' : '';
+    const res = await apiFetch(`/api/records${query}`);
 
     if (!res.ok) {
       throw new Error('Failed to refresh records');
@@ -189,7 +191,7 @@ export function RecordsPage() {
 
   const handleDelete = () => {
     (async () => {
-      if (!deleteId || !canDelete) return;
+      if (!deleteId) return;
 
       try {
         const res = await apiFetch(`/api/records/${deleteId}`, {
@@ -282,11 +284,20 @@ export function RecordsPage() {
     loadData();
   }, []);
 
+  useEffect(() => {
+    reloadRecords().catch(() => {});
+  }, [showDrafts]);
+
   // ---------------------------------------------------------
   // Filters
   // ---------------------------------------------------------
 
   const filteredRecords = records.filter(record => {
+    const isTemporaryDraft = String(record.tenderNumber || '').startsWith('DRAFT-');
+    if (!showDrafts && isTemporaryDraft) {
+      return false;
+    }
+
     const statusMatch =
       statusFilter === 'All' ||
       record.status === statusFilter;
@@ -608,6 +619,16 @@ export function RecordsPage() {
           <span className="font-semibold text-slate-500 uppercase tracking-wider text-[11px]">
             Part Filters:
           </span>
+
+          <label className="inline-flex items-center gap-1.5 cursor-pointer bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors">
+            <input
+              type="checkbox"
+              checked={showDrafts}
+              onChange={e => setShowDrafts(e.target.checked)}
+              className="rounded border-slate-300 text-[#8B0A2B] focus:ring-[#8B0A2B]"
+            />
+            <span>Show drafts</span>
+          </label>
 
           {!isClerk1 && (
             <label className="inline-flex items-center gap-1.5 cursor-pointer bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors">
@@ -1070,23 +1091,31 @@ export function RecordsPage() {
                           )}
 
 
-                          {canDelete && (
+                          {(() => {
+                            const isDraftRecord = Boolean(
+                              (record as any).isDraft ||
+                              (record as any).is_draft ||
+                              String(record.tenderNumber || '').startsWith('DRAFT-') ||
+                              (record.workflowStage === 'clerk1_pending' && !(record as any).is_submitted)
+                            );
+                            const canDeleteThis = canDelete || (isClerk1 && isDraftRecord);
 
-                            <button
-                              onClick={() =>
-                                setDeleteId(
-                                  record.id
-                                )
-                              }
-                              className="p-1 text-slate-400 hover:text-red-600 transition-colors"
-                              title="Delete"
-                            >
+                            if (!canDeleteThis) return null;
 
-                              <Trash2 className="w-4 h-4" />
-
-                            </button>
-
-                          )}
+                            return (
+                              <button
+                                onClick={() =>
+                                  setDeleteId(
+                                    record.id
+                                  )
+                                }
+                                className="p-1 text-slate-400 hover:text-red-600 transition-colors"
+                                title={isDraftRecord ? 'Delete Draft' : 'Delete'}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            );
+                          })()}
 
                         </div>
 

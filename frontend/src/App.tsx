@@ -211,6 +211,14 @@ export function AppRoutes() {
             </ErrorBoundary>
           }
         />
+        <Route
+          path="/clerk/clerk1/tenders/:id/edit"
+          element={
+            <ErrorBoundary fallbackTitle="Tender Form Error" fallbackMessage="Could not load the Edit Tender form. Please refresh or contact support.">
+              <Clerk1TenderFormPage />
+            </ErrorBoundary>
+          }
+        />
         {/* Letters -> BEC Appointment Letter */}
         <Route
           path="/clerk/clerk1/letters/bec-appointment"

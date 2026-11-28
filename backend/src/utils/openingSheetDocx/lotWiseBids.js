@@ -48,7 +48,7 @@ function buildLotWiseBidsDocx(data) {
   // 11 Columns Setup (Total: 15138 DXA)
   const colWidths = [750, 3038, 950, 550, 1650, 1650, 1200, 1500, 1350, 750, 1750];
 
-  const totalBlocks = Math.max(1, Math.min(10, parseInt(data.rowCount, 10) || 4));
+  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
   const lotsPerBlock = Math.max(1, Math.min(20, parseInt(data.lotCount, 10) || 6));
   const tableRows = [];
 

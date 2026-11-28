@@ -111,7 +111,7 @@ function buildVehicleHiringDocx(data) {
     new TableRow({ tableHeader: true, children: headerRow2 })
   ];
 
-  const totalRows = Math.max(1, Math.min(10, parseInt(data.rowCount, 10) || 4));
+  const totalRows = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
 
   for (let r = 0; r < totalRows; r++) {

@@ -99,7 +99,7 @@ function buildBuildingRentalDocx(data) {
     new TableRow({ tableHeader: true, children: headerCells })
   ];
 
-  const totalRows = Math.max(1, Math.min(12, parseInt(data.rowCount, 10) || 3));
+  const totalRows = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 3)));
   let beforeAfterPad = 420;
   if (totalRows === 4) beforeAfterPad = 300;
   else if (totalRows >= 5) beforeAfterPad = 220;

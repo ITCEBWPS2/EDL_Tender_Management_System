@@ -79,10 +79,10 @@ async function syncLinkedOpeningSheet(record, user, explicitOpData = null) {
     } else {
       const overridden = sheet.overridden_fields || [];
 
-      if (!overridden.includes('tender_number') && record.tender_number) {
+      if (record.tender_number && (!sheet.tender_number || sheet.tender_number.startsWith('DRAFT-') || !overridden.includes('tender_number'))) {
         sheet.tender_number = record.tender_number;
       }
-      if (!overridden.includes('tender_description') && record.description) {
+      if (record.description && (!overridden.includes('tender_description') || !sheet.tender_description)) {
         sheet.tender_description = record.description;
       }
 
@@ -979,8 +979,13 @@ exports.list = async (
   next
 ) => {
   try {
+    const filter = {};
+    if (req.query.showDrafts !== 'true') {
+      filter.tender_number = { $not: /^DRAFT-/i };
+    }
+
     const records =
-      await Record.find({})
+      await Record.find(filter)
         .populate('awarded_supplier')
         .sort({
           created_at: -1
@@ -1059,6 +1064,18 @@ exports.create = async (
     const isDraftRequested = req.body.isDraft === true || req.body.is_draft === true || req.query.draft === 'true';
     if (isDraftRequested) {
       insertData.is_draft = true;
+    }
+
+    // Duplicate check on full tender number if provided
+    if (insertData.tender_number && !String(insertData.tender_number).startsWith('DRAFT-')) {
+      const existing = await Record.findOne({
+        tender_number: new RegExp(`^${String(insertData.tender_number).trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i')
+      }).select('_id');
+      if (existing) {
+        return res.status(409).json({
+          message: `Tender Number "${insertData.tender_number}" already exists`
+        });
+      }
     }
 
     // If tender number is missing or empty, assign a temporary draft number
@@ -1364,6 +1381,19 @@ exports.update = async (
       }
     }
 
+    // Duplicate check if tender number is provided/updated
+    if (updates.tender_number && !String(updates.tender_number).startsWith('DRAFT-')) {
+      const existing = await Record.findOne({
+        _id: { $ne: record._id },
+        tender_number: new RegExp(`^${String(updates.tender_number).trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i')
+      }).select('_id');
+      if (existing) {
+        return res.status(409).json({
+          message: `Tender Number "${updates.tender_number}" already exists`
+        });
+      }
+    }
+
     Object.assign(
       record,
       updates
@@ -1373,7 +1403,7 @@ exports.update = async (
       await record.save();
 
     // Automatically update or synchronize linked TenderOpeningSheet
-    if (updated.opening_sheet_type) {
+    if (updated.opening_sheet_type || (updates.tender_number && updates.tender_number !== previousRecord.tender_number) || (updates.description && updates.description !== previousRecord.description)) {
       await syncLinkedOpeningSheet(updated, req.user, updates.opening_sheet_data);
     }
 
@@ -1559,11 +1589,34 @@ exports.remove = async (
         });
     }
 
+    const userRole = normalizeRole(req.user?.role);
+    const isDraft = record.is_draft === true || String(record.tender_number || '').startsWith('DRAFT-');
+    const isSubmitted = record.is_submitted === true || record.workflow_stage === 'submitted' || record.workflow_stage === 'clerk2_pending';
+
+    if (userRole !== 'super_admin' && userRole !== 'admin') {
+      if (userRole === 'clerk1' && isDraft && !isSubmitted) {
+        // Clerk 1 is allowed to delete unsubmitted drafts
+      } else {
+        return res.status(403).json({
+          message: 'Access denied. You do not have permission to delete this record.'
+        });
+      }
+    }
+
     const recordFolder =
       path.join(
         UPLOAD_ROOT,
         record._id.toString()
       );
+
+    /*
+     * Delete linked TenderOpeningSheet
+     */
+    await TenderOpeningSheet
+      .deleteMany({
+        tender_id:
+          record._id
+      });
 
     /*
      * Delete MongoDB document

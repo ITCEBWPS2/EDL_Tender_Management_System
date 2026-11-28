@@ -87,7 +87,7 @@ function buildMaterialsSupplyDocx(data) {
     new TableRow({ tableHeader: true, children: headerRow2 })
   ];
 
-  const totalBlocks = Math.max(1, Math.min(8, parseInt(data.rowCount, 10) || 2));
+  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 2)));
   const rawItems = Array.isArray(data.items) && data.items.length > 0
     ? data.items
     : [{ description: 'Wearable Medium Voltage Detectors', qty: '15', unit: 'Nos' }];

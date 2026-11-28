@@ -302,12 +302,18 @@ async function getMergedOpeningSheetData(tenderId) {
     ? saved.sheet_description.trim()
     : defaultSheetDescription;
 
-  const savedTenderNumber = (saved?.tender_number && saved.tender_number.trim())
-    ? saved.tender_number.trim()
-    : (tender.tender_number || '');
-  const savedTenderDescription = (saved?.tender_description && saved.tender_description.trim())
-    ? saved.tender_description.trim()
-    : (tender.description || '');
+  // tender.tender_number and tender.description are authoritative
+  const savedTenderNumber = (tender.tender_number && tender.tender_number.trim() && !tender.tender_number.startsWith('DRAFT-'))
+    ? tender.tender_number.trim()
+    : ((saved?.tender_number && saved.tender_number.trim())
+      ? saved.tender_number.trim()
+      : (tender.tender_number || ''));
+
+  const savedTenderDescription = (tender.description && tender.description.trim())
+    ? tender.description.trim()
+    : ((saved?.tender_description && saved.tender_description.trim())
+      ? saved.tender_description.trim()
+      : (tender.description || ''));
 
   return {
     tenderId: tender._id.toString(),
@@ -535,12 +541,15 @@ exports.saveOpeningSheet = async (req, res, next) => {
     const validSheetDescription = sheetDescription !== undefined && sheetDescription !== null ? String(sheetDescription).trim() : '';
 
     const existingSheet = await TenderOpeningSheet.findOne({ tender_id: tender._id });
-    const validTenderNumber = req.body.tenderNumber !== undefined
-      ? String(req.body.tenderNumber).trim()
-      : (existingSheet?.tender_number || tender.tender_number || '');
-    const validTenderDescription = req.body.tenderDescription !== undefined
-      ? String(req.body.tenderDescription).trim()
-      : (existingSheet?.tender_description || tender.description || '');
+    const rawTenderNumber = req.body.tenderNumber !== undefined ? String(req.body.tenderNumber).trim() : '';
+    const validTenderNumber = (tender.tender_number && !tender.tender_number.startsWith('DRAFT-'))
+      ? tender.tender_number.trim()
+      : (rawTenderNumber || existingSheet?.tender_number || tender.tender_number || '');
+
+    const rawTenderDescription = req.body.tenderDescription !== undefined ? String(req.body.tenderDescription).trim() : '';
+    const validTenderDescription = (tender.description && tender.description.trim())
+      ? tender.description.trim()
+      : (rawTenderDescription || existingSheet?.tender_description || tender.description || '');
 
     const updateDoc = {
       tender_id: tender._id,

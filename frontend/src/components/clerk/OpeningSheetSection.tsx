@@ -8,6 +8,9 @@ export interface OpeningSheetSectionProps {
   openingSheetType: string;
   onOpeningSheetTypeChange: (val: string) => void;
   disabled?: boolean;
+  canOpen?: boolean;
+  openDisabledReason?: string;
+  isOpening?: boolean;
   error?: string;
   isOverridden?: boolean;
   suggestedSheetType?: string | null;
@@ -32,6 +35,9 @@ export function OpeningSheetSection({
   openingSheetType,
   onOpeningSheetTypeChange,
   disabled = false,
+  canOpen = true,
+  openDisabledReason,
+  isOpening = false,
   error,
   isOverridden = false,
   suggestedSheetType,
@@ -41,6 +47,15 @@ export function OpeningSheetSection({
   onImportSheet
 }: OpeningSheetSectionProps) {
   const suggestedLabel = getOpeningSheetLabel(suggestedSheetType);
+
+  const isActionDisabled = disabled || !openingSheetType || !canOpen || isOpening;
+  const actionTooltip = !openingSheetType
+    ? 'Select an Opening Sheet Type first'
+    : !canOpen
+    ? (openDisabledReason || 'Enter the Tender Number and Description first so the opening sheet uses them')
+    : isOpening
+    ? 'Opening sheet editor...'
+    : '';
 
   return (
     <div id="section-opening-sheet" className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8 space-y-6">
@@ -84,28 +99,36 @@ export function OpeningSheetSection({
           </div>
 
           <div className="flex-shrink-0 flex items-center gap-2">
-            <div title={!openingSheetType ? 'Select a category / opening sheet type first' : 'Open Opening Sheet Editor'} className="inline-block">
+            <div title={actionTooltip || 'Open Opening Sheet Editor'} className="inline-block">
               <button
                 type="button"
                 onClick={onOpenSheet}
-                disabled={disabled || !openingSheetType}
+                disabled={isActionDisabled}
                 className="w-full sm:w-auto h-[42px] px-6 py-2.5 rounded-lg text-sm font-semibold tracking-wide text-white bg-[#8B0A2B] hover:bg-[#6b0720] active:bg-[#520518] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#8B0A2B] shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#8B0A2B]/40"
               >
-                Open
+                {isOpening ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    Opening...
+                  </>
+                ) : (
+                  'Open'
+                )}
               </button>
             </div>
 
             {onImportSheet && (
-              <button
-                type="button"
-                onClick={onImportSheet}
-                disabled={disabled || !openingSheetType}
-                title={!openingSheetType ? 'Select an opening sheet type first' : 'Import bidders from Excel / CSV'}
-                className="w-full sm:w-auto h-[42px] px-5 py-2.5 rounded-lg text-sm font-semibold tracking-wide text-[#8B0A2B] bg-white border border-[#8B0A2B] hover:bg-[#8B0A2B]/5 active:bg-[#8B0A2B]/10 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#8B0A2B]/40"
-              >
-                <Upload className="w-4 h-4" />
-                Import
-              </button>
+              <div title={actionTooltip || 'Import bidders from Excel / CSV'} className="inline-block">
+                <button
+                  type="button"
+                  onClick={onImportSheet}
+                  disabled={isActionDisabled}
+                  className="w-full sm:w-auto h-[42px] px-5 py-2.5 rounded-lg text-sm font-semibold tracking-wide text-[#8B0A2B] bg-white border border-[#8B0A2B] hover:bg-[#8B0A2B]/5 active:bg-[#8B0A2B]/10 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#8B0A2B]/40"
+                >
+                  <Upload className="w-4 h-4" />
+                  Import
+                </button>
+              </div>
             )}
           </div>
         </div>

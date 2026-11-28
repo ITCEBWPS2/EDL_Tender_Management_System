@@ -127,7 +127,7 @@ function buildSecurityServicesDocx(data) {
     new TableRow({ tableHeader: true, children: headerRow2 })
   ];
 
-  const totalBlocks = Math.max(1, Math.min(8, parseInt(data.rowCount, 10) || 2));
+  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 2)));
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
   const descLabels = [descRowA, descRowB];
 

@@ -1292,16 +1292,21 @@ exports.getNextNumber = async (req, res, next) => {
 
 exports.checkNumber = async (req, res, next) => {
   try {
-    const { tenderNumber } = req.query;
+    const { tenderNumber, excludeId } = req.query;
     if (!tenderNumber || !String(tenderNumber).trim()) {
       return res.status(400).json({ message: 'tenderNumber is required' });
     }
 
     const trimmed = String(tenderNumber).trim();
-    // Case-insensitive exact match
-    const existing = await Record.findOne({
+    const filter = {
       tender_number: new RegExp(`^${trimmed.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i')
-    }).select('_id').lean();
+    };
+    if (excludeId && mongoose.Types.ObjectId.isValid(excludeId)) {
+      filter._id = { $ne: excludeId };
+    }
+
+    // Case-insensitive exact match
+    const existing = await Record.findOne(filter).select('_id').lean();
 
     return res.json({ exists: !!existing });
   } catch (err) {

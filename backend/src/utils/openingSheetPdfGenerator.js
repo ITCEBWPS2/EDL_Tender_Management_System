@@ -93,7 +93,7 @@ function renderBuildingRentalPdf(doc, data, metrics) {
 
   const allColWidths = [serialColWidth, ...otherColWidths];
   const headerHeight = 34;
-  const totalRows = Math.max(1, Math.min(12, parseInt(data.rowCount, 10) || 3));
+  const totalRows = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 3)));
 
   let rowHeight = 68;
   if (totalRows === 4) rowHeight = 54;
@@ -297,7 +297,7 @@ function renderVehicleHiringPdf(doc, data, metrics) {
   const headerR2H = 22;
   const totalHeaderH = headerR1H + headerR2H;
 
-  const totalRows = Math.max(1, Math.min(10, parseInt(data.rowCount, 10) || 3));
+  const totalRows = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
   let rowHeight = 62;
   if (totalRows === 4) rowHeight = 48;
   else if (totalRows === 5) rowHeight = 38;
@@ -585,7 +585,7 @@ function renderSecurityServicesPdf(doc, data, metrics) {
   const headerR2H = 22;
   const totalHeaderH = headerR1H + headerR2H; // 36 pt
 
-  const totalBlocks = Math.max(1, Math.min(8, parseInt(data.rowCount, 10) || 3));
+  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 3)));
   // Each block has 2 rows (Row A and Row B)
   // Default 3 blocks: rowSubH = 20 pt (block = 40 pt). 3 blocks = 120 pt.
   // 4 blocks: rowSubH = 16 pt (block = 32 pt). 4 blocks = 128 pt.
@@ -920,7 +920,7 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
   const headerR2H = 22;
   const totalHeaderH = headerR1H + headerR2H; // 36 pt
 
-  const totalBlocks = Math.max(1, Math.min(6, parseInt(data.rowCount, 10) || 2));
+  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 2)));
   const locationRows = Array.isArray(data.locationRows) && data.locationRows.length > 0
     ? data.locationRows
     : [
@@ -1327,7 +1327,7 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
   const headerR2H = 22;
   const totalHeaderH = headerR1H + headerR2H; // 37 pt
 
-  const totalBlocks = Math.max(1, Math.min(8, parseInt(data.rowCount, 10) || 2));
+  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 2)));
   const rawItems = Array.isArray(data.items) && data.items.length > 0
     ? data.items
     : [
@@ -1629,7 +1629,7 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
   let allocated = colWidths.reduce((a, b) => a + b, 0);
   colWidths[1] += (contentWidth - allocated); // assign rounding diff to bidder name
 
-  const totalBlocks = Math.max(1, Math.min(10, parseInt(data.rowCount, 10) || 4));
+  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
   const lotsPerBlock = Math.max(1, Math.min(20, parseInt(data.lotCount, 10) || 6));
 
   const headerH1 = 15;
@@ -2033,7 +2033,7 @@ function renderPolesSupplyPdf(doc, data, metrics) {
   curY += totalHeaderH;
 
   // Body rows (one row per bidder, default 4, tall row ~48-52pt for hand writing)
-  const totalRows = Math.max(1, Math.min(10, parseInt(data.rowCount, 10) || 4));
+  const totalRows = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
 
   let rowHeight = 52;

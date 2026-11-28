@@ -110,7 +110,7 @@ function buildJanitorialServicesDocx(data) {
     new TableRow({ tableHeader: true, children: headerRow2 })
   ];
 
-  const totalBlocks = Math.max(1, Math.min(6, parseInt(data.rowCount, 10) || 2));
+  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 2)));
   const locationRows = Array.isArray(data.locationRows) && data.locationRows.length > 0
     ? data.locationRows
     : [

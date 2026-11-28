@@ -238,7 +238,7 @@ export function Clerk1TenderFormPage() {
 
   // Debounced duplicate check as user types
   useEffect(() => {
-    if (isEdit || !tenderType) {
+    if (!tenderType) {
       setDuplicateError(null);
       return;
     }
@@ -253,6 +253,7 @@ export function Clerk1TenderFormPage() {
     }
 
     const tenderNum = `WPSII/${tenderType}/${trimmedYear}/${trimmedSeq}`;
+    const activeRecordId = id || currentRecordIdRef.current;
 
     if (checkAbortRef.current) {
       checkAbortRef.current.abort();
@@ -263,8 +264,9 @@ export function Clerk1TenderFormPage() {
     const timer = setTimeout(async () => {
       setIsCheckingDuplicate(true);
       try {
+        const excludeParam = activeRecordId ? `&excludeId=${encodeURIComponent(activeRecordId)}` : '';
         const res = await apiFetch(
-          `/api/tenders/check-number?tenderNumber=${encodeURIComponent(tenderNum)}`,
+          `/api/tenders/check-number?tenderNumber=${encodeURIComponent(tenderNum)}${excludeParam}`,
           { signal: controller.signal } as any
         );
         if (res.ok) {
@@ -286,7 +288,7 @@ export function Clerk1TenderFormPage() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [tenderType, tenderYear, tenderSeq, isEdit]);
+  }, [tenderType, tenderYear, tenderSeq, id]);
   // ─────────────────────────────────────────────────────────────────────────
 
   // Load dropdowns and existing record if editing
@@ -340,22 +342,27 @@ export function Clerk1TenderFormPage() {
 
       // Parse stored tender number: WPSII / {T|Q} / {yyyy} / {xxxx}
       const tenderStr = (data.tenderNumber || data.tender_number || '').trim();
-      const parts = tenderStr.split('/').map((p: string) => p.trim());
-      if (parts.length >= 4 && parts[0].toUpperCase() === 'WPSII' && ['T', 'Q'].includes(parts[1].toUpperCase())) {
-        setTenderType(parts[1].toUpperCase() as 'T' | 'Q');
-        setTypeSelected(true);
-        setTenderYear(parts[2]);
-        setTenderSeq(parts[3]);
+      if (tenderStr.startsWith('DRAFT-') || tenderStr.includes('DRAFT')) {
+        // Temporary draft identifier – do not populate into user sequence input
+        setTenderSeq('');
       } else {
-        const match = tenderStr.match(/^WPSII\s*\/\s*([TQ])\s*\/\s*(\d{4})\s*\/\s*(\d+)$/i);
-        if (match) {
-          setTenderType(match[1].toUpperCase() as 'T' | 'Q');
+        const parts = tenderStr.split('/').map((p: string) => p.trim());
+        if (parts.length >= 4 && parts[0].toUpperCase() === 'WPSII' && ['T', 'Q'].includes(parts[1].toUpperCase())) {
+          setTenderType(parts[1].toUpperCase() as 'T' | 'Q');
           setTypeSelected(true);
-          setTenderYear(match[2]);
-          setTenderSeq(match[3]);
+          setTenderYear(parts[2]);
+          setTenderSeq(parts[3]);
         } else {
-          // Fallback if record was created outside Clerk 1 format
-          setTenderSeq(tenderStr);
+          const match = tenderStr.match(/^WPSII\s*\/\s*([TQ])\s*\/\s*(\d{4})\s*\/\s*(\d+)$/i);
+          if (match) {
+            setTenderType(match[1].toUpperCase() as 'T' | 'Q');
+            setTypeSelected(true);
+            setTenderYear(match[2]);
+            setTenderSeq(match[3]);
+          } else {
+            // Fallback if record was created outside Clerk 1 format
+            setTenderSeq(tenderStr);
+          }
         }
       }
 
@@ -1075,74 +1082,147 @@ export function Clerk1TenderFormPage() {
 
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importTenderId, setImportTenderId] = useState<string>('');
+  const [isOpeningSheetActionRunning, setIsOpeningSheetActionRunning] = useState(false);
+
+  // Section 1 completion condition for opening sheet: Tender Number + Description must be provided
+  const isSection1CompleteForOpening = Boolean(
+    tenderType &&
+    tenderSeq.trim() &&
+    /^\d+$/.test(tenderSeq.trim()) &&
+    description.trim()
+  );
+
+  const canOpenOpeningSheet = Boolean(
+    openingSheetType &&
+    isSection1CompleteForOpening &&
+    !seqLoading &&
+    !isCheckingDuplicate &&
+    !duplicateError
+  );
+
+  const openDisabledReason = !openingSheetType
+    ? 'Select an Opening Sheet Type first'
+    : !isSection1CompleteForOpening
+    ? 'Enter the Tender Number and Description first so the opening sheet uses them'
+    : duplicateError
+    ? duplicateError
+    : '';
+
+  // Scroll to Section 2 if returned from opening sheet or with returnTo query param
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('returnTo') === 'section2' || window.location.hash === '#section-opening-sheet') {
+      setTimeout(() => {
+        const el = document.getElementById('section-opening-sheet');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 350);
+    }
+  }, []);
 
   // Handle Open button in Section 2
   const handleOpenOpeningSheet = useCallback(async () => {
-    if (!openingSheetType) return;
+    if (!openingSheetType || !isSection1CompleteForOpening || isOpeningSheetActionRunning) return;
 
+    setIsOpeningSheetActionRunning(true);
     let activeId = id || currentRecordIdRef.current;
 
-    // In Add mode (no ID yet): run Save Draft with confirmation dialog
-    if (!activeId) {
-      const confirmSaveDraft = window.confirm(
-        'The tender will be saved as a draft before opening the sheet. Continue?'
-      );
-      if (!confirmSaveDraft) return;
+    try {
+      // In Add mode (no ID yet): run Save Draft with confirmation dialog
+      if (!activeId) {
+        const confirmSaveDraft = window.confirm(
+          'The tender will be saved as a draft with the entered Tender Number and Description before opening the sheet. Continue?'
+        );
+        if (!confirmSaveDraft) {
+          setIsOpeningSheetActionRunning(false);
+          return;
+        }
 
-      const saved = await saveRecordInternal({ isDraft: true });
-      if (!saved) return;
-      activeId = saved._id || saved.id || currentRecordIdRef.current;
-    } else if (isDirty) {
-      // In Edit mode with unsaved changes: update the draft so latest values sync to opening sheet
-      const choice = window.confirm(
-        'The tender has unsaved changes. Save tender draft and open the official sheet?'
-      );
-      if (choice) {
         const saved = await saveRecordInternal({ isDraft: true });
-        if (!saved) return;
-        activeId = saved._id || saved.id || activeId;
+        if (!saved) {
+          setIsOpeningSheetActionRunning(false);
+          return;
+        }
+        activeId = saved._id || saved.id || currentRecordIdRef.current;
+        if (activeId) {
+          sessionStorage.setItem('active_tender_draft_id', activeId);
+          navigate(`/clerk/clerk1/tenders/edit/${activeId}`, { replace: true });
+        }
+      } else if (isDirty) {
+        // In Edit mode with unsaved changes: update the draft so latest values sync to opening sheet
+        const choice = window.confirm(
+          'The tender has unsaved changes. Save tender draft and open the official sheet?'
+        );
+        if (choice) {
+          const saved = await saveRecordInternal({ isDraft: true });
+          if (!saved) {
+            setIsOpeningSheetActionRunning(false);
+            return;
+          }
+          activeId = saved._id || saved.id || activeId;
+        }
+      } else {
+        // Even if not dirty, ensure the latest linked sheet is saved/synced
+        await saveRecordInternal({ isDraft: true, isAutoSave: true }).catch(() => null);
       }
-    } else {
-      // Even if not dirty, ensure the latest linked sheet is saved/synced
-      await saveRecordInternal({ isDraft: true, isAutoSave: true }).catch(() => null);
-    }
 
-    if (activeId) {
-      localStorage.setItem('last_selected_opening_tender', activeId);
-      navigate(`/clerk/clerk1/tenders/${activeId}/opening-sheet?template=${encodeURIComponent(openingSheetType)}`);
+      if (activeId) {
+        localStorage.setItem('last_selected_opening_tender', activeId);
+        navigate(`/clerk/clerk1/tenders/${activeId}/opening-sheet?template=${encodeURIComponent(openingSheetType)}`);
+      }
+    } finally {
+      setIsOpeningSheetActionRunning(false);
     }
-  }, [id, openingSheetType, isDirty, saveRecordInternal, navigate]);
+  }, [id, openingSheetType, isSection1CompleteForOpening, isOpeningSheetActionRunning, isDirty, saveRecordInternal, navigate]);
 
   // Handle Import button in Section 2
   const handleOpenImportModal = useCallback(async () => {
-    if (!openingSheetType) return;
+    if (!openingSheetType || !isSection1CompleteForOpening || isOpeningSheetActionRunning) return;
 
+    setIsOpeningSheetActionRunning(true);
     let activeId = id || currentRecordIdRef.current;
 
-    if (!activeId) {
-      const confirmSaveDraft = window.confirm(
-        'A tender ID is required to import opening sheet data. Save this tender as a draft now and continue?'
-      );
-      if (!confirmSaveDraft) return;
+    try {
+      if (!activeId) {
+        const confirmSaveDraft = window.confirm(
+          'A tender record must be saved before importing opening sheet data. Save this tender as a draft now and continue?'
+        );
+        if (!confirmSaveDraft) {
+          setIsOpeningSheetActionRunning(false);
+          return;
+        }
 
-      const saved = await saveRecordInternal({ isDraft: true });
-      if (!saved) return;
-      activeId = saved._id || saved.id || currentRecordIdRef.current;
-    } else if (isDirty) {
-      const choice = window.confirm(
-        'You have unsaved changes in this tender form.\n\nClick OK to Save Draft before importing.\nClick Cancel to proceed without saving.'
-      );
-      if (choice) {
         const saved = await saveRecordInternal({ isDraft: true });
-        if (!saved) return;
+        if (!saved) {
+          setIsOpeningSheetActionRunning(false);
+          return;
+        }
+        activeId = saved._id || saved.id || currentRecordIdRef.current;
+        if (activeId) {
+          sessionStorage.setItem('active_tender_draft_id', activeId);
+          navigate(`/clerk/clerk1/tenders/edit/${activeId}`, { replace: true });
+        }
+      } else if (isDirty) {
+        const choice = window.confirm(
+          'You have unsaved changes in this tender form.\n\nClick OK to Save Draft before importing.\nClick Cancel to proceed without saving.'
+        );
+        if (choice) {
+          const saved = await saveRecordInternal({ isDraft: true });
+          if (!saved) {
+            setIsOpeningSheetActionRunning(false);
+            return;
+          }
+          activeId = saved._id || saved.id || activeId;
+        }
       }
-    }
 
-    if (activeId) {
-      setImportTenderId(activeId);
-      setIsImportModalOpen(true);
+      if (activeId) {
+        setImportTenderId(activeId);
+        setIsImportModalOpen(true);
+      }
+    } finally {
+      setIsOpeningSheetActionRunning(false);
     }
-  }, [id, openingSheetType, isDirty, saveRecordInternal]);
+  }, [id, openingSheetType, isSection1CompleteForOpening, isOpeningSheetActionRunning, isDirty, saveRecordInternal, navigate]);
 
   // Handle Export of Opening Sheet & Save Versioned Document
   const handleExportOpeningSheet = useCallback(async (format: 'pdf' | 'docx' | 'xlsx' = 'pdf') => {
@@ -1798,6 +1878,9 @@ export function Clerk1TenderFormPage() {
           openingSheetType={openingSheetType}
           onOpeningSheetTypeChange={handleOpeningSheetTypeSelection}
           disabled={isReadOnlyStage}
+          canOpen={canOpenOpeningSheet}
+          openDisabledReason={openDisabledReason}
+          isOpening={isOpeningSheetActionRunning}
           error={errors.openingSheetType}
           isOverridden={openingSheetOverridden}
           suggestedSheetType={suggestedOpeningSheet}

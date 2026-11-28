@@ -44,8 +44,8 @@ router.get('/:id', protect, authorize('records', 'view'), ctrl.get);
 // Update record
 router.put('/:id', protect, authorize('records', 'edit'), validateUpdateRecord, ctrl.update);
 
-// Delete record
-router.delete('/:id', protect, authorize('records', 'delete'), ctrl.remove);
+// Delete record (Admin/SuperAdmin can delete any record; Clerk 1 can delete unsubmitted drafts)
+router.delete('/:id', protect, ctrl.remove);
 
 // Documents
 router.post('/:id/documents', protect, authorize('documents', 'add'), handleDocumentUpload, ctrl.uploadDocuments);
