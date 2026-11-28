@@ -8,6 +8,8 @@ import { BankSelect } from '../../clerk/BankSelect';
 import { AddCommitteeModal } from '../../ui/AddCommitteeModal';
 import { Department, CategoryItem, BidOpeningCommittee } from '../../../utils/types';
 import { BecEmailLogCard } from '../BecEmailLogCard';
+import { BidTimeSchedule } from '../../clerk/BidTimeSchedule';
+import { TimeScheduleRow, createDefaultTimeSchedule } from '../../../config/timeScheduleConfig';
 import {
   isPlCodeRequired,
   PL_CODE_PLACEHOLDER,
@@ -51,6 +53,18 @@ export interface Clerk1SectionsProps {
   onBidOpenDateChange?: (val: string) => void;
   fileSentToTecDate: string;
   onFileSentToTecDateChange?: (val: string) => void;
+
+  // Bid Time Schedule
+  timeSchedule?: TimeScheduleRow[];
+  onTimeScheduleChange?: (rows: TimeScheduleRow[]) => void;
+  bidValidityFrom?: string;
+  onBidValidityFromChange?: (val: string) => void;
+  bidValidityTo?: string;
+  onBidValidityToChange?: (val: string) => void;
+  bidSecurityValidityFrom?: string;
+  onBidSecurityValidityFromChange?: (val: string) => void;
+  bidSecurityValidityTo?: string;
+  onBidSecurityValidityToChange?: (val: string) => void;
 
   // Role or hidden field customization
   userRole?: string;
@@ -128,6 +142,16 @@ export function Clerk1Sections({
   onBidOpenDateChange,
   fileSentToTecDate,
   onFileSentToTecDateChange,
+  timeSchedule,
+  onTimeScheduleChange,
+  bidValidityFrom = '',
+  onBidValidityFromChange,
+  bidValidityTo = '',
+  onBidValidityToChange,
+  bidSecurityValidityFrom = '',
+  onBidSecurityValidityFromChange,
+  bidSecurityValidityTo = '',
+  onBidSecurityValidityToChange,
   committeeNumber,
   onCommitteeNumberChange,
   tecChairman,
@@ -462,6 +486,27 @@ export function Clerk1Sections({
             error={errors.fileSentToTecDate}
           />
         </div>
+
+        <BidTimeSchedule
+          tenderId={recordId}
+          tenderNumber={composedTenderNumber}
+          description={description}
+          rows={timeSchedule && timeSchedule.length > 0 ? timeSchedule : createDefaultTimeSchedule()}
+          onChange={(nextRows) => onTimeScheduleChange && onTimeScheduleChange(nextRows)}
+          bidValidityFrom={bidValidityFrom}
+          onBidValidityFromChange={(v) => onBidValidityFromChange && onBidValidityFromChange(v)}
+          bidValidityTo={bidValidityTo}
+          onBidValidityToChange={(v) => onBidValidityToChange && onBidValidityToChange(v)}
+          bidSecurityValidityFrom={bidSecurityValidityFrom}
+          onBidSecurityValidityFromChange={(v) => onBidSecurityValidityFromChange && onBidSecurityValidityFromChange(v)}
+          bidSecurityValidityTo={bidSecurityValidityTo}
+          onBidSecurityValidityToChange={(v) => onBidSecurityValidityToChange && onBidSecurityValidityToChange(v)}
+          bidStartDate={bidStartDate}
+          bidOpenDate={bidOpenDate}
+          fileSentToTecDate={fileSentToTecDate}
+          readOnly={readOnly}
+          defaultExpanded={false}
+        />
       </div>
 
       {/* Section 3: BEC Committee */}

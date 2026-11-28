@@ -19,6 +19,10 @@ const Committee = require('../models/Committee');
 const TenderOpeningSheet = require('../models/TenderOpeningSheet');
 const Staff = require('../models/Staff');
 const openingConfig = require('../config/openingSheetConfig');
+const {
+  recalculateTimeSchedule,
+  normalizeIsoDate
+} = require('../config/timeScheduleConfig');
 
 async function lookupStaffDesignation(name) {
   if (!name || typeof name !== 'string') return '';
@@ -277,6 +281,24 @@ const formatRecord = (
       formatDate(
         row.file_sent_to_tec_second_time
       ),
+
+    timeSchedule: Array.isArray(row.time_schedule)
+      ? row.time_schedule.map((item, idx) => ({
+          no: Number(item.no) || idx + 1,
+          activity: item.activity || '',
+          durationWeeks: item.duration_weeks !== undefined && item.duration_weeks !== null ? Number(item.duration_weeks) : 0,
+          expectedDate: formatDate(item.expected_date) || '',
+          isManual: Boolean(item.is_manual),
+          isOverridden: Boolean(item.is_overridden),
+          notRequired: Boolean(item.not_required),
+          actualDate: formatDate(item.actual_date) || ''
+        }))
+      : [],
+
+    bidValidityFrom: formatDate(row.bid_validity_from),
+    bidValidityTo: formatDate(row.bid_validity_to),
+    bidSecurityValidityFrom: formatDate(row.bid_security_validity_from),
+    bidSecurityValidityTo: formatDate(row.bid_security_validity_to),
 
     openingSheetType:
       row.opening_sheet_type || '',
@@ -637,6 +659,107 @@ const mapRecordInput = (body) => {
           ).slice(0, 10)
         : null;
   }
+
+  const rawSchedule = body.timeSchedule !== undefined ? body.timeSchedule : body.time_schedule;
+  if (rawSchedule !== undefined) {
+    if (!Array.isArray(rawSchedule)) {
+      const err = new Error('timeSchedule must be an array.');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (rawSchedule.length > 20) {
+      const err = new Error('timeSchedule cannot exceed 20 rows.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const sanitizedRows = rawSchedule.map((row, idx) => {
+      const durRaw = row.durationWeeks !== undefined ? row.durationWeeks : row.duration_weeks;
+      const durationWeeks = durRaw === '' || durRaw === null || durRaw === undefined ? 0 : Number(durRaw);
+      if (!Number.isFinite(durationWeeks) || durationWeeks < 0 || durationWeeks > 52) {
+        const err = new Error(`Row ${idx + 1}: durationWeeks must be between 0 and 52.`);
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const rawActivity = typeof row.activity === 'string' ? row.activity.replace(/<[^>]*>/g, '').trim() : '';
+      if (rawActivity.length > 150) {
+        const err = new Error(`Row ${idx + 1}: activity name cannot exceed 150 characters.`);
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const rawExp = row.expectedDate !== undefined ? row.expectedDate : row.expected_date;
+      let expectedDate = '';
+      if (rawExp !== null && rawExp !== undefined && String(rawExp).trim() !== '' && String(rawExp).trim() !== '-') {
+        expectedDate = normalizeIsoDate(rawExp);
+        if (!expectedDate) {
+          const err = new Error(`Row ${idx + 1}: invalid expectedDate.`);
+          err.statusCode = 400;
+          throw err;
+        }
+      }
+
+      const rawAct = row.actualDate !== undefined ? row.actualDate : row.actual_date;
+      let actualDate = '';
+      if (rawAct !== null && rawAct !== undefined && String(rawAct).trim() !== '' && String(rawAct).trim() !== '-----') {
+        actualDate = normalizeIsoDate(rawAct);
+        if (!actualDate) {
+          const err = new Error(`Row ${idx + 1}: invalid actualDate.`);
+          err.statusCode = 400;
+          throw err;
+        }
+      }
+
+      return {
+        no: Number(row.no) || idx + 1,
+        activity: rawActivity,
+        durationWeeks: Math.round(durationWeeks),
+        expectedDate,
+        isManual: row.isManual !== undefined ? Boolean(row.isManual) : Boolean(row.is_manual),
+        isOverridden: row.isOverridden !== undefined ? Boolean(row.isOverridden) : Boolean(row.is_overridden),
+        notRequired: row.notRequired !== undefined ? Boolean(row.notRequired) : Boolean(row.not_required),
+        actualDate
+      };
+    });
+
+    const recalculated = recalculateTimeSchedule(sanitizedRows);
+    result.time_schedule = recalculated.map((r) => ({
+      no: r.no,
+      activity: r.activity,
+      duration_weeks: r.durationWeeks,
+      expected_date: r.expectedDate || null,
+      is_manual: r.isManual,
+      is_overridden: r.isOverridden,
+      not_required: r.notRequired,
+      actual_date: r.actualDate || null
+    }));
+  }
+
+  const mapOptDate = (camelVal, snakeVal, fieldLabel) => {
+    const val = camelVal !== undefined ? camelVal : snakeVal;
+    if (val === undefined) return undefined;
+    if (val === null || String(val).trim() === '') return null;
+    const norm = normalizeIsoDate(val);
+    if (!norm) {
+      const err = new Error(`Invalid date for ${fieldLabel}.`);
+      err.statusCode = 400;
+      throw err;
+    }
+    return norm;
+  };
+
+  const bvf = mapOptDate(body.bidValidityFrom, body.bid_validity_from, 'bidValidityFrom');
+  if (bvf !== undefined) result.bid_validity_from = bvf;
+
+  const bvt = mapOptDate(body.bidValidityTo, body.bid_validity_to, 'bidValidityTo');
+  if (bvt !== undefined) result.bid_validity_to = bvt;
+
+  const bsvf = mapOptDate(body.bidSecurityValidityFrom, body.bid_security_validity_from, 'bidSecurityValidityFrom');
+  if (bsvf !== undefined) result.bid_security_validity_from = bsvf;
+
+  const bsvt = mapOptDate(body.bidSecurityValidityTo, body.bid_security_validity_to, 'bidSecurityValidityTo');
+  if (bsvt !== undefined) result.bid_security_validity_to = bsvt;
 
   if (
     body.openingSheetType !== undefined

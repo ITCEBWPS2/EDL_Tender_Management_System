@@ -15,6 +15,8 @@ import { getPartCompletion } from '../utils/partCompletion';
 import { BecEmailLogCard } from '../components/records/BecEmailLogCard';
 import { getBidderFormType, resolveBidderTenderType } from '../config/bidderFormType';
 import { getOpeningSheetLabel } from '../config/categoryOpeningSheetMap';
+import { BidTimeSchedule } from '../components/clerk/BidTimeSchedule';
+import { createDefaultTimeSchedule, recalculateTimeSchedule } from '../config/timeScheduleConfig';
 
 export function ViewRecordPage() {
   const navigate = useNavigate();
@@ -251,6 +253,30 @@ export function ViewRecordPage() {
                 <InfoBlock label="Approved Date" value={formatDate(record.approvedDate)} icon={CheckCircle2} />
                 <InfoBlock label="File Sent to BEC" value={formatDate(record.fileSentToTecDate)} icon={FileText} />
                 <InfoBlock label="Second Submission" value={formatDate(record.fileSentToTecSecondTime)} icon={FileText} />
+              </div>
+
+              <div className="mt-6">
+                <BidTimeSchedule
+                  tenderId={record.id}
+                  tenderNumber={record.tenderNumber}
+                  description={record.description}
+                  rows={
+                    Array.isArray(record.timeSchedule) && record.timeSchedule.length > 0
+                      ? recalculateTimeSchedule(record.timeSchedule)
+                      : createDefaultTimeSchedule()
+                  }
+                  onChange={() => {}}
+                  bidValidityFrom={record.bidValidityFrom ? String(record.bidValidityFrom).slice(0, 10) : ''}
+                  onBidValidityFromChange={() => {}}
+                  bidValidityTo={record.bidValidityTo ? String(record.bidValidityTo).slice(0, 10) : ''}
+                  onBidValidityToChange={() => {}}
+                  bidSecurityValidityFrom={record.bidSecurityValidityFrom ? String(record.bidSecurityValidityFrom).slice(0, 10) : ''}
+                  onBidSecurityValidityFromChange={() => {}}
+                  bidSecurityValidityTo={record.bidSecurityValidityTo ? String(record.bidSecurityValidityTo).slice(0, 10) : ''}
+                  onBidSecurityValidityToChange={() => {}}
+                  readOnly={true}
+                  defaultExpanded={false}
+                />
               </div>
             </div>
 

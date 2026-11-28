@@ -57,6 +57,22 @@ export interface Record {
   fileSentToTecDate: string;
   fileSentToTecSecondTime?: string;
 
+  // Bid Time Schedule
+  timeSchedule?: Array<{
+    no: number;
+    activity: string;
+    durationWeeks: number;
+    expectedDate: string;
+    isManual: boolean;
+    isOverridden: boolean;
+    notRequired: boolean;
+    actualDate: string;
+  }>;
+  bidValidityFrom?: string;
+  bidValidityTo?: string;
+  bidSecurityValidityFrom?: string;
+  bidSecurityValidityTo?: string;
+
   // Opening Sheet
   openingSheetType?: string;
   openingSheetRemarks?: string;

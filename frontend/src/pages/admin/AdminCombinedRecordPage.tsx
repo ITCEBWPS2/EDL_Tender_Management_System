@@ -21,6 +21,11 @@ import { getPartCompletion, RecordCompletion, PartStatus } from '../../utils/par
 import { WorkflowStepper, WorkflowHistoryTimeline } from '../../components/shared/WorkflowStepper';
 import { ReturnNoteModal } from '../../components/shared/ReturnNoteModal';
 import { AdminRecordProgressHeader, PartStatusBanner } from '../../components/shared/AdminRecordProgressHeader';
+import {
+  TimeScheduleRow,
+  createDefaultTimeSchedule,
+  recalculateTimeSchedule
+} from '../../config/timeScheduleConfig';
 
 interface AdminCombinedRecordPageProps {
   initialMode?: 'create' | 'edit' | 'view';
@@ -104,6 +109,11 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
   const [bidClosingDate, setBidClosingDate] = useState<string>('');
   const [bidOpenDate, setBidOpenDate] = useState<string>('');
   const [fileSentToTecDate, setFileSentToTecDate] = useState<string>('');
+  const [timeSchedule, setTimeSchedule] = useState<TimeScheduleRow[]>(() => createDefaultTimeSchedule());
+  const [bidValidityFrom, setBidValidityFrom] = useState<string>('');
+  const [bidValidityTo, setBidValidityTo] = useState<string>('');
+  const [bidSecurityValidityFrom, setBidSecurityValidityFrom] = useState<string>('');
+  const [bidSecurityValidityTo, setBidSecurityValidityTo] = useState<string>('');
   const [committeeNumber, setCommitteeNumber] = useState<string>('');
   const [tecChairman, setTecChairman] = useState<string>('');
   const [tecMember1, setTecMember1] = useState<string>('');
@@ -268,6 +278,15 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
       setBidClosingDate(rec.bidClosingDate ? String(rec.bidClosingDate).slice(0, 10) : '');
       setBidOpenDate(rec.bidOpenDate ? String(rec.bidOpenDate).slice(0, 10) : '');
       setFileSentToTecDate(rec.fileSentToTecDate ? String(rec.fileSentToTecDate).slice(0, 10) : '');
+      if (Array.isArray(rec.timeSchedule) && rec.timeSchedule.length > 0) {
+        setTimeSchedule(recalculateTimeSchedule(rec.timeSchedule));
+      } else {
+        setTimeSchedule(createDefaultTimeSchedule());
+      }
+      setBidValidityFrom(rec.bidValidityFrom ? String(rec.bidValidityFrom).slice(0, 10) : '');
+      setBidValidityTo(rec.bidValidityTo ? String(rec.bidValidityTo).slice(0, 10) : '');
+      setBidSecurityValidityFrom(rec.bidSecurityValidityFrom ? String(rec.bidSecurityValidityFrom).slice(0, 10) : '');
+      setBidSecurityValidityTo(rec.bidSecurityValidityTo ? String(rec.bidSecurityValidityTo).slice(0, 10) : '');
       setCommitteeNumber(rec.tecCommitteeNumber || '');
       setTecChairman(rec.tecChairman || '');
       setTecMember1(rec.tecMember1 || '');
@@ -572,9 +591,14 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
       tecMember3: tecMember3 || '',
       bidBondNumber: bidBondNumber ? bidBondNumber.trim() : '',
       bidBondBank: bidBondBank ? bidBondBank.trim() : '',
-      bidBondBranch: bidBondBranch ? bidBondBranch.trim() : '',
+              bidBondBranch: bidBondBranch ? bidBondBranch.trim() : '',
       bidValidityPeriod: bidValidityDate || null,
       bidValidityDate: bidValidityDate || null,
+      timeSchedule,
+      bidValidityFrom: bidValidityFrom || null,
+      bidValidityTo: bidValidityTo || null,
+      bidSecurityValidityFrom: bidSecurityValidityFrom || null,
+      bidSecurityValidityTo: bidSecurityValidityTo || null,
       isDraft: isDraftSave
     };
 
@@ -1224,6 +1248,31 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
               fileSentToTecDate={fileSentToTecDate}
               onFileSentToTecDateChange={(d) => {
                 setFileSentToTecDate(d);
+                setIsPart1Dirty(true);
+              }}
+              timeSchedule={timeSchedule}
+              onTimeScheduleChange={(rows) => {
+                setTimeSchedule(rows);
+                setIsPart1Dirty(true);
+              }}
+              bidValidityFrom={bidValidityFrom}
+              onBidValidityFromChange={(v) => {
+                setBidValidityFrom(v);
+                setIsPart1Dirty(true);
+              }}
+              bidValidityTo={bidValidityTo}
+              onBidValidityToChange={(v) => {
+                setBidValidityTo(v);
+                setIsPart1Dirty(true);
+              }}
+              bidSecurityValidityFrom={bidSecurityValidityFrom}
+              onBidSecurityValidityFromChange={(v) => {
+                setBidSecurityValidityFrom(v);
+                setIsPart1Dirty(true);
+              }}
+              bidSecurityValidityTo={bidSecurityValidityTo}
+              onBidSecurityValidityToChange={(v) => {
+                setBidSecurityValidityTo(v);
                 setIsPart1Dirty(true);
               }}
               committeeNumber={committeeNumber}

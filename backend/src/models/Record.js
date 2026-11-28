@@ -29,6 +29,27 @@ const recordSchema = new mongoose.Schema(
     file_sent_to_tec_date: { type: Date, default: null },
     file_sent_to_tec_second_time: { type: Date, default: null },
 
+    // Bid Time Schedule (Section 3)
+    time_schedule: {
+      type: [
+        {
+          no: { type: Number, required: true },
+          activity: { type: String, trim: true, maxlength: 150, default: '' },
+          duration_weeks: { type: Number, min: 0, max: 52, default: 0 },
+          expected_date: { type: Date, default: null },
+          is_manual: { type: Boolean, default: false },
+          is_overridden: { type: Boolean, default: false },
+          not_required: { type: Boolean, default: false },
+          actual_date: { type: Date, default: null }
+        }
+      ],
+      default: []
+    },
+    bid_validity_from: { type: Date, default: null },
+    bid_validity_to: { type: Date, default: null },
+    bid_security_validity_from: { type: Date, default: null },
+    bid_security_validity_to: { type: Date, default: null },
+
     // Opening Sheet
     opening_sheet_type: { type: String, default: '' },
     opening_sheet_remarks: { type: String, default: '' },

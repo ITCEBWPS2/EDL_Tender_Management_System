@@ -76,6 +76,23 @@ router.get(
   becCtrl.downloadBecLetter
 );
 
+// ── Bid Time Schedule Download Routes ──────────────────────────
+const timeScheduleCtrl = require('../controllers/timeScheduleController');
+
+router.get(
+  '/:id/time-schedule/download',
+  protect,
+  authorize(['clerk1', 'admin', 'super_admin', 'ce_com']),
+  timeScheduleCtrl.downloadTimeSchedule
+);
+
+router.post(
+  '/:id/time-schedule/download',
+  protect,
+  authorize(['clerk1', 'admin', 'super_admin', 'ce_com']),
+  timeScheduleCtrl.downloadTimeSchedule
+);
+
 // ── Tender Opening Sheet Routes ───────────────────────────────
 // Permissions: clerk1 only (add/edit/view/download). Others: 403 Forbidden.
 const openingCtrl = require('../controllers/openingSheetController');

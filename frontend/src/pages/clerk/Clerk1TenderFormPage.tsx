@@ -33,6 +33,12 @@ import { OpeningSheetImportModal } from '../../components/clerk/OpeningSheetImpo
 import { SheetBidder } from '../../types/openingSheetEmbedded';
 import { BidBondTabs } from '../../components/clerk/BidBondTabs';
 import { BidBondItem } from '../../types/bidBond';
+import { BidTimeSchedule } from '../../components/clerk/BidTimeSchedule';
+import {
+  TimeScheduleRow,
+  createDefaultTimeSchedule,
+  recalculateTimeSchedule
+} from '../../config/timeScheduleConfig';
 
 export function Clerk1TenderFormPage() {
   const navigate = useNavigate();
@@ -125,6 +131,13 @@ export function Clerk1TenderFormPage() {
   const [bidStartDate, setBidStartDate] = useState<string>('');
   const [bidOpenDate, setBidOpenDate] = useState<string>('');
   const [fileSentToTecDate, setFileSentToTecDate] = useState<string>('');
+
+  // Bid Time Schedule (Section 3)
+  const [timeSchedule, setTimeSchedule] = useState<TimeScheduleRow[]>(() => createDefaultTimeSchedule());
+  const [bidValidityFrom, setBidValidityFrom] = useState<string>('');
+  const [bidValidityTo, setBidValidityTo] = useState<string>('');
+  const [bidSecurityValidityFrom, setBidSecurityValidityFrom] = useState<string>('');
+  const [bidSecurityValidityTo, setBidSecurityValidityTo] = useState<string>('');
 
   // Bid Bond (Section 4) - Array of bid bonds per bidder
   const [bidBonds, setBidBonds] = useState<BidBondItem[]>([]);
@@ -412,6 +425,16 @@ export function Clerk1TenderFormPage() {
       setBidStartDate(data.bidStartDate ? String(data.bidStartDate).slice(0, 10) : '');
       setBidOpenDate(data.bidOpenDate ? String(data.bidOpenDate).slice(0, 10) : '');
       setFileSentToTecDate(data.fileSentToTecDate ? String(data.fileSentToTecDate).slice(0, 10) : '');
+
+      if (Array.isArray(data.timeSchedule) && data.timeSchedule.length > 0) {
+        setTimeSchedule(recalculateTimeSchedule(data.timeSchedule));
+      } else {
+        setTimeSchedule(createDefaultTimeSchedule());
+      }
+      setBidValidityFrom(data.bidValidityFrom ? String(data.bidValidityFrom).slice(0, 10) : '');
+      setBidValidityTo(data.bidValidityTo ? String(data.bidValidityTo).slice(0, 10) : '');
+      setBidSecurityValidityFrom(data.bidSecurityValidityFrom ? String(data.bidSecurityValidityFrom).slice(0, 10) : '');
+      setBidSecurityValidityTo(data.bidSecurityValidityTo ? String(data.bidSecurityValidityTo).slice(0, 10) : '');
 
       setCommitteeNumber(data.tecCommitteeNumber || data.tec_committee_number || '');
 
@@ -711,6 +734,11 @@ export function Clerk1TenderFormPage() {
       bidStartDate: bidStartDate || '',
       bidOpenDate: bidOpenDate || '',
       fileSentToTecDate: fileSentToTecDate || '',
+      timeSchedule,
+      bidValidityFrom: bidValidityFrom || '',
+      bidValidityTo: bidValidityTo || '',
+      bidSecurityValidityFrom: bidSecurityValidityFrom || '',
+      bidSecurityValidityTo: bidSecurityValidityTo || '',
       committeeNumber: committeeNumber.trim(),
       chairman: { staffId: chairman.staffId || '', name: chairman.name || '', email: chairman.email || '' },
       member1: { staffId: member1.staffId || '', name: member1.name || '', email: member1.email || '' },
@@ -727,7 +755,9 @@ export function Clerk1TenderFormPage() {
   }, [
     tenderType, tenderYear, tenderSeq, plCode, relevantTo, category, description,
     openingSheetType, openingSheetRemarks, openingSheetOverridden,
-    bidStartDate, bidOpenDate, fileSentToTecDate, committeeNumber,
+    bidStartDate, bidOpenDate, fileSentToTecDate,
+    timeSchedule, bidValidityFrom, bidValidityTo, bidSecurityValidityFrom, bidSecurityValidityTo,
+    committeeNumber,
     chairman.staffId, chairman.name, chairman.email,
     member1.staffId, member1.name, member1.email,
     member2.staffId, member2.name, member2.email,
@@ -1037,6 +1067,11 @@ export function Clerk1TenderFormPage() {
       bidStartDate: bidStartDate || null,
       bidOpenDate: bidOpenDate || null,
       fileSentToTecDate: fileSentToTecDate || null,
+      timeSchedule,
+      bidValidityFrom: bidValidityFrom || null,
+      bidValidityTo: bidValidityTo || null,
+      bidSecurityValidityFrom: bidSecurityValidityFrom || null,
+      bidSecurityValidityTo: bidSecurityValidityTo || null,
       tecCommitteeNumber: committeeNumber || '',
       tecChairman: chairman.name || '',
       tecMember1: member1.name || '',
@@ -2063,6 +2098,27 @@ export function Clerk1TenderFormPage() {
               error={errors.fileSentToTecDate}
             />
           </div>
+
+          <BidTimeSchedule
+            tenderId={currentRecordIdRef.current}
+            tenderNumber={composedTenderNumber}
+            description={description}
+            rows={timeSchedule}
+            onChange={setTimeSchedule}
+            bidValidityFrom={bidValidityFrom}
+            onBidValidityFromChange={setBidValidityFrom}
+            bidValidityTo={bidValidityTo}
+            onBidValidityToChange={setBidValidityTo}
+            bidSecurityValidityFrom={bidSecurityValidityFrom}
+            onBidSecurityValidityFromChange={setBidSecurityValidityFrom}
+            bidSecurityValidityTo={bidSecurityValidityTo}
+            onBidSecurityValidityToChange={setBidSecurityValidityTo}
+            bidStartDate={bidStartDate}
+            bidOpenDate={bidOpenDate}
+            fileSentToTecDate={fileSentToTecDate}
+            readOnly={isReadOnlyStage}
+            defaultExpanded={true}
+          />
         </div>
 
         {/* SECTION 4: BEC Committee */}
