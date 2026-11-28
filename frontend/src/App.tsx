@@ -19,7 +19,6 @@ import { Clerk1TenderFormPage } from './pages/clerk/Clerk1TenderFormPage';
 import { BecLetterPage } from './pages/clerk/BecLetterPage';
 import { OpeningSheetPage } from './pages/clerk/OpeningSheetPage';
 import { BecAppointmentLetterListPage } from './pages/clerk/BecAppointmentLetterListPage';
-import { TimeScheduleListPage } from './pages/clerk/TimeScheduleListPage';
 import { OpeningSheetSidebarPage } from './pages/clerk/OpeningSheetSidebarPage';
 import { Clerk2TenderManagePage } from './pages/clerk/Clerk2TenderManagePage';
 import { Clerk3TenderManagePage } from './pages/clerk/Clerk3TenderManagePage';
@@ -226,15 +225,6 @@ export function AppRoutes() {
           element={
             <ErrorBoundary fallbackTitle="BEC Letters Unavailable" fallbackMessage="Could not load BEC Appointment Letters. Please refresh or contact support.">
               <BecAppointmentLetterListPage />
-            </ErrorBoundary>
-          }
-        />
-        {/* Letters -> Time Schedule */}
-        <Route
-          path="/clerk/clerk1/letters/time-schedule"
-          element={
-            <ErrorBoundary fallbackTitle="Time Schedules Unavailable" fallbackMessage="Could not load Bid Time Schedules. Please refresh or contact support.">
-              <TimeScheduleListPage />
             </ErrorBoundary>
           }
         />

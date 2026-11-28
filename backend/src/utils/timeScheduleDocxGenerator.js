@@ -15,6 +15,7 @@ const {
 } = require('docx');
 const {
   createDefaultTimeSchedule,
+  normalizeTimeScheduleInput,
   recalculateTimeSchedule,
   normalizeIsoDate
 } = require('../config/timeScheduleConfig');
@@ -27,21 +28,19 @@ const MARGIN_TOP = 1134;    // 20 mm
 const MARGIN_BOTTOM = 1134; // 20 mm
 const MARGIN_LEFT = 1417;   // 25 mm
 const MARGIN_RIGHT = 1247;  // 22 mm
-// Printable width = 11906 - 1417 - 1247 = 9242 twips
-const PRINTABLE_WIDTH = PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT;
+const PRINTABLE_WIDTH = PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT; // 9242 twips
 
-// Fixed column widths summing to 9242 twips
+// 4-column layout: Activity | Duration (Weeks) | Expected Completion Date | Actual Completed Date
 const COL_WIDTHS = [
-  520,   // No.
-  4322,  // Activity
+  4642,  // Activity
   1200,  // Duration (Weeks)
-  1600,  // Expected Completion Date
-  1600   // Actual Completed Date
+  1700,  // Expected Completion Date
+  1700   // Actual Completed Date
 ];
 
 const THIN_BLACK_BORDER = {
   style: BorderStyle.SINGLE,
-  size: 6, // 0.75 pt
+  size: 6,
   color: '000000'
 };
 
@@ -64,7 +63,7 @@ function makeTextRun(text, options = {}) {
   return new TextRun({
     text: String(text || ''),
     font: 'Times New Roman',
-    size: options.size || 24, // 24 half-pts = 12 pt
+    size: options.size || 24,
     bold: Boolean(options.bold),
     italics: Boolean(options.italics),
     underline: options.underline ? {} : undefined,
@@ -77,10 +76,10 @@ function makeCell(text, width, options = {}) {
     width: { size: width, type: WidthType.DXA },
     verticalAlign: VerticalAlign.CENTER,
     margins: {
-      top: 70,
-      bottom: 70,
-      left: 100,
-      right: 100
+      top: 65,
+      bottom: 65,
+      left: 95,
+      right: 95
     },
     children: [
       new Paragraph({
@@ -98,44 +97,45 @@ function makeCell(text, width, options = {}) {
 }
 
 /**
- * Generates a portrait A4 Word (.docx) buffer for the Bid Time Schedule.
- * Fits cleanly on a single page with no empty spacer paragraphs.
+ * Generates a portrait A4 Word (.docx) buffer matching the official Time Schedule of Bid sheet.
  */
 async function generateTimeScheduleDocx(data = {}) {
   const tenderNumber = String(data.tenderNumber || '').trim() || '....................';
   const description = String(data.description || '').trim() || '....................';
 
-  const rawRows = Array.isArray(data.timeSchedule) && data.timeSchedule.length > 0
-    ? data.timeSchedule
+  const rawSchedule = data.timeSchedule
+    ? normalizeTimeScheduleInput(data.timeSchedule)
     : createDefaultTimeSchedule();
-  const rows = recalculateTimeSchedule(rawRows);
+  const schedule = recalculateTimeSchedule(rawSchedule);
 
   const headerRow = new TableRow({
     tableHeader: true,
     cantSplit: true,
     children: [
-      makeCell('No.', COL_WIDTHS[0], { bold: true, align: AlignmentType.CENTER }),
-      makeCell('Activity', COL_WIDTHS[1], { bold: true, align: AlignmentType.LEFT }),
-      makeCell('Duration (Weeks)', COL_WIDTHS[2], { bold: true, align: AlignmentType.CENTER }),
-      makeCell('Expected Completion Date', COL_WIDTHS[3], { bold: true, align: AlignmentType.CENTER }),
-      makeCell('Actual Completed Date', COL_WIDTHS[4], { bold: true, align: AlignmentType.CENTER })
+      makeCell('Activity', COL_WIDTHS[0], { bold: true, align: AlignmentType.LEFT }),
+      makeCell('Duration (Weeks)', COL_WIDTHS[1], { bold: true, align: AlignmentType.CENTER }),
+      makeCell('Expected Completion Date', COL_WIDTHS[2], { bold: true, align: AlignmentType.CENTER }),
+      makeCell('Actual Completed Date', COL_WIDTHS[3], { bold: true, align: AlignmentType.CENTER })
     ]
   });
 
-  const bodyRows = rows.map((row, idx) => {
-    const rowNo = row.no || idx + 1;
-    const durationText = row.notRequired ? '-' : String(row.durationWeeks ?? 0);
-    const expectedText = row.notRequired ? '-' : (row.expectedDate || '-');
-    const actualText = row.actualDate ? row.actualDate : '-----';
+  const bodyRows = schedule.steps.map((step) => {
+    const label = `${step.no}. ${step.activity}`;
+    const durationText = step.applicable ? String(step.duration ?? 0) : '-';
+    const expectedText = !step.applicable
+      ? '-'
+      : (step.expectedDate || '-');
+    const actualText = !step.applicable
+      ? '-'
+      : (step.actualDate || '-------------------');
 
     return new TableRow({
       cantSplit: true,
       children: [
-        makeCell(String(rowNo), COL_WIDTHS[0], { align: AlignmentType.CENTER }),
-        makeCell(row.activity || '', COL_WIDTHS[1], { align: AlignmentType.LEFT }),
-        makeCell(durationText, COL_WIDTHS[2], { align: AlignmentType.CENTER }),
-        makeCell(expectedText, COL_WIDTHS[3], { align: AlignmentType.CENTER }),
-        makeCell(actualText, COL_WIDTHS[4], { align: AlignmentType.CENTER })
+        makeCell(label, COL_WIDTHS[0], { align: AlignmentType.LEFT }),
+        makeCell(durationText, COL_WIDTHS[1], { align: AlignmentType.CENTER }),
+        makeCell(expectedText, COL_WIDTHS[2], { align: AlignmentType.CENTER }),
+        makeCell(actualText, COL_WIDTHS[3], { align: AlignmentType.CENTER })
       ]
     });
   });
@@ -148,10 +148,10 @@ async function generateTimeScheduleDocx(data = {}) {
     rows: [headerRow, ...bodyRows]
   });
 
-  const bidValFrom = formatDotDate(data.bidValidityFrom);
-  const bidValTo = formatDotDate(data.bidValidityTo);
-  const secValFrom = formatDotDate(data.bidSecurityValidityFrom);
-  const secValTo = formatDotDate(data.bidSecurityValidityTo);
+  const bidValFrom = formatDotDate(schedule.bidValidity?.from || data.bidValidityFrom);
+  const bidValTo = formatDotDate(schedule.bidValidity?.to || data.bidValidityTo);
+  const secValFrom = formatDotDate(schedule.bidSecurityValidity?.from || data.bidSecurityValidityFrom);
+  const secValTo = formatDotDate(schedule.bidSecurityValidity?.to || data.bidSecurityValidityTo);
 
   const doc = new Document({
     sections: [
@@ -176,7 +176,7 @@ async function generateTimeScheduleDocx(data = {}) {
             alignment: AlignmentType.CENTER,
             spacing: { before: 0, after: 60 },
             children: [
-              makeTextRun('Electricity Distribution Lanka (Pvt) Ltd - Western Province South II', {
+              makeTextRun('Electricity Distribution Lanka (Pvt)Ltd- Western Province South II', {
                 size: 24,
                 bold: true
               })
@@ -184,7 +184,7 @@ async function generateTimeScheduleDocx(data = {}) {
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { before: 0, after: 180 },
+            spacing: { before: 0, after: 160 },
             children: [
               makeTextRun(`Time Schedule of Bid No ${tenderNumber}`, {
                 size: 24,
@@ -195,7 +195,7 @@ async function generateTimeScheduleDocx(data = {}) {
           }),
           new Paragraph({
             alignment: AlignmentType.LEFT,
-            spacing: { before: 0, after: 140, line: 260 },
+            spacing: { before: 0, after: 120, line: 250 },
             children: [
               makeTextRun('Bid Description : ', { size: 24, bold: true }),
               makeTextRun(description, { size: 24, bold: false })
@@ -203,7 +203,7 @@ async function generateTimeScheduleDocx(data = {}) {
           }),
           new Paragraph({
             alignment: AlignmentType.LEFT,
-            spacing: { before: 0, after: 100 },
+            spacing: { before: 0, after: 90 },
             children: [
               makeTextRun('Bid Time Schedule:', { size: 24, bold: true })
             ]
@@ -211,9 +211,9 @@ async function generateTimeScheduleDocx(data = {}) {
           table,
           new Paragraph({
             alignment: AlignmentType.LEFT,
-            spacing: { before: 180, after: 80 },
+            spacing: { before: 160, after: 70 },
             children: [
-              makeTextRun('Bid Validity Period  ', { size: 24, bold: true }),
+              makeTextRun('Bid Validity Period : ', { size: 24, bold: true }),
               makeTextRun(`From ${bidValFrom} to ${bidValTo}`, { size: 24, bold: false })
             ]
           }),
@@ -221,7 +221,7 @@ async function generateTimeScheduleDocx(data = {}) {
             alignment: AlignmentType.LEFT,
             spacing: { before: 0, after: 0 },
             children: [
-              makeTextRun('Bid Security Validity Period  ', { size: 24, bold: true }),
+              makeTextRun('Bid Security Validity Period : ', { size: 24, bold: true }),
               makeTextRun(`From ${secValFrom} to ${secValTo}`, { size: 24, bold: false })
             ]
           })

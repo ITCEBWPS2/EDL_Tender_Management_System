@@ -35,9 +35,10 @@ import { BidBondTabs } from '../../components/clerk/BidBondTabs';
 import { BidBondItem } from '../../types/bidBond';
 import { BidTimeSchedule } from '../../components/clerk/BidTimeSchedule';
 import {
-  TimeScheduleRow,
+  TimeScheduleData,
   createDefaultTimeSchedule,
-  recalculateTimeSchedule
+  normalizeTimeScheduleInput,
+  deriveLegacyDatesFromSchedule
 } from '../../config/timeScheduleConfig';
 
 export function Clerk1TenderFormPage() {
@@ -127,17 +128,20 @@ export function Clerk1TenderFormPage() {
   const fetchAbortRef = useRef<AbortController | null>(null);
   const checkAbortRef = useRef<AbortController | null>(null);
 
-  // Important Dates
-  const [bidStartDate, setBidStartDate] = useState<string>('');
-  const [bidOpenDate, setBidOpenDate] = useState<string>('');
-  const [fileSentToTecDate, setFileSentToTecDate] = useState<string>('');
-
-  // Bid Time Schedule (Section 3)
-  const [timeSchedule, setTimeSchedule] = useState<TimeScheduleRow[]>(() => createDefaultTimeSchedule());
-  const [bidValidityFrom, setBidValidityFrom] = useState<string>('');
-  const [bidValidityTo, setBidValidityTo] = useState<string>('');
-  const [bidSecurityValidityFrom, setBidSecurityValidityFrom] = useState<string>('');
-  const [bidSecurityValidityTo, setBidSecurityValidityTo] = useState<string>('');
+  // Section 3: Time Schedule (auto-derives bidStartDate, bidOpenDate, fileSentToTecDate)
+  const [timeSchedule, setTimeSchedule] = useState<TimeScheduleData>(() => createDefaultTimeSchedule());
+  const {
+    bidStartDate,
+    bidOpenDate,
+    fileSentToTecDate
+  } = useMemo(() => {
+    const d = deriveLegacyDatesFromSchedule(timeSchedule);
+    return {
+      bidStartDate: d.bidStartDate || '',
+      bidOpenDate: d.bidOpenDate || '',
+      fileSentToTecDate: d.fileSentToTecDate || ''
+    };
+  }, [timeSchedule]);
 
   // Bid Bond (Section 4) - Array of bid bonds per bidder
   const [bidBonds, setBidBonds] = useState<BidBondItem[]>([]);
@@ -422,19 +426,13 @@ export function Clerk1TenderFormPage() {
         : [];
       setSheetBidders(parsedBidders);
 
-      setBidStartDate(data.bidStartDate ? String(data.bidStartDate).slice(0, 10) : '');
-      setBidOpenDate(data.bidOpenDate ? String(data.bidOpenDate).slice(0, 10) : '');
-      setFileSentToTecDate(data.fileSentToTecDate ? String(data.fileSentToTecDate).slice(0, 10) : '');
-
-      if (Array.isArray(data.timeSchedule) && data.timeSchedule.length > 0) {
-        setTimeSchedule(recalculateTimeSchedule(data.timeSchedule));
-      } else {
-        setTimeSchedule(createDefaultTimeSchedule());
-      }
-      setBidValidityFrom(data.bidValidityFrom ? String(data.bidValidityFrom).slice(0, 10) : '');
-      setBidValidityTo(data.bidValidityTo ? String(data.bidValidityTo).slice(0, 10) : '');
-      setBidSecurityValidityFrom(data.bidSecurityValidityFrom ? String(data.bidSecurityValidityFrom).slice(0, 10) : '');
-      setBidSecurityValidityTo(data.bidSecurityValidityTo ? String(data.bidSecurityValidityTo).slice(0, 10) : '');
+      setTimeSchedule(
+        normalizeTimeScheduleInput(data.timeSchedule, {
+          bidStartDate: data.bidStartDate,
+          bidOpenDate: data.bidOpenDate,
+          fileSentToTecDate: data.fileSentToTecDate
+        })
+      );
 
       setCommitteeNumber(data.tecCommitteeNumber || data.tec_committee_number || '');
 
@@ -731,14 +729,7 @@ export function Clerk1TenderFormPage() {
       openingSheetType,
       openingSheetRemarks: openingSheetRemarks ? openingSheetRemarks.trim() : '',
       openingSheetOverridden,
-      bidStartDate: bidStartDate || '',
-      bidOpenDate: bidOpenDate || '',
-      fileSentToTecDate: fileSentToTecDate || '',
       timeSchedule,
-      bidValidityFrom: bidValidityFrom || '',
-      bidValidityTo: bidValidityTo || '',
-      bidSecurityValidityFrom: bidSecurityValidityFrom || '',
-      bidSecurityValidityTo: bidSecurityValidityTo || '',
       committeeNumber: committeeNumber.trim(),
       chairman: { staffId: chairman.staffId || '', name: chairman.name || '', email: chairman.email || '' },
       member1: { staffId: member1.staffId || '', name: member1.name || '', email: member1.email || '' },
@@ -755,8 +746,7 @@ export function Clerk1TenderFormPage() {
   }, [
     tenderType, tenderYear, tenderSeq, plCode, relevantTo, category, description,
     openingSheetType, openingSheetRemarks, openingSheetOverridden,
-    bidStartDate, bidOpenDate, fileSentToTecDate,
-    timeSchedule, bidValidityFrom, bidValidityTo, bidSecurityValidityFrom, bidSecurityValidityTo,
+    timeSchedule,
     committeeNumber,
     chairman.staffId, chairman.name, chairman.email,
     member1.staffId, member1.name, member1.email,
@@ -818,19 +808,6 @@ export function Clerk1TenderFormPage() {
     const normalizedPl = normalizePlCode(plCode);
     if (normalizedPl && !PL_CODE_REGEX.test(normalizedPl)) {
       draftErrors.plCode = 'PL Code must be one letter followed by 4 digits (for example A0012)';
-    }
-
-    // Date ordering validation (if both dates provided)
-    if (bidStartDate && bidOpenDate) {
-      if (new Date(bidOpenDate) < new Date(bidStartDate)) {
-        draftErrors.bidOpenDate = 'Tender open date must be on or after bid start date';
-      }
-    }
-
-    if (bidOpenDate && fileSentToTecDate) {
-      if (new Date(fileSentToTecDate) < new Date(bidOpenDate)) {
-        draftErrors.fileSentToTecDate = 'File sent to TEC date must be on or after tender open date';
-      }
     }
 
     // Committee emails validation (only if email provided)
@@ -919,17 +896,24 @@ export function Clerk1TenderFormPage() {
     // Section 2: Opening Sheet validation (optional or if sheet type selected)
     // Keep it non-blocking if empty, but if type is selected bidders can be entered
 
-    // 6. Date ordering validation
-    if (bidStartDate && bidOpenDate) {
-      if (new Date(bidOpenDate) < new Date(bidStartDate)) {
-        newErrors.bidOpenDate = 'Tender open date must be on or after bid start date';
-      }
-    }
+    // 6. Section 3: Time Schedule validation (4 manual dates required + monotonic order on Submit)
+    const scheduleSteps = Array.isArray(timeSchedule?.steps) ? timeSchedule.steps : [];
+    const s1 = scheduleSteps.find((s) => s.no === 1)?.expectedDate || '';
+    const s2 = scheduleSteps.find((s) => s.no === 2)?.expectedDate || '';
+    const s5 = scheduleSteps.find((s) => s.no === 5)?.expectedDate || '';
+    const s6 = scheduleSteps.find((s) => s.no === 6)?.expectedDate || '';
 
-    if (bidOpenDate && fileSentToTecDate) {
-      if (new Date(fileSentToTecDate) < new Date(bidOpenDate)) {
-        newErrors.fileSentToTecDate = 'File sent to TEC date must be on or after tender open date';
-      }
+    if (!s1) newErrors.timeScheduleStep1 = 'Initiation of Bid date (Step 1) is required';
+    if (!s2) newErrors.timeScheduleStep2 = 'Preparation of Draft Bid Document date (Step 2) is required';
+    if (!s5) newErrors.timeScheduleStep5 = 'Publishing of Bid date (Step 5) is required';
+    if (!s6) newErrors.timeScheduleStep6 = 'Closing of Bid date (Step 6) is required';
+
+    if (s1 && s2 && s2 < s1) {
+      newErrors.timeScheduleOrder = 'Time Schedule dates must be in chronological order: Step 1 <= Step 2 <= Step 5 <= Step 6';
+    } else if (s2 && s5 && s5 < s2) {
+      newErrors.timeScheduleOrder = 'Time Schedule dates must be in chronological order: Step 1 <= Step 2 <= Step 5 <= Step 6';
+    } else if (s5 && s6 && s6 < s5) {
+      newErrors.timeScheduleOrder = 'Time Schedule dates must be in chronological order: Step 1 <= Step 2 <= Step 5 <= Step 6';
     }
 
     // 7. BEC Committee validation: Chairman, Member 1, Member 2 are required; duplicate check
@@ -1001,6 +985,9 @@ export function Clerk1TenderFormPage() {
       if (!bond.expiryDate) {
         newErrors[`bidBonds[${idx}].expiryDate`] = 'Bid Validity Period (Expiry Date) is required';
         hasBidderError = true;
+      } else if (s6 && String(bond.expiryDate).slice(0, 10) < s6) {
+        newErrors[`bidBonds[${idx}].expiryDate`] = 'Bid Bond expiry date must not be before Closing of Bid (Step 6) date';
+        hasBidderError = true;
       }
 
       if (hasBidderError && firstInvalidBidderIndex === null) {
@@ -1068,10 +1055,6 @@ export function Clerk1TenderFormPage() {
       bidOpenDate: bidOpenDate || null,
       fileSentToTecDate: fileSentToTecDate || null,
       timeSchedule,
-      bidValidityFrom: bidValidityFrom || null,
-      bidValidityTo: bidValidityTo || null,
-      bidSecurityValidityFrom: bidSecurityValidityFrom || null,
-      bidSecurityValidityTo: bidSecurityValidityTo || null,
       tecCommitteeNumber: committeeNumber || '',
       tecChairman: chairman.name || '',
       tecMember1: member1.name || '',
@@ -2030,94 +2013,53 @@ export function Clerk1TenderFormPage() {
           onImportSheet={handleOpenImportModal}
         />
 
-        {/* SECTION 3: Important Dates */}
+        {/* SECTION 3: Time Schedule */}
         <div id="section-important-dates" className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 md:p-5 space-y-4">
           <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 bg-blue-50 rounded-lg text-blue-600 flex items-center justify-center flex-shrink-0">
+              <div className="w-8 h-8 bg-[#FFF6E5] rounded-lg text-[#8B0A2B] flex items-center justify-center flex-shrink-0">
                 <Calendar className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-[16px] font-semibold text-slate-900 leading-snug">Section 3: Important Dates</h2>
-                <p className="text-[11px] text-slate-500">Track key milestones and scheduled bidding stages</p>
+                <h2 className="text-[16px] font-semibold text-slate-900 leading-snug">Section 3: Time Schedule</h2>
+                <p className="text-[11px] text-slate-500">Enter the key dates; the remaining dates are calculated automatically from the durations</p>
               </div>
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <DatePicker
-              label="Bid Start Date"
-              name="bidStartDate"
-              value={bidStartDate}
-              onChange={(e) => {
-                setBidStartDate(e.target.value);
-                if (errors.bidStartDate || errors.bidOpenDate) {
-                  setErrors(prev => {
-                    const next = { ...prev };
-                    delete next.bidStartDate;
-                    delete next.bidOpenDate;
-                    return next;
-                  });
-                }
-              }}
-              error={errors.bidStartDate}
-            />
-
-            <DatePicker
-              label="Tender Open Date"
-              name="bidOpenDate"
-              value={bidOpenDate}
-              onChange={(e) => {
-                setBidOpenDate(e.target.value);
-                if (errors.bidOpenDate || errors.fileSentToTecDate) {
-                  setErrors(prev => {
-                    const next = { ...prev };
-                    delete next.bidOpenDate;
-                    delete next.fileSentToTecDate;
-                    return next;
-                  });
-                }
-              }}
-              error={errors.bidOpenDate}
-            />
-
-            <DatePicker
-              label="File Sent to BEC on"
-              name="fileSentToTecDate"
-              value={fileSentToTecDate}
-              onChange={(e) => {
-                setFileSentToTecDate(e.target.value);
-                if (errors.fileSentToTecDate) {
-                  setErrors(prev => {
-                    const next = { ...prev };
-                    delete next.fileSentToTecDate;
-                    return next;
-                  });
-                }
-              }}
-              error={errors.fileSentToTecDate}
-            />
           </div>
 
           <BidTimeSchedule
             tenderId={currentRecordIdRef.current}
             tenderNumber={composedTenderNumber}
             description={description}
-            rows={timeSchedule}
-            onChange={setTimeSchedule}
-            bidValidityFrom={bidValidityFrom}
-            onBidValidityFromChange={setBidValidityFrom}
-            bidValidityTo={bidValidityTo}
-            onBidValidityToChange={setBidValidityTo}
-            bidSecurityValidityFrom={bidSecurityValidityFrom}
-            onBidSecurityValidityFromChange={setBidSecurityValidityFrom}
-            bidSecurityValidityTo={bidSecurityValidityTo}
-            onBidSecurityValidityToChange={setBidSecurityValidityTo}
-            bidStartDate={bidStartDate}
-            bidOpenDate={bidOpenDate}
-            fileSentToTecDate={fileSentToTecDate}
+            schedule={timeSchedule}
+            onChange={(next) => {
+              setTimeSchedule(next);
+              if (
+                errors.timeScheduleStep1 ||
+                errors.timeScheduleStep2 ||
+                errors.timeScheduleStep5 ||
+                errors.timeScheduleStep6 ||
+                errors.timeScheduleOrder
+              ) {
+                setErrors((prev) => {
+                  const u = { ...prev };
+                  delete u.timeScheduleStep1;
+                  delete u.timeScheduleStep2;
+                  delete u.timeScheduleStep5;
+                  delete u.timeScheduleStep6;
+                  delete u.timeScheduleOrder;
+                  return u;
+                });
+              }
+            }}
             readOnly={isReadOnlyStage}
-            defaultExpanded={true}
+            stepErrors={{
+              1: errors.timeScheduleStep1,
+              2: errors.timeScheduleStep2,
+              5: errors.timeScheduleStep5,
+              6: errors.timeScheduleStep6
+            }}
+            orderError={errors.timeScheduleOrder}
           />
         </div>
 

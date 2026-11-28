@@ -31,19 +31,8 @@ const recordSchema = new mongoose.Schema(
 
     // Bid Time Schedule (Section 3)
     time_schedule: {
-      type: [
-        {
-          no: { type: Number, required: true },
-          activity: { type: String, trim: true, maxlength: 150, default: '' },
-          duration_weeks: { type: Number, min: 0, max: 52, default: 0 },
-          expected_date: { type: Date, default: null },
-          is_manual: { type: Boolean, default: false },
-          is_overridden: { type: Boolean, default: false },
-          not_required: { type: Boolean, default: false },
-          actual_date: { type: Date, default: null }
-        }
-      ],
-      default: []
+      type: mongoose.Schema.Types.Mixed,
+      default: null
     },
     bid_validity_from: { type: Date, default: null },
     bid_validity_to: { type: Date, default: null },

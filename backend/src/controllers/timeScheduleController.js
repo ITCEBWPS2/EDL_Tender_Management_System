@@ -1,29 +1,12 @@
 const mongoose = require('mongoose');
 const Record = require('../models/Record');
 const {
-  createDefaultTimeSchedule,
+  normalizeTimeScheduleInput,
   recalculateTimeSchedule,
   normalizeIsoDate
 } = require('../config/timeScheduleConfig');
 const { generateTimeScheduleDocx } = require('../utils/timeScheduleDocxGenerator');
 const { generateTimeSchedulePdf } = require('../utils/timeSchedulePdfGenerator');
-
-function mapSavedRecordSchedule(record) {
-  if (!record) return createDefaultTimeSchedule();
-  if (Array.isArray(record.time_schedule) && record.time_schedule.length > 0) {
-    return record.time_schedule.map((item, idx) => ({
-      no: Number(item.no) || idx + 1,
-      activity: item.activity || '',
-      durationWeeks: item.duration_weeks !== undefined && item.duration_weeks !== null ? Number(item.duration_weeks) : 0,
-      expectedDate: normalizeIsoDate(item.expected_date),
-      isManual: Boolean(item.is_manual),
-      isOverridden: Boolean(item.is_overridden),
-      notRequired: Boolean(item.not_required),
-      actualDate: normalizeIsoDate(item.actual_date)
-    }));
-  }
-  return createDefaultTimeSchedule();
-}
 
 /**
  * GET / POST /api/tenders/:id/time-schedule/download?format=docx|pdf
@@ -55,36 +38,24 @@ exports.downloadTimeSchedule = async (req, res, next) => {
       ? body.description.trim()
       : (record?.description || '');
 
-    const rawSchedule = Array.isArray(body.timeSchedule) && body.timeSchedule.length > 0
-      ? body.timeSchedule
-      : mapSavedRecordSchedule(record);
+    const rawSchedule = body.timeSchedule
+      ? normalizeTimeScheduleInput(body.timeSchedule)
+      : normalizeTimeScheduleInput(record?.time_schedule, {
+          bidStartDate: record?.bid_start_date,
+          bidOpenDate: record?.bid_open_date,
+          fileSentToTecDate: record?.file_sent_to_tec_date
+        });
 
     const timeSchedule = recalculateTimeSchedule(rawSchedule);
-
-    const bidValidityFrom = body.bidValidityFrom !== undefined
-      ? normalizeIsoDate(body.bidValidityFrom)
-      : normalizeIsoDate(record?.bid_validity_from);
-
-    const bidValidityTo = body.bidValidityTo !== undefined
-      ? normalizeIsoDate(body.bidValidityTo)
-      : normalizeIsoDate(record?.bid_validity_to);
-
-    const bidSecurityValidityFrom = body.bidSecurityValidityFrom !== undefined
-      ? normalizeIsoDate(body.bidSecurityValidityFrom)
-      : normalizeIsoDate(record?.bid_security_validity_from);
-
-    const bidSecurityValidityTo = body.bidSecurityValidityTo !== undefined
-      ? normalizeIsoDate(body.bidSecurityValidityTo)
-      : normalizeIsoDate(record?.bid_security_validity_to);
 
     const payload = {
       tenderNumber,
       description,
       timeSchedule,
-      bidValidityFrom,
-      bidValidityTo,
-      bidSecurityValidityFrom,
-      bidSecurityValidityTo
+      bidValidityFrom: timeSchedule.bidValidity?.from || normalizeIsoDate(record?.bid_validity_from),
+      bidValidityTo: timeSchedule.bidValidity?.to || normalizeIsoDate(record?.bid_validity_to),
+      bidSecurityValidityFrom: timeSchedule.bidSecurityValidity?.from || normalizeIsoDate(record?.bid_security_validity_from),
+      bidSecurityValidityTo: timeSchedule.bidSecurityValidity?.to || normalizeIsoDate(record?.bid_security_validity_to)
     };
 
     const safeTenderNo = tenderNumber.replace(/\//g, '-').replace(/[^a-zA-Z0-9._-]/g, '_');

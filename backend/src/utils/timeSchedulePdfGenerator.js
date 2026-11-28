@@ -1,16 +1,16 @@
 const PDFDocument = require('pdfkit');
 const {
   createDefaultTimeSchedule,
+  normalizeTimeScheduleInput,
   recalculateTimeSchedule,
   normalizeIsoDate
 } = require('../config/timeScheduleConfig');
 
-// 1 mm = 2.83465 pt
 const MM_TO_PT = 2.83465;
-const MARGIN_TOP = Math.round(20 * MM_TO_PT);    // 57 pt
-const MARGIN_BOTTOM = Math.round(20 * MM_TO_PT); // 57 pt
-const MARGIN_LEFT = Math.round(25 * MM_TO_PT);   // 71 pt
-const MARGIN_RIGHT = Math.round(22 * MM_TO_PT);  // 62 pt
+const MARGIN_TOP = Math.round(20 * MM_TO_PT);
+const MARGIN_BOTTOM = Math.round(20 * MM_TO_PT);
+const MARGIN_LEFT = Math.round(25 * MM_TO_PT);
+const MARGIN_RIGHT = Math.round(22 * MM_TO_PT);
 
 function formatDotDate(val) {
   const iso = normalizeIsoDate(val);
@@ -19,8 +19,7 @@ function formatDotDate(val) {
 }
 
 /**
- * Generates a portrait A4 PDF buffer for the Bid Time Schedule.
- * Fits on a single page with Times-Roman font and thin black table borders.
+ * Generates a portrait A4 PDF buffer matching the official Time Schedule of Bid sheet.
  */
 function generateTimeSchedulePdf(data = {}) {
   return new Promise((resolve, reject) => {
@@ -42,23 +41,22 @@ function generateTimeSchedulePdf(data = {}) {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
 
-      const pageWidth = doc.page.width; // 595.28 pt
-      const contentWidth = pageWidth - MARGIN_LEFT - MARGIN_RIGHT; // ~462 pt
+      const pageWidth = doc.page.width;
+      const contentWidth = pageWidth - MARGIN_LEFT - MARGIN_RIGHT;
 
       const tenderNumber = String(data.tenderNumber || '').trim() || '....................';
       const description = String(data.description || '').trim() || '....................';
 
-      const rawRows = Array.isArray(data.timeSchedule) && data.timeSchedule.length > 0
-        ? data.timeSchedule
+      const rawSchedule = data.timeSchedule
+        ? normalizeTimeScheduleInput(data.timeSchedule)
         : createDefaultTimeSchedule();
-      const rows = recalculateTimeSchedule(rawRows);
+      const schedule = recalculateTimeSchedule(rawSchedule);
 
-      // Header titles
       doc
         .font('Times-Bold')
         .fontSize(12)
         .fillColor('#000000')
-        .text('Electricity Distribution Lanka (Pvt) Ltd - Western Province South II', MARGIN_LEFT, MARGIN_TOP, {
+        .text('Electricity Distribution Lanka (Pvt)Ltd- Western Province South II', MARGIN_LEFT, MARGIN_TOP, {
           width: contentWidth,
           align: 'center'
         });
@@ -73,7 +71,7 @@ function generateTimeSchedulePdf(data = {}) {
           underline: true
         });
 
-      doc.moveDown(0.8);
+      doc.moveDown(0.75);
       doc
         .font('Times-Bold')
         .fontSize(11.5)
@@ -81,7 +79,7 @@ function generateTimeSchedulePdf(data = {}) {
         .font('Times-Roman')
         .text(description, { width: contentWidth });
 
-      doc.moveDown(0.6);
+      doc.moveDown(0.55);
       doc
         .font('Times-Bold')
         .fontSize(11.5)
@@ -89,14 +87,11 @@ function generateTimeSchedulePdf(data = {}) {
 
       doc.moveDown(0.35);
 
-      // Table setup
-      // Columns: No. (26), Activity (216), Duration (60), Expected (80), Actual (80) = 462 pt
       const colWidths = [
-        26,
-        contentWidth - 26 - 60 - 80 - 80,
+        contentWidth - 60 - 85 - 85,
         60,
-        80,
-        80
+        85,
+        85
       ];
 
       let y = doc.y;
@@ -105,9 +100,8 @@ function generateTimeSchedulePdf(data = {}) {
       const drawRow = (cells, isHeader = false) => {
         doc.font(isHeader ? 'Times-Bold' : 'Times-Roman').fontSize(10.5);
         const padX = 5;
-        const padY = 5;
+        const padY = 4.5;
 
-        // Calculate row height dynamically
         let maxTextH = 0;
         cells.forEach((cellText, idx) => {
           const h = doc.heightOfString(cellText, {
@@ -115,12 +109,12 @@ function generateTimeSchedulePdf(data = {}) {
           });
           if (h > maxTextH) maxTextH = h;
         });
-        const rowH = Math.max(isHeader ? 26 : 20, maxTextH + padY * 2);
+        const rowH = Math.max(isHeader ? 26 : 19, maxTextH + padY * 2);
 
         let x = MARGIN_LEFT;
         cells.forEach((cellText, idx) => {
           doc.rect(x, y, colWidths[idx], rowH).stroke();
-          const align = idx === 1 ? 'left' : 'center';
+          const align = idx === 0 ? 'left' : 'center';
           const textH = doc.heightOfString(cellText, { width: colWidths[idx] - padX * 2 });
           const textY = y + Math.max(padY, (rowH - textH) / 2);
           doc.text(cellText, x + padX, textY, {
@@ -134,28 +128,28 @@ function generateTimeSchedulePdf(data = {}) {
       };
 
       drawRow(
-        ['No.', 'Activity', 'Duration (Weeks)', 'Expected Completion Date', 'Actual Completed Date'],
+        ['Activity', 'Duration (Weeks)', 'Expected Completion Date', 'Actual Completed Date'],
         true
       );
 
-      rows.forEach((row, idx) => {
-        const rowNo = String(row.no || idx + 1);
-        const dur = row.notRequired ? '-' : String(row.durationWeeks ?? 0);
-        const exp = row.notRequired ? '-' : (row.expectedDate || '-');
-        const act = row.actualDate ? row.actualDate : '-----';
-        drawRow([rowNo, row.activity || '', dur, exp, act], false);
+      schedule.steps.forEach((step) => {
+        const label = `${step.no}. ${step.activity}`;
+        const dur = step.applicable ? String(step.duration ?? 0) : '-';
+        const exp = !step.applicable ? '-' : (step.expectedDate || '-');
+        const act = !step.applicable ? '-' : (step.actualDate || '-------------------');
+        drawRow([label, dur, exp, act], false);
       });
 
       doc.y = y + 14;
-      const bidValFrom = formatDotDate(data.bidValidityFrom);
-      const bidValTo = formatDotDate(data.bidValidityTo);
-      const secValFrom = formatDotDate(data.bidSecurityValidityFrom);
-      const secValTo = formatDotDate(data.bidSecurityValidityTo);
+      const bidValFrom = formatDotDate(schedule.bidValidity?.from || data.bidValidityFrom);
+      const bidValTo = formatDotDate(schedule.bidValidity?.to || data.bidValidityTo);
+      const secValFrom = formatDotDate(schedule.bidSecurityValidity?.from || data.bidSecurityValidityFrom);
+      const secValTo = formatDotDate(schedule.bidSecurityValidity?.to || data.bidSecurityValidityTo);
 
       doc
         .font('Times-Bold')
         .fontSize(11.5)
-        .text('Bid Validity Period  ', MARGIN_LEFT, doc.y, { continued: true })
+        .text('Bid Validity Period : ', MARGIN_LEFT, doc.y, { continued: true })
         .font('Times-Roman')
         .text(`From ${bidValFrom} to ${bidValTo}`);
 
@@ -163,7 +157,7 @@ function generateTimeSchedulePdf(data = {}) {
       doc
         .font('Times-Bold')
         .fontSize(11.5)
-        .text('Bid Security Validity Period  ', MARGIN_LEFT, doc.y, { continued: true })
+        .text('Bid Security Validity Period : ', MARGIN_LEFT, doc.y, { continued: true })
         .font('Times-Roman')
         .text(`From ${secValFrom} to ${secValTo}`);
 

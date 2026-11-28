@@ -146,11 +146,6 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
           title: 'BEC Appointment Letter',
           path: '/clerk/clerk1/letters/bec-appointment',
           icon: <FileText className="w-4 h-4" />
-        },
-        {
-          title: 'Time Schedule',
-          path: '/clerk/clerk1/letters/time-schedule',
-          icon: <FileText className="w-4 h-4" />
         }
       ]
     },

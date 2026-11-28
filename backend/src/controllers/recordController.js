@@ -20,7 +20,9 @@ const TenderOpeningSheet = require('../models/TenderOpeningSheet');
 const Staff = require('../models/Staff');
 const openingConfig = require('../config/openingSheetConfig');
 const {
+  normalizeTimeScheduleInput,
   recalculateTimeSchedule,
+  deriveLegacyDatesFromSchedule,
   normalizeIsoDate
 } = require('../config/timeScheduleConfig');
 
@@ -282,18 +284,11 @@ const formatRecord = (
         row.file_sent_to_tec_second_time
       ),
 
-    timeSchedule: Array.isArray(row.time_schedule)
-      ? row.time_schedule.map((item, idx) => ({
-          no: Number(item.no) || idx + 1,
-          activity: item.activity || '',
-          durationWeeks: item.duration_weeks !== undefined && item.duration_weeks !== null ? Number(item.duration_weeks) : 0,
-          expectedDate: formatDate(item.expected_date) || '',
-          isManual: Boolean(item.is_manual),
-          isOverridden: Boolean(item.is_overridden),
-          notRequired: Boolean(item.not_required),
-          actualDate: formatDate(item.actual_date) || ''
-        }))
-      : [],
+    timeSchedule: normalizeTimeScheduleInput(row.time_schedule, {
+      bidStartDate: row.bid_start_date,
+      bidOpenDate: row.bid_open_date,
+      fileSentToTecDate: row.file_sent_to_tec_date
+    }),
 
     bidValidityFrom: formatDate(row.bid_validity_from),
     bidValidityTo: formatDate(row.bid_validity_to),
@@ -661,79 +656,53 @@ const mapRecordInput = (body) => {
   }
 
   const rawSchedule = body.timeSchedule !== undefined ? body.timeSchedule : body.time_schedule;
-  if (rawSchedule !== undefined) {
-    if (!Array.isArray(rawSchedule)) {
-      const err = new Error('timeSchedule must be an array.');
+  if (rawSchedule !== undefined && rawSchedule !== null) {
+    if (typeof rawSchedule !== 'object' || Array.isArray(rawSchedule)) {
+      const err = new Error('timeSchedule must be an object with steps.');
       err.statusCode = 400;
       throw err;
     }
-    if (rawSchedule.length > 20) {
-      const err = new Error('timeSchedule cannot exceed 20 rows.');
+    const rawSteps = Array.isArray(rawSchedule.steps) ? rawSchedule.steps : [];
+    if (rawSteps.length > 20) {
+      const err = new Error('timeSchedule.steps cannot exceed 20 rows.');
       err.statusCode = 400;
       throw err;
     }
 
-    const sanitizedRows = rawSchedule.map((row, idx) => {
-      const durRaw = row.durationWeeks !== undefined ? row.durationWeeks : row.duration_weeks;
-      const durationWeeks = durRaw === '' || durRaw === null || durRaw === undefined ? 0 : Number(durRaw);
-      if (!Number.isFinite(durationWeeks) || durationWeeks < 0 || durationWeeks > 52) {
-        const err = new Error(`Row ${idx + 1}: durationWeeks must be between 0 and 52.`);
+    for (let idx = 0; idx < rawSteps.length; idx += 1) {
+      const row = rawSteps[idx] || {};
+      const dur = row.duration === '' || row.duration === null || row.duration === undefined ? 0 : Number(row.duration);
+      if (!Number.isFinite(dur) || dur < 0 || dur > 52) {
+        const err = new Error(`Step ${idx + 1}: duration must be an integer between 0 and 52.`);
         err.statusCode = 400;
         throw err;
       }
-
-      const rawActivity = typeof row.activity === 'string' ? row.activity.replace(/<[^>]*>/g, '').trim() : '';
-      if (rawActivity.length > 150) {
-        const err = new Error(`Row ${idx + 1}: activity name cannot exceed 150 characters.`);
+      if (row.expectedDate && !normalizeIsoDate(row.expectedDate)) {
+        const err = new Error(`Step ${idx + 1}: invalid expectedDate.`);
         err.statusCode = 400;
         throw err;
       }
-
-      const rawExp = row.expectedDate !== undefined ? row.expectedDate : row.expected_date;
-      let expectedDate = '';
-      if (rawExp !== null && rawExp !== undefined && String(rawExp).trim() !== '' && String(rawExp).trim() !== '-') {
-        expectedDate = normalizeIsoDate(rawExp);
-        if (!expectedDate) {
-          const err = new Error(`Row ${idx + 1}: invalid expectedDate.`);
-          err.statusCode = 400;
-          throw err;
-        }
+      if (row.actualDate && !normalizeIsoDate(row.actualDate)) {
+        const err = new Error(`Step ${idx + 1}: invalid actualDate.`);
+        err.statusCode = 400;
+        throw err;
       }
+    }
 
-      const rawAct = row.actualDate !== undefined ? row.actualDate : row.actual_date;
-      let actualDate = '';
-      if (rawAct !== null && rawAct !== undefined && String(rawAct).trim() !== '' && String(rawAct).trim() !== '-----') {
-        actualDate = normalizeIsoDate(rawAct);
-        if (!actualDate) {
-          const err = new Error(`Row ${idx + 1}: invalid actualDate.`);
-          err.statusCode = 400;
-          throw err;
-        }
-      }
+    const normalized = normalizeTimeScheduleInput(rawSchedule);
+    const recalculated = recalculateTimeSchedule(normalized);
+    result.time_schedule = recalculated;
 
-      return {
-        no: Number(row.no) || idx + 1,
-        activity: rawActivity,
-        durationWeeks: Math.round(durationWeeks),
-        expectedDate,
-        isManual: row.isManual !== undefined ? Boolean(row.isManual) : Boolean(row.is_manual),
-        isOverridden: row.isOverridden !== undefined ? Boolean(row.isOverridden) : Boolean(row.is_overridden),
-        notRequired: row.notRequired !== undefined ? Boolean(row.notRequired) : Boolean(row.not_required),
-        actualDate
-      };
-    });
+    // Auto-populate legacy date fields from the schedule so Opening Sheet, BEC Letter, Bid Bond, Records, and Dashboards stay in sync
+    const derived = deriveLegacyDatesFromSchedule(recalculated);
+    result.bid_start_date = derived.bidStartDate;
+    result.bid_open_date = derived.bidOpenDate;
+    result.file_sent_to_tec_date = derived.fileSentToTecDate;
 
-    const recalculated = recalculateTimeSchedule(sanitizedRows);
-    result.time_schedule = recalculated.map((r) => ({
-      no: r.no,
-      activity: r.activity,
-      duration_weeks: r.durationWeeks,
-      expected_date: r.expectedDate || null,
-      is_manual: r.isManual,
-      is_overridden: r.isOverridden,
-      not_required: r.notRequired,
-      actual_date: r.actualDate || null
-    }));
+    result.bid_validity_from = recalculated.bidValidity?.from || null;
+    result.bid_validity_to = recalculated.bidValidity?.to || null;
+    result.bid_security_validity_from = recalculated.bidSecurityValidity?.from || null;
+    result.bid_security_validity_to = recalculated.bidSecurityValidity?.to || null;
   }
 
   const mapOptDate = (camelVal, snakeVal, fieldLabel) => {

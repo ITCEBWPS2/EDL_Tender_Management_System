@@ -58,16 +58,33 @@ export interface Record {
   fileSentToTecSecondTime?: string;
 
   // Bid Time Schedule
-  timeSchedule?: Array<{
-    no: number;
-    activity: string;
-    durationWeeks: number;
-    expectedDate: string;
-    isManual: boolean;
-    isOverridden: boolean;
-    notRequired: boolean;
-    actualDate: string;
-  }>;
+  timeSchedule?: {
+    steps: Array<{
+      key: string;
+      no: number;
+      activity: string;
+      duration: number;
+      applicable: boolean;
+      expectedDate: string | null;
+      expectedOverridden: boolean;
+      actualDate: string | null;
+      actualOverridden?: boolean;
+    }>;
+    bidValidity: {
+      from: string | null;
+      to: string | null;
+      days: number;
+      toOverridden: boolean;
+      fromOverridden?: boolean;
+    };
+    bidSecurityValidity: {
+      from: string | null;
+      to: string | null;
+      days: number;
+      toOverridden: boolean;
+      fromOverridden?: boolean;
+    };
+  } | null;
   bidValidityFrom?: string;
   bidValidityTo?: string;
   bidSecurityValidityFrom?: string;
