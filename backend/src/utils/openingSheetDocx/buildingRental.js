@@ -26,7 +26,7 @@ function buildBuildingRentalDocx(data) {
   const openingDateTimeStr = `${openingDateStr} - ${data.openingTime || '10.00 A.M.'}`;
 
   const topRows = [
-    { label: 'Name of the Tender', val: data.tenderDescription || '' },
+    { label: 'Name of the Tender', val: data.sheetDescription || data.tenderDescription || '' },
     { label: 'Tender No.', val: formattedTenderNo },
     { label: 'Date & Time of the Opening', val: openingDateTimeStr }
   ];

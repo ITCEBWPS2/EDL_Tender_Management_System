@@ -15,6 +15,29 @@
 
 export const OPEN_OPENING_SHEET_IN_NEW_TAB = false;
 
+export const OPENING_SHEET_DESCRIPTION_PREFIX = 'Opening Schedule for ';
+
+/**
+ * Builds the composed Opening Sheet description:
+ * "Opening Schedule for <tenderDescription>" without doubling the prefix.
+ * Preserves clerk's capitalisation and punctuation.
+ */
+export function buildSheetDescription(tenderDescription?: string | null): string {
+  const trimmed = typeof tenderDescription === 'string'
+    ? tenderDescription.trim().replace(/\s+/g, ' ')
+    : '';
+  if (!trimmed) {
+    return OPENING_SHEET_DESCRIPTION_PREFIX.trim();
+  }
+  if (/^opening\s+schedule\s+for\b/i.test(trimmed)) {
+    const rest = trimmed.replace(/^opening\s+schedule\s+for\s*/i, '');
+    return rest
+      ? `${OPENING_SHEET_DESCRIPTION_PREFIX}${rest}`
+      : OPENING_SHEET_DESCRIPTION_PREFIX.trim();
+  }
+  return `${OPENING_SHEET_DESCRIPTION_PREFIX}${trimmed}`;
+}
+
 export interface OpeningSheetOption {
   key: string;
   slug: string;

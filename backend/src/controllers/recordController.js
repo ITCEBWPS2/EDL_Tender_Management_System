@@ -61,10 +61,12 @@ async function syncLinkedOpeningSheet(record, user, explicitOpData = null) {
         committee.push({ name, designation, order: i + 1 });
       }
 
+      const composedDesc = openingConfig.buildSheetDescription(record.description || '');
       sheet = new TenderOpeningSheet({
         tender_id: record._id,
         tender_number: record.tender_number || '',
-        tender_description: record.description || '',
+        tender_description: composedDesc,
+        sheet_description: composedDesc,
         sheet_type: sheetType,
         opening_date: record.bid_open_date || null,
         opening_time: tplConfig.defaultOpeningTime || openingConfig.defaultOpeningTime || '10.00 A.M.',
@@ -75,7 +77,7 @@ async function syncLinkedOpeningSheet(record, user, explicitOpData = null) {
         overridden_fields: [],
         last_synced_values: {
           tender_number: record.tender_number || '',
-          tender_description: record.description || '',
+          tender_description: composedDesc,
           opening_date: record.bid_open_date || null,
           sheet_type: sheetType
         },
@@ -92,8 +94,13 @@ async function syncLinkedOpeningSheet(record, user, explicitOpData = null) {
       } else if (record.tender_number && !sheet.tender_number) {
         sheet.tender_number = record.tender_number;
       }
-      if (record.description && (!overridden.includes('tender_description') || !sheet.tender_description)) {
-        sheet.tender_description = record.description;
+
+      const composedDesc = openingConfig.buildSheetDescription(record.description || '');
+      const existingDesc = (sheet.sheet_description || sheet.tender_description || '').trim();
+      const isOverridden = overridden.includes('tender_description') && existingDesc && !openingConfig.isLegacyTemplateDefaultDescription(existingDesc);
+      if (!isOverridden) {
+        sheet.tender_description = composedDesc;
+        sheet.sheet_description = composedDesc;
       }
 
       if (sheet.sheet_type !== sheetType) {

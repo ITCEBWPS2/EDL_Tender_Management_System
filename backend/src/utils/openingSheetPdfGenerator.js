@@ -47,7 +47,7 @@ function renderBuildingRentalPdf(doc, data, metrics) {
   const openingDateTimeStr = `${openingDateStr} - ${data.openingTime || '10.00 A.M.'}`;
 
   const topFields = [
-    { label: 'Name of the Tender', val: data.tenderDescription || '' },
+    { label: 'Name of the Tender', val: data.sheetDescription || data.tenderDescription || '' },
     { label: 'Tender No.', val: formattedTenderNo },
     { label: 'Date & Time of the Opening', val: openingDateTimeStr }
   ];
@@ -262,8 +262,9 @@ function renderVehicleHiringPdf(doc, data, metrics) {
   doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: colonX - labelX - 5 });
   doc.text(':', colonX, curY);
   doc.font(fontBold);
-  const descHeight = doc.heightOfString(data.tenderDescription || '', { width: valueWidth, lineGap: 1 });
-  doc.text(data.tenderDescription || '', valueX, curY, { width: valueWidth, lineGap: 1 });
+  const vhDesc = data.sheetDescription || data.tenderDescription || '';
+  const descHeight = doc.heightOfString(vhDesc, { width: valueWidth, lineGap: 1 });
+  doc.text(vhDesc, valueX, curY, { width: valueWidth, lineGap: 1 });
   curY += Math.max(descHeight, 13) + 4;
 
   // Line 3: DATE & TIME OF THE OPENING : {time}      {date}
@@ -544,8 +545,9 @@ function renderSecurityServicesPdf(doc, data, metrics) {
   doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: colonX - labelX - 5 });
   doc.text(':', colonX, curY);
   doc.font(fontBold);
-  const descHeight = doc.heightOfString(data.tenderDescription || '', { width: valueWidth, lineGap: 1 });
-  doc.text(data.tenderDescription || '', valueX, curY, { width: valueWidth, lineGap: 1 });
+  const vhDesc = data.sheetDescription || data.tenderDescription || '';
+  const descHeight = doc.heightOfString(vhDesc, { width: valueWidth, lineGap: 1 });
+  doc.text(vhDesc, valueX, curY, { width: valueWidth, lineGap: 1 });
   curY += Math.max(descHeight, 13) + 4;
 
   // Line 3: DATE & TIME OF THE OPENING

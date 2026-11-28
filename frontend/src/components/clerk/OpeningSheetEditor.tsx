@@ -26,7 +26,11 @@ import {
 import { Button } from '../../components/ui/Button';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { apiFetch } from '../../utils/api';
-import { SHEET_SLUG_TO_TYPE_KEY } from '../../config/categoryOpeningSheetMap';
+import {
+  SHEET_SLUG_TO_TYPE_KEY,
+  OPENING_SHEET_DESCRIPTION_PREFIX,
+  buildSheetDescription
+} from '../../config/categoryOpeningSheetMap';
 
 interface CommitteeMember {
   name: string;
@@ -358,11 +362,14 @@ export function OpeningSheetEditor({
 
     setFormData(prev => {
       if (!prev) return prev;
-      // Check if user has manually edited sheetDescription away from default/tender description
+      const tenderComposedDesc = buildSheetDescription(prev.tenderDetails?.description || '');
+      // Check if user has manually edited sheetDescription away from tender-derived description
       const wasDescriptionUnedited =
+        !(prev.overriddenFields || []).includes('tender_description') ||
         !prev.sheetDescription ||
         prev.sheetDescription === prev.defaultSheetDescription ||
-        prev.sheetDescription === prev.tenderDescription;
+        prev.sheetDescription === prev.tenderDescription ||
+        prev.sheetDescription === tenderComposedDesc;
 
       if (newType === 'poles_supply') {
         const polesCommittee = (prev.committee && prev.committee.length > 0)
@@ -372,15 +379,15 @@ export function OpeningSheetEditor({
               { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
               { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
             ];
-        const defaultDesc = `Opening Schedule for Supply & Delivery of 300 Nos Poles-Concrete Pre-Stressed 11.0m/850kg to Western Province South II`;
         return {
           ...prev,
           sheetType: 'poles_supply',
           bidSecurityAmount: 'Rs.815,000.00',
           openingTime: prev.openingTime || '10.00am',
           footerText: prev.footerText || 'WPSII',
-          sheetDescription: wasDescriptionUnedited ? defaultDesc : prev.sheetDescription,
-          defaultSheetDescription: defaultDesc,
+          sheetDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.sheetDescription,
+          tenderDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.tenderDescription,
+          defaultSheetDescription: tenderComposedDesc,
           rowCount: Math.min(prev.rowCount || 4, 10),
           committee: polesCommittee
         };
@@ -392,14 +399,14 @@ export function OpeningSheetEditor({
               { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
               { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
             ];
-        const defaultDesc = `Opening Schedule for ${prev.tenderDescription || 'unserviceable items'} in WPS II`;
         return {
           ...prev,
           sheetType: 'lot_wise_bids',
           bidSecurityAmount: '',
           footerText: prev.footerText || 'WPSII',
-          sheetDescription: wasDescriptionUnedited ? defaultDesc : prev.sheetDescription,
-          defaultSheetDescription: defaultDesc,
+          sheetDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.sheetDescription,
+          tenderDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.tenderDescription,
+          defaultSheetDescription: tenderComposedDesc,
           rowCount: Math.min(prev.rowCount || 4, 10),
           lotCount: prev.lotCount || 6,
           committee: lotWiseCommittee
@@ -417,18 +424,15 @@ export function OpeningSheetEditor({
           : [
               { description: 'Wearable Medium Voltage Detectors', qty: '15', unit: 'Nos' }
             ];
-        const firstIt = defaultItems[0] || {};
-        const qtyStr = firstIt.qty ? `${firstIt.qty} ${firstIt.unit || 'Nos'}`.trim() : '15 Nos';
-        const itemDesc = firstIt.description || 'Wearable Medium Voltage Detectors';
-        const defaultDesc = `OPENING SCHEDULE FOR SUPPLY & DELIVERY ${qtyStr} ${itemDesc.toUpperCase()} TO WPS II`.trim();
         return {
           ...prev,
           sheetType: 'materials_supply',
           bidSecurityAmount: '20,000/-',
           footerText: prev.footerText || 'WPSII',
           items: defaultItems,
-          sheetDescription: wasDescriptionUnedited ? defaultDesc : prev.sheetDescription,
-          defaultSheetDescription: defaultDesc,
+          sheetDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.sheetDescription,
+          tenderDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.tenderDescription,
+          defaultSheetDescription: tenderComposedDesc,
           rowCount: Math.min(prev.rowCount || 2, 8),
           committee: materialsCommittee
         };
@@ -450,15 +454,15 @@ export function OpeningSheetEditor({
               { name: 'Padukka CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
               { name: 'Avissawella Area', janitors: '-', supervisors: '01', daysPerMonth: '26' }
             ];
-        const defaultDesc = `Tender for Obtaining Janitorial Services to ${prev.tenderDescription?.match(/([A-Z][a-z]+)\s+Area/i)?.[1] || 'Avissawella'} Area`;
         return {
           ...prev,
           sheetType: 'janitorial_services',
           bidSecurityAmount: 'Rs.50,000.00',
           locationRows: defaultLocs,
           totalRowLabel: prev.totalRowLabel || 'Total price for janitorial service per year including cost of materials, janitors and Supervisors (including VAT)',
-          sheetDescription: wasDescriptionUnedited ? defaultDesc : prev.sheetDescription,
-          defaultSheetDescription: defaultDesc,
+          sheetDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.sheetDescription,
+          tenderDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.tenderDescription,
+          defaultSheetDescription: tenderComposedDesc,
           rowCount: Math.min(prev.rowCount || 2, 6),
           committee: janitorialCommittee
         };
@@ -1556,7 +1560,7 @@ export function OpeningSheetEditor({
                 <span className="w-56 shrink-0 font-normal">Name of the Tender</span>
                 <span className="w-6 shrink-0 text-center font-normal">:</span>
                 <span className="font-bold flex-1" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
-                  {formData.tenderDescription || '[Tender Description]'}
+                  {formData.sheetDescription || formData.tenderDescription || OPENING_SHEET_DESCRIPTION_PREFIX.trim()}
                 </span>
               </div>
               <div className="flex items-start">
@@ -2964,25 +2968,28 @@ export function OpeningSheetEditor({
             </div>
 
             {/* Notice if tender description changed in Add/Edit Tender */}
-            {formData.tenderDetails?.description &&
-             formData.tenderDetails.description.trim() !== (formData.tenderDescription || '').trim() && (
+            {formData.tenderDetails?.description !== undefined &&
+             buildSheetDescription(formData.tenderDetails.description).trim() !== (formData.sheetDescription || formData.tenderDescription || '').trim() && (
               <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center justify-between gap-2 shadow-sm animate-in fade-in">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span className="truncate">Changed in tender: <strong>{formData.tenderDetails.description}</strong></span>
+                  <span className="truncate">
+                    Changed in tender: <strong>{buildSheetDescription(formData.tenderDetails.description)}</strong>
+                  </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    const newDesc = formData.tenderDetails?.description || '';
+                    const composedDesc = buildSheetDescription(formData.tenderDetails?.description || '');
                     setFormData(prev => {
                       if (!prev) return prev;
                       const ov = new Set(prev.overriddenFields || []);
                       ov.delete('tender_description');
                       return {
                         ...prev,
-                        tenderDescription: newDesc,
-                        sheetDescription: (isPoles || isJanitorial || isMaterials || isLotWise) ? prev.sheetDescription : newDesc,
+                        tenderDescription: composedDesc,
+                        sheetDescription: composedDesc,
+                        defaultSheetDescription: composedDesc,
                         overriddenFields: Array.from(ov)
                       };
                     });
@@ -2994,91 +3001,78 @@ export function OpeningSheetEditor({
               </div>
             )}
 
-            {/* Description of the Tender: Editable for Poles Supply, Janitorial Services, Materials Supply & Lot-wise Bids with quick actions */}
+            {/* Description of the Tender: Editable for all templates with "Use tender value" quick action */}
             {(isPoles || isJanitorial || isMaterials || isLotWise) ? (
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700">DISCRIPTION OF THE TENDER</label>
-                  <div className="flex items-center gap-2 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setFormData(prev => prev ? { ...prev, sheetDescription: prev.tenderDescription || '' } : prev)}
-                      className="text-[#8B0A2B] hover:underline"
-                    >
-                      Use tender value
-                    </button>
-                    <span className="text-slate-300">|</span>
-                    <button
-                      type="button"
-                      onClick={() => setFormData(prev => {
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const composedDesc = buildSheetDescription(formData.tenderDetails?.description || '');
+                      setFormData(prev => {
                         if (!prev) return prev;
-                        let defDesc = prev.defaultSheetDescription || '';
-                        if (isPoles) {
-                          defDesc = `Opening Schedule for Supply & Delivery of 300 Nos Poles-Concrete Pre-Stressed 11.0m/850kg to Western Province South II`;
-                        } else if (isLotWise) {
-                          defDesc = `Opening Schedule for ${prev.tenderDescription || 'unserviceable items'} in WPS II`;
-                        } else if (isMaterials) {
-                          const firstIt: Partial<ItemRow> = (prev.items && prev.items[0]) || {};
-                          const qtyStr = firstIt.qty ? `${firstIt.qty} ${firstIt.unit || 'Nos'}`.trim() : '15 Nos';
-                          const itemDesc = firstIt.description || 'Wearable Medium Voltage Detectors';
-                          defDesc = `OPENING SCHEDULE FOR SUPPLY & DELIVERY ${qtyStr} ${itemDesc.toUpperCase()} TO WPS II`.trim();
-                        } else {
-                          defDesc = `Tender for Obtaining Janitorial Services to ${prev.tenderDescription.match(/([A-Z][a-z]+)\s+Area/i)?.[1] || 'Avissawella'} Area`;
-                        }
-                        return { ...prev, sheetDescription: defDesc };
-                      })}
-                      className="text-[#8B0A2B] hover:underline"
-                    >
-                      Reset to template default
-                    </button>
-                  </div>
+                        const ov = new Set(prev.overriddenFields || []);
+                        ov.delete('tender_description');
+                        return {
+                          ...prev,
+                          sheetDescription: composedDesc,
+                          tenderDescription: composedDesc,
+                          defaultSheetDescription: composedDesc,
+                          overriddenFields: Array.from(ov)
+                        };
+                      });
+                    }}
+                    className="text-[11px] font-semibold text-[#8B0A2B] hover:underline"
+                  >
+                    Use tender value
+                  </button>
                 </div>
                 <textarea
                   rows={2}
-                  value={formData.sheetDescription !== undefined && formData.sheetDescription !== null ? formData.sheetDescription : (formData.defaultSheetDescription || formData.tenderDescription)}
+                  value={formData.sheetDescription !== undefined && formData.sheetDescription !== null ? formData.sheetDescription : (formData.tenderDescription || OPENING_SHEET_DESCRIPTION_PREFIX.trim())}
                   onChange={(e) => {
                     const val = e.target.value;
                     setFormData(prev => {
                       if (!prev) return prev;
                       const ov = new Set(prev.overriddenFields || []);
                       ov.add('tender_description');
-                      return { ...prev, sheetDescription: val, overriddenFields: Array.from(ov) };
+                      return { ...prev, sheetDescription: val, tenderDescription: val, overriddenFields: Array.from(ov) };
                     });
                   }}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] resize-none"
-                  placeholder={isPoles ? "Opening Schedule for Supply & Delivery of 300 Nos Poles-Concrete Pre-Stressed 11.0m/850kg to Western Province South II" : (isLotWise ? "Opening Schedule for unserviceable items in WPS II" : (isMaterials ? "OPENING SCHEDULE FOR SUPPLY & DELIVERY 15 Nos WEARABLE MEDIUM VOLTAGE DETECTORS TO WPS II" : "Tender for Obtaining Janitorial Services to Avissawella Area"))}
+                  placeholder="Opening Schedule for ..."
                 />
               </div>
             ) : (
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700">Tender Description</label>
-                  {formData.tenderDetails?.description &&
-                   formData.tenderDetails.description.trim() !== (formData.tenderDescription || '').trim() && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const newDesc = formData.tenderDetails?.description || '';
-                        setFormData(prev => {
-                          if (!prev) return prev;
-                          const ov = new Set(prev.overriddenFields || []);
-                          ov.delete('tender_description');
-                          return {
-                            ...prev,
-                            tenderDescription: newDesc,
-                            overriddenFields: Array.from(ov)
-                          };
-                        });
-                      }}
-                      className="text-[11px] font-semibold text-[#8B0A2B] hover:underline"
-                    >
-                      Use tender value
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const composedDesc = buildSheetDescription(formData.tenderDetails?.description || '');
+                      setFormData(prev => {
+                        if (!prev) return prev;
+                        const ov = new Set(prev.overriddenFields || []);
+                        ov.delete('tender_description');
+                        return {
+                          ...prev,
+                          tenderDescription: composedDesc,
+                          sheetDescription: composedDesc,
+                          defaultSheetDescription: composedDesc,
+                          overriddenFields: Array.from(ov)
+                        };
+                      });
+                    }}
+                    className="text-[11px] font-semibold text-[#8B0A2B] hover:underline"
+                  >
+                    Use tender value
+                  </button>
                 </div>
                 <textarea
                   rows={2}
-                  value={formData.tenderDescription || ''}
+                  value={formData.sheetDescription || formData.tenderDescription || ''}
                   onChange={(e) => {
                     const val = e.target.value;
                     setFormData(prev => {
@@ -3088,12 +3082,13 @@ export function OpeningSheetEditor({
                       return {
                         ...prev,
                         tenderDescription: val,
+                        sheetDescription: val,
                         overriddenFields: Array.from(ov)
                       };
                     });
                   }}
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] resize-none"
-                  placeholder="Enter Tender Description"
+                  placeholder="Opening Schedule for ..."
                 />
               </div>
             )}

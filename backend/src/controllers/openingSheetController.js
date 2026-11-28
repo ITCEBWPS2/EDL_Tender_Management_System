@@ -273,52 +273,10 @@ async function getMergedOpeningSheetData(tenderId) {
     }
   }
 
-  // Default description for Janitorial Services or Materials Supply or Lot-wise Bids or Poles Supply
-  let defaultSheetDescription = tender.description || '';
-  if (sheetType === 'poles_supply') {
-    let poleQty = '300';
-    let poleSize = '11.0m/850kg';
-    const tenderPoles = await PoleRecord.find({ record_id: tender._id }).sort({ createdAt: 1 });
-    if (tenderPoles.length > 0) {
-      const totalP = tenderPoles.reduce((acc, p) => acc + (p.total_poles || 0), 0);
-      if (totalP > 0) poleQty = String(totalP);
-      const firstP = tenderPoles[0];
-      if (firstP.pole_length && firstP.pole_weight) {
-        poleSize = `${firstP.pole_length}m/${firstP.pole_weight}kg`;
-      } else if (firstP.computed_label) {
-        poleSize = firstP.computed_label;
-      }
-    }
-    const unitName = tender.relevant_to || tender.province || 'Western Province South II';
-    defaultSheetDescription = `Opening Schedule for Supply & Delivery of ${poleQty} Nos Poles-Concrete Pre-Stressed ${poleSize} to ${unitName}`;
-  } else if (sheetType === 'janitorial_services') {
-    const area = tender.area || tender.relevant_to || tender.province || 'Avissawella';
-    defaultSheetDescription = `Tender for Obtaining Janitorial Services to ${area} Area`;
-  } else if (sheetType === 'materials_supply') {
-    const firstItem = items[0] || {};
-    const qtyStr = firstItem.qty ? `${firstItem.qty} ${firstItem.unit || 'Nos'}`.trim() : '15 Nos';
-    const itemDesc = firstItem.description || 'Wearable Medium Voltage Detectors';
-    const unitName = tender.relevant_to || tender.province || 'WPS II';
-    defaultSheetDescription = `OPENING SCHEDULE FOR SUPPLY & DELIVERY ${qtyStr} ${itemDesc.toUpperCase()} TO ${unitName.toUpperCase()}`.trim();
-  } else if (sheetType === 'lot_wise_bids') {
-    const subject = tender.description || 'unserviceable items';
-    const unitName = tender.relevant_to || tender.province || 'WPS II';
-    defaultSheetDescription = `Opening Schedule for ${subject} in ${unitName}`;
-  } else if (sheetType === 'security_services') {
-    const unitName = tender.relevant_to || tender.province || 'WPS II';
-    defaultSheetDescription = tender.description || `Providing of Security Services to ${unitName}`;
-  } else if (sheetType === 'building_rental') {
-    const unitName = tender.relevant_to || tender.province || 'WPS II';
-    defaultSheetDescription = tender.description || `Opening Schedule for Building Rental in ${unitName}`;
-  } else if (sheetType === 'vehicle_hiring') {
-    const unitName = tender.relevant_to || tender.province || 'WPS II';
-    defaultSheetDescription = tender.description || `Opening Schedule for Vehicle Hiring in ${unitName}`;
-  }
-  const sheetDescription = saved?.sheet_description && saved.sheet_description.trim()
-    ? saved.sheet_description.trim()
-    : defaultSheetDescription;
+  // Unified sheet description from tender.description + prefix (no per-template hardcoded defaults)
+  const defaultSheetDescription = openingConfig.buildSheetDescription(tender.description || '');
 
-  // tender.tender_number and tender.description are authoritative
+  // tender.tender_number and tender.description are authoritative unless manually overridden
   let effectiveTenderNumber = (tender.tender_number && !tender.tender_number.startsWith('DRAFT-'))
     ? tender.tender_number.trim()
     : '';
@@ -331,18 +289,22 @@ async function getMergedOpeningSheetData(tenderId) {
     await tender.save().catch(() => {});
   }
 
-  if (saved && effectiveTenderNumber) {
+  if (saved) {
     const overridden = saved.overridden_fields || [];
     let sheetDirty = false;
-    if (!overridden.includes('tender_number') || !saved.tender_number || saved.tender_number.startsWith('DRAFT-')) {
+    if (effectiveTenderNumber && (!overridden.includes('tender_number') || !saved.tender_number || saved.tender_number.startsWith('DRAFT-'))) {
       if (saved.tender_number !== effectiveTenderNumber) {
         saved.tender_number = effectiveTenderNumber;
         sheetDirty = true;
       }
     }
-    if (tender.description && (!overridden.includes('tender_description') || !saved.tender_description)) {
-      if (saved.tender_description !== tender.description) {
-        saved.tender_description = tender.description;
+
+    const storedDesc = (saved.sheet_description || saved.tender_description || '').trim();
+    const isDescOverridden = overridden.includes('tender_description') && storedDesc && !openingConfig.isLegacyTemplateDefaultDescription(storedDesc);
+    if (!isDescOverridden) {
+      if (saved.sheet_description !== defaultSheetDescription || saved.tender_description !== defaultSheetDescription) {
+        saved.sheet_description = defaultSheetDescription;
+        saved.tender_description = defaultSheetDescription;
         sheetDirty = true;
       }
     }
@@ -356,17 +318,21 @@ async function getMergedOpeningSheetData(tenderId) {
       ? saved.tender_number.trim()
       : (tender.tender_number || ''));
 
-  const savedTenderDescription = (tender.description && tender.description.trim())
-    ? tender.description.trim()
-    : ((saved?.tender_description && saved.tender_description.trim())
-      ? saved.tender_description.trim()
-      : (tender.description || defaultSheetDescription || ''));
+  const overriddenList = saved?.overridden_fields || [];
+  const storedSheetDesc = (saved?.sheet_description || saved?.tender_description || '').trim();
+  const isSheetDescOverridden = Boolean(
+    saved &&
+    overriddenList.includes('tender_description') &&
+    storedSheetDesc &&
+    !openingConfig.isLegacyTemplateDefaultDescription(storedSheetDesc)
+  );
+  const effectiveSheetDescription = isSheetDescOverridden ? storedSheetDesc : defaultSheetDescription;
 
   return {
     tenderId: tender._id.toString(),
     tenderNumber: savedTenderNumber,
-    tenderDescription: savedTenderDescription,
-    sheetDescription: sheetDescription,
+    tenderDescription: effectiveSheetDescription,
+    sheetDescription: effectiveSheetDescription,
     defaultSheetDescription: defaultSheetDescription,
     spacedTenderNumber: formatSpacedTenderNumber(savedTenderNumber),
     sheetType: sheetType,
@@ -689,15 +655,21 @@ function buildOpeningSheetDataFromInput(baseData, input = {}) {
     ? String(input.tenderDescription).trim()
     : baseData.tenderDescription;
 
+  const finalSheetDescription = input.sheetDescription !== undefined
+    ? String(input.sheetDescription).trim()
+    : (input.tenderDescription !== undefined
+      ? String(input.tenderDescription).trim()
+      : (baseData.sheetDescription || baseData.tenderDescription));
+
   return {
     ...baseData,
     tenderNumber: finalTenderNumber,
-    tenderDescription: finalTenderDescription,
+    tenderDescription: finalSheetDescription,
     spacedTenderNumber: formatSpacedTenderNumber(finalTenderNumber),
     sheetType: sheetType,
     bidSecurityAmount: input.bidSecurityAmount !== undefined ? String(input.bidSecurityAmount).trim() : baseData.bidSecurityAmount,
     companyHeading: input.companyHeading !== undefined ? String(input.companyHeading).trim() : baseData.companyHeading,
-    sheetDescription: input.sheetDescription !== undefined ? String(input.sheetDescription).trim() : baseData.sheetDescription,
+    sheetDescription: finalSheetDescription,
     footerText: input.footerText !== undefined ? String(input.footerText).trim() : baseData.footerText,
     descriptionRowA: input.descriptionRowA !== undefined ? String(input.descriptionRowA).trim() : baseData.descriptionRowA,
     descriptionRowB: input.descriptionRowB !== undefined ? String(input.descriptionRowB).trim() : baseData.descriptionRowB,

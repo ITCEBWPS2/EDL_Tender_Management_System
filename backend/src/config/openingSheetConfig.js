@@ -268,8 +268,53 @@ const TEMPLATES = {
   }
 };
 
+const OPENING_SHEET_DESCRIPTION_PREFIX = 'Opening Schedule for ';
+
+/**
+ * Builds the composed Opening Sheet description:
+ * "Opening Schedule for <tenderDescription>" without doubling the prefix.
+ * Preserves clerk's capitalisation and punctuation.
+ */
+function buildSheetDescription(tenderDescription) {
+  const trimmed = typeof tenderDescription === 'string'
+    ? tenderDescription.trim().replace(/\s+/g, ' ')
+    : '';
+  if (!trimmed) {
+    return OPENING_SHEET_DESCRIPTION_PREFIX.trim();
+  }
+  if (/^opening\s+schedule\s+for\b/i.test(trimmed)) {
+    const rest = trimmed.replace(/^opening\s+schedule\s+for\s*/i, '');
+    return rest
+      ? `${OPENING_SHEET_DESCRIPTION_PREFIX}${rest}`
+      : OPENING_SHEET_DESCRIPTION_PREFIX.trim();
+  }
+  return `${OPENING_SHEET_DESCRIPTION_PREFIX}${trimmed}`;
+}
+
+/**
+ * Detects legacy hardcoded template default descriptions so un-edited sheets
+ * automatically upgrade to buildSheetDescription(tender.description).
+ */
+function isLegacyTemplateDefaultDescription(desc) {
+  if (!desc || typeof desc !== 'string') return false;
+  const s = desc.trim();
+  if (!s) return false;
+  return (
+    /^Opening Schedule for Supply & Delivery of \d+ Nos Poles-Concrete Pre-Stressed/i.test(s) ||
+    /^Tender for Obtaining Janitorial Services to .+ Area$/i.test(s) ||
+    /^OPENING SCHEDULE FOR SUPPLY & DELIVERY .+ WEARABLE MEDIUM VOLTAGE DETECTORS TO /i.test(s) ||
+    /^Opening Schedule for unserviceable items in /i.test(s) ||
+    /^Providing of Security Services to /i.test(s) ||
+    /^Opening Schedule for Building Rental in /i.test(s) ||
+    /^Opening Schedule for Vehicle Hiring in /i.test(s)
+  );
+}
+
 module.exports = {
   TEMPLATES,
+  OPENING_SHEET_DESCRIPTION_PREFIX,
+  buildSheetDescription,
+  isLegacyTemplateDefaultDescription,
   defaultColumns: TEMPLATES.building_rental.defaultColumns,
   defaultRowCount: 3,
   minRowCount: 1,
