@@ -28,29 +28,29 @@ const {
 const PAGE_WIDTH = 11906;
 const PAGE_HEIGHT = 16838;
 const MARGIN_TOP = 1020;    // ~18 mm
-const MARGIN_BOTTOM = 1360; // ~24 mm (ensures ~44 pt clearance above the 24 pt bottom page border)
+const MARGIN_BOTTOM = 1360; // ~24 mm (clear gap above 24 pt bottom page border)
 const MARGIN_LR = 1134;     // ~20 mm left/right
 const PRINTABLE_WIDTH = PAGE_WIDTH - MARGIN_LR * 2; // 9638 twips
 
-// 4-column widths summing to 9638 twips (~46%, 12%, 22%, 20%)
+// 4-column widths summing to 9638 twips (57%, 10%, 16%, 17%)
 const COL_WIDTHS = [
-  4434, // Activity (46%)
-  1156, // Duration (12%)
-  2120, // Expected Completion Date (22%)
-  1928  // Actual Completed Date (20%)
+  5494, // Activity (57%) - wide enough for single-line activities
+  964,  // Duration (10%)
+  1542, // Expected Completion Date (16%)
+  1638  // Actual Completed Date (17%)
 ];
 
 // Bid Description borderless 3-column layout: Label | ":" | Description
 const DESC_COL_WIDTHS = [
-  1650, // "Bid Description"
-  250,  // ":"
-  PRINTABLE_WIDTH - 1900 // Wrapping description text
+  1520, // "Bid Description"
+  240,  // ":"
+  PRINTABLE_WIDTH - 1760 // Wrapping description text
 ];
 
-// Validity lines borderless 2-column layout (aligned to start of Expected Completion Date column)
+// Validity lines: Activity column (5494) + merged Duration/Expected/Actual columns (4144)
 const VALIDITY_COL_WIDTHS = [
-  COL_WIDTHS[0] + COL_WIDTHS[1], // 5590 twips
-  COL_WIDTHS[2] + COL_WIDTHS[3]  // 4048 twips
+  COL_WIDTHS[0],
+  COL_WIDTHS[1] + COL_WIDTHS[2] + COL_WIDTHS[3]
 ];
 
 const NO_BORDER = {
@@ -108,7 +108,7 @@ function makeTextRun(text, options = {}) {
   return new TextRun({
     text: String(text || ''),
     font: 'Times New Roman',
-    size: options.size || 24, // 24 half-pts = 12 pt
+    size: options.size || 21, // default 10.5 pt
     bold: Boolean(options.bold),
     italics: Boolean(options.italics),
     color: '000000',
@@ -122,27 +122,27 @@ function makeBorderlessCell(children, width, options = {}) {
     verticalAlign: options.vAlign || VerticalAlign.CENTER,
     borders: CELL_BORDERLESS,
     margins: {
-      top: options.padTop !== undefined ? options.padTop : 32,
-      bottom: options.padBottom !== undefined ? options.padBottom : 32,
-      left: options.padLeft !== undefined ? options.padLeft : 40,
-      right: options.padRight !== undefined ? options.padRight : 40
+      top: options.padTop !== undefined ? options.padTop : 36,
+      bottom: options.padBottom !== undefined ? options.padBottom : 36,
+      left: options.padLeft !== undefined ? options.padLeft : 30,
+      right: options.padRight !== undefined ? options.padRight : 30
     },
     children
   });
 }
 
 /**
- * Generates a portrait A4 Word (.docx) buffer matching the original printed Time Schedule of Bid,
- * guaranteed to fit on a single page with clear bottom clearance above the page border.
+ * Generates a portrait A4 Word (.docx) buffer matching the Excel-printed Time Schedule layout,
+ * borderless columns, single-line activities, 10.5 pt schedule body, and 1-page fit inside page border.
  */
 async function generateTimeScheduleDocx(data = {}) {
-  const tenderNumber = String(data.tenderNumber || '').trim() || '';
+  const tenderNumber = String(data.tenderNumber || '').trim();
   const description = String(data.description || '').trim();
-  const isLongDesc = description.length > 140;
+  const isVeryLongDesc = description.length > 220;
 
-  // Compact slightly if description wraps to 3-4 lines so everything stays on 1 page
-  const rowFontSize = isLongDesc ? 22 : 23; // 11 pt or 11.5 pt
-  const rowHeightTwips = isLongDesc ? 360 : 380; // ~18-19 pt
+  // 10.5 pt (21 half-pts) for schedule; drop to 10 pt (20) only for very long 4+ line descriptions
+  const bodyFontSize = isVeryLongDesc ? 20 : 21;
+  const rowHeightTwips = isVeryLongDesc ? 400 : 440; // ~20-22 pt
 
   const rawSchedule = data.timeSchedule
     ? normalizeTimeScheduleInput(data.timeSchedule)
@@ -155,14 +155,14 @@ async function generateTimeScheduleDocx(data = {}) {
         alignment: AlignmentType.LEFT,
         keepLines: true,
         keepNext: true,
-        spacing: { before: 0, after: 0, line: 250 },
-        children: [makeTextRun(description, { size: 24, bold: true })]
+        spacing: { before: 0, after: 0, line: 240 },
+        children: [makeTextRun(description, { size: 22, bold: true })] // 11 pt
       })
     : new Paragraph({
         alignment: AlignmentType.LEFT,
         keepNext: true,
-        spacing: { before: 0, after: 480, line: 240 }, // ~24 pt blank space for handwriting
-        children: [makeTextRun('', { size: 24, bold: true })]
+        spacing: { before: 0, after: 440, line: 240 },
+        children: [makeTextRun('', { size: 22, bold: true })]
       });
 
   const descTable = new Table({
@@ -179,20 +179,20 @@ async function generateTimeScheduleDocx(data = {}) {
               new Paragraph({
                 alignment: AlignmentType.LEFT,
                 keepNext: true,
-                spacing: { before: 0, after: 0, line: 250 },
-                children: [makeTextRun('Bid Description', { size: 24, bold: true })]
+                spacing: { before: 0, after: 0, line: 240 },
+                children: [makeTextRun('Bid Description', { size: 22, bold: true })]
               })
             ],
             DESC_COL_WIDTHS[0],
-            { vAlign: VerticalAlign.TOP, padTop: 0, padBottom: 0, padLeft: 0, padRight: 20 }
+            { vAlign: VerticalAlign.TOP, padTop: 0, padBottom: 0, padLeft: 0, padRight: 15 }
           ),
           makeBorderlessCell(
             [
               new Paragraph({
                 alignment: AlignmentType.CENTER,
                 keepNext: true,
-                spacing: { before: 0, after: 0, line: 250 },
-                children: [makeTextRun(':', { size: 24, bold: true })]
+                spacing: { before: 0, after: 0, line: 240 },
+                children: [makeTextRun(':', { size: 22, bold: true })]
               })
             ],
             DESC_COL_WIDTHS[1],
@@ -201,14 +201,14 @@ async function generateTimeScheduleDocx(data = {}) {
           makeBorderlessCell(
             [descParagraph],
             DESC_COL_WIDTHS[2],
-            { vAlign: VerticalAlign.TOP, padTop: 0, padBottom: 0, padLeft: 40, padRight: 0 }
+            { vAlign: VerticalAlign.TOP, padTop: 0, padBottom: 0, padLeft: 30, padRight: 0 }
           )
         ]
       })
     ]
   });
 
-  // Schedule Table Header Row (no borders)
+  // Schedule Table Header Row (no borders, vertically centered)
   const headerRow = new TableRow({
     tableHeader: true,
     cantSplit: true,
@@ -218,12 +218,12 @@ async function generateTimeScheduleDocx(data = {}) {
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
-            spacing: { before: 0, after: 60 },
-            children: [makeTextRun('Activity', { size: 24, bold: true })]
+            spacing: { before: 0, after: 0 },
+            children: [makeTextRun('Activity', { size: 21, bold: true })]
           })
         ],
         COL_WIDTHS[0],
-        { vAlign: VerticalAlign.TOP, padTop: 10, padBottom: 60 }
+        { vAlign: VerticalAlign.CENTER, padTop: 20, padBottom: 100 }
       ),
       makeBorderlessCell(
         [
@@ -231,17 +231,17 @@ async function generateTimeScheduleDocx(data = {}) {
             alignment: AlignmentType.CENTER,
             keepNext: true,
             spacing: { before: 0, after: 0 },
-            children: [makeTextRun('Duration', { size: 24, bold: true })]
+            children: [makeTextRun('Duration', { size: 21, bold: true })]
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
-            spacing: { before: 0, after: 60 },
-            children: [makeTextRun('(Weeks)', { size: 24, bold: false })]
+            spacing: { before: 0, after: 0 },
+            children: [makeTextRun('(Weeks)', { size: 21, bold: false })]
           })
         ],
         COL_WIDTHS[1],
-        { vAlign: VerticalAlign.TOP, padTop: 10, padBottom: 60 }
+        { vAlign: VerticalAlign.CENTER, padTop: 20, padBottom: 100 }
       ),
       makeBorderlessCell(
         [
@@ -249,23 +249,23 @@ async function generateTimeScheduleDocx(data = {}) {
             alignment: AlignmentType.CENTER,
             keepNext: true,
             spacing: { before: 0, after: 0 },
-            children: [makeTextRun('Expected', { size: 24, bold: true })]
+            children: [makeTextRun('Expected', { size: 21, bold: true })]
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
             spacing: { before: 0, after: 0 },
-            children: [makeTextRun('Completion', { size: 24, bold: true })]
+            children: [makeTextRun('Completion', { size: 21, bold: true })]
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
-            spacing: { before: 0, after: 60 },
-            children: [makeTextRun('Date', { size: 24, bold: true })]
+            spacing: { before: 0, after: 0 },
+            children: [makeTextRun('Date', { size: 21, bold: true })]
           })
         ],
         COL_WIDTHS[2],
-        { vAlign: VerticalAlign.TOP, padTop: 10, padBottom: 60 }
+        { vAlign: VerticalAlign.CENTER, padTop: 20, padBottom: 100 }
       ),
       makeBorderlessCell(
         [
@@ -273,27 +273,54 @@ async function generateTimeScheduleDocx(data = {}) {
             alignment: AlignmentType.CENTER,
             keepNext: true,
             spacing: { before: 0, after: 0 },
-            children: [makeTextRun('Actual', { size: 24, bold: true })]
+            children: [makeTextRun('Actual', { size: 21, bold: true })]
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
-            spacing: { before: 0, after: 60 },
-            children: [makeTextRun('Completed Date', { size: 24, bold: true })]
+            spacing: { before: 0, after: 0 },
+            children: [makeTextRun('Completed', { size: 21, bold: true })]
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            keepNext: true,
+            spacing: { before: 0, after: 0 },
+            children: [makeTextRun('Date', { size: 21, bold: true })]
           })
         ],
         COL_WIDTHS[3],
-        { vAlign: VerticalAlign.TOP, padTop: 10, padBottom: 60 }
+        { vAlign: VerticalAlign.CENTER, padTop: 20, padBottom: 100 }
       )
     ]
   });
 
-  // 12 Activity Rows (no borders, vertically centered, compact enough to guarantee 1 page)
+  // 12 Activity Rows
   const bodyRows = schedule.steps.map((step) => {
     const label = DOCX_ACTIVITY_LABELS[step.no] || `${step.no}. ${step.activity}`;
-    const durationText = step.applicable ? String(step.duration ?? 0) : '-';
-    const expectedText = !step.applicable ? '-' : (step.expectedDate || '-');
-    const actualText = !step.applicable ? '-' : (step.actualDate || '-------------------');
+    // Duration is ALWAYS printed for all 12 rows (including steps 3 & 4)
+    const durationText = String(step.duration ?? 0);
+
+    let expectedText = '';
+    let actualText = '';
+
+    if (step.no === 3 || step.no === 4) {
+      if (step.applicable) {
+        expectedText = step.expectedDate || '';
+        actualText = step.actualDate || '';
+      } else {
+        // Completely blank when not applicable
+        expectedText = '';
+        actualText = '';
+      }
+    } else if (step.no <= 6) {
+      // Manual steps 1, 2, 5, 6
+      expectedText = step.expectedDate || '';
+      actualText = step.actualDate || '';
+    } else {
+      // Auto steps 7-12: blank if expected not yet available; dashed line for pending actual
+      expectedText = step.expectedDate || '';
+      actualText = step.actualDate || '-------------------';
+    }
 
     return new TableRow({
       cantSplit: true,
@@ -305,12 +332,12 @@ async function generateTimeScheduleDocx(data = {}) {
               alignment: AlignmentType.LEFT,
               keepLines: true,
               keepNext: true,
-              spacing: { before: 0, after: 0, line: 230 },
-              children: [makeTextRun(label, { size: rowFontSize, bold: false })]
+              spacing: { before: 0, after: 0, line: 220 },
+              children: [makeTextRun(label, { size: bodyFontSize, bold: false })]
             })
           ],
           COL_WIDTHS[0],
-          { padLeft: 0, padRight: 60 }
+          { padLeft: 0, padRight: 20 }
         ),
         makeBorderlessCell(
           [
@@ -318,8 +345,8 @@ async function generateTimeScheduleDocx(data = {}) {
               alignment: AlignmentType.CENTER,
               keepLines: true,
               keepNext: true,
-              spacing: { before: 0, after: 0, line: 230 },
-              children: [makeTextRun(durationText, { size: rowFontSize, bold: false })]
+              spacing: { before: 0, after: 0, line: 220 },
+              children: [makeTextRun(durationText, { size: bodyFontSize, bold: false })]
             })
           ],
           COL_WIDTHS[1]
@@ -330,8 +357,8 @@ async function generateTimeScheduleDocx(data = {}) {
               alignment: AlignmentType.CENTER,
               keepLines: true,
               keepNext: true,
-              spacing: { before: 0, after: 0, line: 230 },
-              children: [makeTextRun(expectedText, { size: rowFontSize, bold: false })]
+              spacing: { before: 0, after: 0, line: 220 },
+              children: [makeTextRun(expectedText, { size: bodyFontSize, bold: false })]
             })
           ],
           COL_WIDTHS[2]
@@ -342,8 +369,8 @@ async function generateTimeScheduleDocx(data = {}) {
               alignment: AlignmentType.CENTER,
               keepLines: true,
               keepNext: true,
-              spacing: { before: 0, after: 0, line: 230 },
-              children: [makeTextRun(actualText, { size: rowFontSize, bold: false })]
+              spacing: { before: 0, after: 0, line: 220 },
+              children: [makeTextRun(actualText, { size: bodyFontSize, bold: false })]
             })
           ],
           COL_WIDTHS[3],
@@ -366,7 +393,7 @@ async function generateTimeScheduleDocx(data = {}) {
   const secValFrom = formatDotDate(schedule.bidSecurityValidity?.from || data.bidSecurityValidityFrom);
   const secValTo = formatDotDate(schedule.bidSecurityValidity?.to || data.bidSecurityValidityTo);
 
-  // Validity block aligned to the Expected Completion Date column start
+  // Validity block: label in Activity col, value starting at LEFT EDGE of Duration col
   const validityTable = new Table({
     width: { size: PRINTABLE_WIDTH, type: WidthType.DXA },
     layout: TableLayoutType.FIXED,
@@ -382,7 +409,7 @@ async function generateTimeScheduleDocx(data = {}) {
                 alignment: AlignmentType.LEFT,
                 keepNext: true,
                 spacing: { before: 0, after: 40 },
-                children: [makeTextRun('Bid Validity Period', { size: 24, bold: true })]
+                children: [makeTextRun('Bid Validity Period', { size: bodyFontSize, bold: true })]
               })
             ],
             VALIDITY_COL_WIDTHS[0],
@@ -394,11 +421,11 @@ async function generateTimeScheduleDocx(data = {}) {
                 alignment: AlignmentType.LEFT,
                 keepNext: true,
                 spacing: { before: 0, after: 40 },
-                children: [makeTextRun(`From ${bidValFrom} to ${bidValTo}`, { size: 24, bold: true })]
+                children: [makeTextRun(`From ${bidValFrom} to ${bidValTo}`, { size: bodyFontSize, bold: true })]
               })
             ],
             VALIDITY_COL_WIDTHS[1],
-            { padLeft: 180, padTop: 20, padBottom: 20 }
+            { padLeft: 30, padTop: 20, padBottom: 20 }
           )
         ]
       }),
@@ -410,7 +437,7 @@ async function generateTimeScheduleDocx(data = {}) {
               new Paragraph({
                 alignment: AlignmentType.LEFT,
                 spacing: { before: 0, after: 0 },
-                children: [makeTextRun('Bid Security Validity Period', { size: 24, bold: true })]
+                children: [makeTextRun('Bid Security Validity Period', { size: bodyFontSize, bold: true })]
               })
             ],
             VALIDITY_COL_WIDTHS[0],
@@ -421,11 +448,11 @@ async function generateTimeScheduleDocx(data = {}) {
               new Paragraph({
                 alignment: AlignmentType.LEFT,
                 spacing: { before: 0, after: 0 },
-                children: [makeTextRun(`From ${secValFrom} to ${secValTo}`, { size: 24, bold: true })]
+                children: [makeTextRun(`From ${secValFrom} to ${secValTo}`, { size: bodyFontSize, bold: true })]
               })
             ],
             VALIDITY_COL_WIDTHS[1],
-            { padLeft: 180, padTop: 20, padBottom: 0 }
+            { padLeft: 30, padTop: 20, padBottom: 0 }
           )
         ]
       })
@@ -465,7 +492,7 @@ async function generateTimeScheduleDocx(data = {}) {
             spacing: { before: 0, after: 60 },
             children: [
               makeTextRun('Electricity Distribution Lanka (Pvt)Ltd- Western Province South II', {
-                size: 27, // 13.5 pt
+                size: 25, // 12.5 pt
                 bold: true
               })
             ]
@@ -473,10 +500,10 @@ async function generateTimeScheduleDocx(data = {}) {
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
-            spacing: { before: 0, after: 400 }, // ~20 pt gap after title
+            spacing: { before: 0, after: 360 }, // ~18 pt gap after title
             children: [
               makeTextRun(`Time Schedule of Bid No ${tenderNumber}`, {
-                size: 27, // 13.5 pt
+                size: 25, // 12.5 pt
                 bold: true
               })
             ]
@@ -485,15 +512,15 @@ async function generateTimeScheduleDocx(data = {}) {
           new Paragraph({
             alignment: AlignmentType.LEFT,
             keepNext: true,
-            spacing: { before: 280, after: 140 }, // ~14 pt before, ~7 pt after
+            spacing: { before: 260, after: 140 },
             children: [
-              makeTextRun('Bid Time Schedule:', { size: 24, bold: false })
+              makeTextRun('Bid Time Schedule:', { size: 22, bold: false }) // 11 pt
             ]
           }),
           scheduleTable,
           new Paragraph({
             keepNext: true,
-            spacing: { before: 160, after: 0, line: 24 },
+            spacing: { before: 140, after: 0, line: 24 },
             children: [makeTextRun('', { size: 2 })]
           }),
           validityTable,
