@@ -27,8 +27,8 @@ const {
 // 210mm x 297mm -> 11906 x 16838 twips
 const PAGE_WIDTH = 11906;
 const PAGE_HEIGHT = 16838;
-const MARGIN_TOP = 1020;    // ~18 mm
-const MARGIN_BOTTOM = 1360; // ~24 mm (clear gap above 24 pt bottom page border)
+const MARGIN_TOP = 900;     // ~16 mm
+const MARGIN_BOTTOM = 1240; // ~22 mm (clear gap above 24 pt bottom page border)
 const MARGIN_LR = 1134;     // ~20 mm left/right
 const PRINTABLE_WIDTH = PAGE_WIDTH - MARGIN_LR * 2; // 9638 twips
 
@@ -142,7 +142,7 @@ async function generateTimeScheduleDocx(data = {}) {
 
   // 10.5 pt (21 half-pts) for schedule; drop to 10 pt (20) only for very long 4+ line descriptions
   const bodyFontSize = isVeryLongDesc ? 20 : 21;
-  const rowHeightTwips = isVeryLongDesc ? 400 : 440; // ~20-22 pt
+  const rowHeightTwips = isVeryLongDesc ? 560 : 640; // ~28-32 pt per activity row
 
   const rawSchedule = data.timeSchedule
     ? normalizeTimeScheduleInput(data.timeSchedule)
@@ -223,7 +223,7 @@ async function generateTimeScheduleDocx(data = {}) {
           })
         ],
         COL_WIDTHS[0],
-        { vAlign: VerticalAlign.CENTER, padTop: 20, padBottom: 100 }
+        { vAlign: VerticalAlign.CENTER, padTop: 20, padBottom: 160 }
       ),
       makeBorderlessCell(
         [
@@ -241,7 +241,7 @@ async function generateTimeScheduleDocx(data = {}) {
           })
         ],
         COL_WIDTHS[1],
-        { vAlign: VerticalAlign.CENTER, padTop: 20, padBottom: 100 }
+        { vAlign: VerticalAlign.CENTER, padTop: 20, padBottom: 160 }
       ),
       makeBorderlessCell(
         [
@@ -265,7 +265,7 @@ async function generateTimeScheduleDocx(data = {}) {
           })
         ],
         COL_WIDTHS[2],
-        { vAlign: VerticalAlign.CENTER, padTop: 20, padBottom: 100 }
+        { vAlign: VerticalAlign.CENTER, padTop: 20, padBottom: 160 }
       ),
       makeBorderlessCell(
         [
@@ -289,7 +289,7 @@ async function generateTimeScheduleDocx(data = {}) {
           })
         ],
         COL_WIDTHS[3],
-        { vAlign: VerticalAlign.CENTER, padTop: 20, padBottom: 100 }
+        { vAlign: VerticalAlign.CENTER, padTop: 20, padBottom: 160 }
       )
     ]
   });

@@ -7,8 +7,8 @@ const {
 } = require('../config/timeScheduleConfig');
 
 const MM_TO_PT = 2.83465;
-const MARGIN_TOP = Math.round(18 * MM_TO_PT);    // ~51 pt
-const MARGIN_BOTTOM = Math.round(24 * MM_TO_PT); // ~68 pt (clear gap above 24 pt border)
+const MARGIN_TOP = Math.round(16 * MM_TO_PT);    // ~45 pt
+const MARGIN_BOTTOM = Math.round(22 * MM_TO_PT); // ~62 pt (clear gap above 24 pt border)
 const MARGIN_LR = Math.round(20 * MM_TO_PT);     // ~57 pt
 
 const PDF_ACTIVITY_LABELS = {
@@ -151,11 +151,11 @@ function generateTimeSchedulePdf(data = {}) {
       doc.text('Completed', x3, y + 13, { width: colWidths[3], align: 'center' });
       doc.text('Date', x3, y + 26, { width: colWidths[3], align: 'center' });
 
-      y += 46;
+      y += 52; // Larger gap between header row and row 1
 
-      // 12 activity rows (10.5 pt or 10 pt for very long desc; single-line)
+      // 12 activity rows (10.5 pt or 10 pt for very long desc; single-line, ~28-32 pt row spacing)
       const bodyFontSize = isVeryLongDesc ? 10 : 10.5;
-      const rowH = isVeryLongDesc ? 22 : 24;
+      const rowH = isVeryLongDesc ? 28 : 32;
       doc.font('Times-Roman').fontSize(bodyFontSize);
 
       schedule.steps.forEach((step) => {
