@@ -987,7 +987,7 @@ export function Clerk1TenderFormPage() {
   };
 
   // Save Record Internal helper
-  const saveRecordInternal = async (opts: { isDraft?: boolean; isAutoSave?: boolean; overrideOpeningSheetType?: string; explicitTenderNumber?: string } = {}): Promise<any> => {
+  const saveRecordInternal = async (opts: { isDraft?: boolean; isAutoSave?: boolean; overrideOpeningSheetType?: string; explicitTenderNumber?: string; skipEditNavigation?: boolean } = {}): Promise<any> => {
     const isDraft = opts.isDraft ?? false;
     const isAutoSave = opts.isAutoSave ?? false;
     const activeSheetType = opts.overrideOpeningSheetType !== undefined ? opts.overrideOpeningSheetType : openingSheetType;
@@ -1056,11 +1056,11 @@ export function Clerk1TenderFormPage() {
       payload.tenderNumber = finalTenderNumber;
     }
 
-    try {
-      const activeId = currentRecordIdRef.current;
-      const targetUrl = activeId ? `/api/records/${activeId}` : '/api/records';
-      const method = activeId ? 'PUT' : 'POST';
+    const activeId = currentRecordIdRef.current;
+    const targetUrl = activeId ? `/api/records/${activeId}` : '/api/records';
+    const method = activeId ? 'PUT' : 'POST';
 
+    try {
       const res = await apiFetch(targetUrl, {
         method,
         headers: { 'Content-Type': 'application/json' },
@@ -1084,7 +1084,7 @@ export function Clerk1TenderFormPage() {
       const recordId = savedData._id || savedData.id || activeId;
       if (recordId) {
         currentRecordIdRef.current = recordId;
-        if (!activeId && !isEdit) {
+        if (!activeId && !isEdit && !opts.skipEditNavigation) {
           navigate(`/clerk/clerk1/tenders/edit/${recordId}`, { replace: true });
         }
       }
@@ -1237,7 +1237,7 @@ export function Clerk1TenderFormPage() {
     let activeId = id || currentRecordIdRef.current;
 
     try {
-      const saved = await saveRecordInternal({ isDraft: true, explicitTenderNumber: finalTenderNumber });
+      const saved = await saveRecordInternal({ isDraft: true, explicitTenderNumber: finalTenderNumber, skipEditNavigation: true });
       if (!saved) {
         setIsOpeningSheetActionRunning(false);
         return;
@@ -1297,7 +1297,7 @@ export function Clerk1TenderFormPage() {
     let activeId = id || currentRecordIdRef.current;
 
     try {
-      const saved = await saveRecordInternal({ isDraft: true, explicitTenderNumber: finalTenderNumber });
+      const saved = await saveRecordInternal({ isDraft: true, explicitTenderNumber: finalTenderNumber, skipEditNavigation: true });
       if (!saved) {
         setIsOpeningSheetActionRunning(false);
         return;

@@ -79,7 +79,11 @@ async function syncLinkedOpeningSheet(record, user, explicitOpData = null) {
     } else {
       const overridden = sheet.overridden_fields || [];
 
-      if (record.tender_number && (!sheet.tender_number || sheet.tender_number.startsWith('DRAFT-') || !overridden.includes('tender_number'))) {
+      if (record.tender_number && !record.tender_number.startsWith('DRAFT-')) {
+        if (!sheet.tender_number || sheet.tender_number.startsWith('DRAFT-') || !overridden.includes('tender_number')) {
+          sheet.tender_number = record.tender_number;
+        }
+      } else if (record.tender_number && !sheet.tender_number) {
         sheet.tender_number = record.tender_number;
       }
       if (record.description && (!overridden.includes('tender_description') || !sheet.tender_description)) {
@@ -1116,10 +1120,16 @@ exports.create = async (
 
     // If tender number is missing or empty, assign a temporary draft number
     if (!insertData.tender_number || String(insertData.tender_number).trim() === '') {
-      const ts = Date.now().toString(36).toUpperCase();
-      const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
-      insertData.tender_number = `DRAFT-${ts}-${rand}`;
-      insertData.is_draft = true;
+      if (insertData.tender_seq && String(insertData.tender_seq).trim()) {
+        const tType = insertData.tender_type || 'T';
+        const tYear = insertData.tender_year || new Date().getFullYear().toString();
+        insertData.tender_number = `WPSII/${tType}/${tYear}/${String(insertData.tender_seq).trim()}`;
+      } else {
+        const ts = Date.now().toString(36).toUpperCase();
+        const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+        insertData.tender_number = `DRAFT-${ts}-${rand}`;
+        insertData.is_draft = true;
+      }
     }
     // ─────────────────────────────────────────────────────────────────────
 
@@ -1414,6 +1424,16 @@ exports.update = async (
         } catch (e) {
           console.error('sendNotification require error:', e);
         }
+      }
+    }
+
+    // Reconstruct tender number if currently DRAFT or missing but seq is provided
+    if ((!updates.tender_number || String(updates.tender_number).startsWith('DRAFT-')) && (updates.tender_seq || record.tender_seq)) {
+      const seqVal = updates.tender_seq || record.tender_seq;
+      if (seqVal && String(seqVal).trim()) {
+        const tType = updates.tender_type || record.tender_type || 'T';
+        const tYear = updates.tender_year || record.tender_year || new Date().getFullYear().toString();
+        updates.tender_number = `WPSII/${tType}/${tYear}/${String(seqVal).trim()}`;
       }
     }
 

@@ -81,8 +81,15 @@ async function getMergedOpeningSheetData(tenderId) {
 
   const saved = await TenderOpeningSheet.findOne({ tender_id: tenderId });
 
-  // Sheet type: saved value > smart category-based default > building_rental
-  const sheetType = saved?.sheet_type || (await determineDefaultSheetType(tender));
+  // Sheet type: saved value > tender.opening_sheet_type > smart category-based default > building_rental
+  const sheetType = saved?.sheet_type || tender.opening_sheet_type || (await determineDefaultSheetType(tender));
+  if (saved && tender.opening_sheet_type && saved.sheet_type !== tender.opening_sheet_type) {
+    const overridden = saved.overridden_fields || [];
+    if (!overridden.includes('sheet_type')) {
+      saved.sheet_type = tender.opening_sheet_type;
+      await saved.save().catch(() => {});
+    }
+  }
   const templateConfig = openingConfig.TEMPLATES[sheetType] || openingConfig.TEMPLATES.building_rental;
 
   // Opening date prefers bid_open_date, falls back to bid_closing_date
@@ -312,9 +319,30 @@ async function getMergedOpeningSheetData(tenderId) {
     : defaultSheetDescription;
 
   // tender.tender_number and tender.description are authoritative
-  const savedTenderNumber = (tender.tender_number && tender.tender_number.trim() && !tender.tender_number.startsWith('DRAFT-'))
+  let effectiveTenderNumber = (tender.tender_number && !tender.tender_number.startsWith('DRAFT-'))
     ? tender.tender_number.trim()
-    : ((saved?.tender_number && saved.tender_number.trim() && !saved.tender_number.startsWith('DRAFT-'))
+    : '';
+
+  if (!effectiveTenderNumber && tender.tender_seq && String(tender.tender_seq).trim()) {
+    const tType = tender.tender_type || 'T';
+    const tYear = tender.tender_year || new Date().getFullYear();
+    effectiveTenderNumber = `WPSII/${tType}/${tYear}/${String(tender.tender_seq).trim()}`;
+    tender.tender_number = effectiveTenderNumber;
+    await tender.save().catch(() => {});
+  }
+
+  if (saved && effectiveTenderNumber) {
+    const overridden = saved.overridden_fields || [];
+    if (!overridden.includes('tender_number') || !saved.tender_number || saved.tender_number.startsWith('DRAFT-')) {
+      if (saved.tender_number !== effectiveTenderNumber) {
+        saved.tender_number = effectiveTenderNumber;
+        await saved.save().catch(() => {});
+      }
+    }
+  }
+
+  const savedTenderNumber = effectiveTenderNumber ||
+    ((saved?.tender_number && saved.tender_number.trim() && !saved.tender_number.startsWith('DRAFT-'))
       ? saved.tender_number.trim()
       : (tender.tender_number || ''));
 
