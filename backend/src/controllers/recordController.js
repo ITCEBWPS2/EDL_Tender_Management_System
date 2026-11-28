@@ -215,6 +215,15 @@ const formatRecord = (
     tenderNumber:
       row.tender_number || '',
 
+    tenderType:
+      row.tender_type || '',
+
+    tenderYear:
+      row.tender_year || '',
+
+    tenderSeq:
+      row.tender_seq || '',
+
     plCode:
       row.pl_code || '',
 
@@ -270,6 +279,9 @@ const formatRecord = (
 
     openingSheetRemarks:
       row.opening_sheet_remarks || '',
+
+    openingSheetOverridden:
+      row.opening_sheet_overridden === true,
 
     openingSheetData:
       row.opening_sheet_data || null,
@@ -488,6 +500,24 @@ const mapRecordInput = (body) => {
       body.tender_number;
   }
 
+  if (body.tenderType !== undefined) {
+    result.tender_type = body.tenderType;
+  } else if (body.tender_type !== undefined) {
+    result.tender_type = body.tender_type;
+  }
+
+  if (body.tenderYear !== undefined) {
+    result.tender_year = String(body.tenderYear).trim();
+  } else if (body.tender_year !== undefined) {
+    result.tender_year = String(body.tender_year).trim();
+  }
+
+  if (body.tenderSeq !== undefined) {
+    result.tender_seq = String(body.tenderSeq).trim();
+  } else if (body.tender_seq !== undefined) {
+    result.tender_seq = String(body.tender_seq).trim();
+  }
+
   if (
     body.plCode !== undefined
   ) {
@@ -616,6 +646,12 @@ const mapRecordInput = (body) => {
   ) {
     result.opening_sheet_remarks =
       body.openingSheetRemarks || '';
+  }
+
+  if (body.openingSheetOverridden !== undefined) {
+    result.opening_sheet_overridden = Boolean(body.openingSheetOverridden);
+  } else if (body.opening_sheet_overridden !== undefined) {
+    result.opening_sheet_overridden = Boolean(body.opening_sheet_overridden);
   }
 
   if (body.openingSheetData !== undefined) {

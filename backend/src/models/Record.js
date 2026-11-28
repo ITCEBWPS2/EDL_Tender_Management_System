@@ -9,6 +9,9 @@ const recordSchema = new mongoose.Schema(
       unique: true,
       trim: true
     },
+    tender_type: { type: String, default: '' },
+    tender_year: { type: String, default: '' },
+    tender_seq: { type: String, default: '' },
 
     pl_code: { type: String, trim: true, default: '' },
 
@@ -29,6 +32,7 @@ const recordSchema = new mongoose.Schema(
     // Opening Sheet
     opening_sheet_type: { type: String, default: '' },
     opening_sheet_remarks: { type: String, default: '' },
+    opening_sheet_overridden: { type: Boolean, default: false },
     opening_sheet_data: { type: mongoose.Schema.Types.Mixed, default: null },
 
     // Bid Bond Requirements

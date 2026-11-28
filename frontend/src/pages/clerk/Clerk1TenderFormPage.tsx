@@ -182,6 +182,9 @@ export function Clerk1TenderFormPage() {
   const [lastDraftSavedAt, setLastDraftSavedAt] = useState<string | null>(null);
   const currentRecordIdRef = useRef<string | null>(id || null);
 
+  // While a tender is a draft, number segments are editable. Only lock when submitted.
+  const isNumberLocked = Boolean(isEdit && !isDraftRecord);
+
   // Composed Tender Number
   const composedTenderNumber = useMemo(() => {
     const type = tenderType || 'T';
@@ -228,7 +231,7 @@ export function Clerk1TenderFormPage() {
 
   // Trigger fetch whenever type or year changes (add mode only)
   useEffect(() => {
-    if (isEdit) return; // never regenerate in edit mode
+    if (isEdit || currentRecordIdRef.current) return; // never regenerate in edit mode or when draft exists
     if (!typeSelected || !tenderType) return; // wait until user first clicks T or Q
     const year = tenderYear.trim();
     if (!/^\d{4}$/.test(year)) return; // wait for valid 4-digit year
@@ -340,31 +343,50 @@ export function Clerk1TenderFormPage() {
       if (!res.ok) throw new Error('Failed to fetch tender record');
       const data = await res.json().catch(() => ({}));
 
+      // Check explicit segment fields first if present
+      let loadedType: 'T' | 'Q' | null = null;
+      let loadedYear = '';
+      let loadedSeq = '';
+
+      if (data.tenderType && ['T', 'Q'].includes(String(data.tenderType).toUpperCase())) {
+        loadedType = String(data.tenderType).toUpperCase() as 'T' | 'Q';
+      }
+      if (data.tenderYear) {
+        loadedYear = String(data.tenderYear).trim();
+      }
+      if (data.tenderSeq !== undefined && data.tenderSeq !== null && String(data.tenderSeq).trim() !== '') {
+        loadedSeq = String(data.tenderSeq).trim();
+      }
+
       // Parse stored tender number: WPSII / {T|Q} / {yyyy} / {xxxx}
       const tenderStr = (data.tenderNumber || data.tender_number || '').trim();
-      if (tenderStr.startsWith('DRAFT-') || tenderStr.includes('DRAFT')) {
-        // Temporary draft identifier – do not populate into user sequence input
-        setTenderSeq('');
-      } else {
+      if (!tenderStr.startsWith('DRAFT-') && !tenderStr.includes('DRAFT')) {
         const parts = tenderStr.split('/').map((p: string) => p.trim());
         if (parts.length >= 4 && parts[0].toUpperCase() === 'WPSII' && ['T', 'Q'].includes(parts[1].toUpperCase())) {
-          setTenderType(parts[1].toUpperCase() as 'T' | 'Q');
-          setTypeSelected(true);
-          setTenderYear(parts[2]);
-          setTenderSeq(parts[3]);
+          if (!loadedType) loadedType = parts[1].toUpperCase() as 'T' | 'Q';
+          if (!loadedYear) loadedYear = parts[2];
+          if (!loadedSeq) loadedSeq = parts[3];
         } else {
           const match = tenderStr.match(/^WPSII\s*\/\s*([TQ])\s*\/\s*(\d{4})\s*\/\s*(\d+)$/i);
           if (match) {
-            setTenderType(match[1].toUpperCase() as 'T' | 'Q');
-            setTypeSelected(true);
-            setTenderYear(match[2]);
-            setTenderSeq(match[3]);
-          } else {
+            if (!loadedType) loadedType = match[1].toUpperCase() as 'T' | 'Q';
+            if (!loadedYear) loadedYear = match[2];
+            if (!loadedSeq) loadedSeq = match[3];
+          } else if (!loadedSeq) {
             // Fallback if record was created outside Clerk 1 format
-            setTenderSeq(tenderStr);
+            loadedSeq = tenderStr;
           }
         }
       }
+
+      if (loadedType) {
+        setTenderType(loadedType);
+        setTypeSelected(true);
+      }
+      if (loadedYear) {
+        setTenderYear(loadedYear);
+      }
+      setTenderSeq(loadedSeq);
 
       setPlCode((data.plCode || data.pl_code || '').toUpperCase());
       setRelevantTo(data.relevantTo || data.relevant_to || '');
@@ -374,8 +396,9 @@ export function Clerk1TenderFormPage() {
       // Opening Sheet (Section 2)
       setOpeningSheetType(data.openingSheetType || data.opening_sheet_type || '');
       setOpeningSheetRemarks(data.openingSheetRemarks || data.opening_sheet_remarks || '');
-      setOpeningSheetOverridden(true);
-      setIsAutoSelected(false);
+      const isOverridden = data.openingSheetOverridden === true || data.opening_sheet_overridden === true;
+      setOpeningSheetOverridden(isOverridden);
+      setIsAutoSelected(!isOverridden && Boolean(data.openingSheetType || data.opening_sheet_type));
 
       // Embedded Opening Sheet data & Bidders
       const opData = data.openingSheetData || data.opening_sheet_data || {};
@@ -497,7 +520,7 @@ export function Clerk1TenderFormPage() {
     } finally {
       setIsLoading(false);
       setIsDirty(false);
-      isFormInitializedRef.current = false;
+      baselineSnapshotRef.current = null;
     }
   }, [id, isEdit]);
 
@@ -672,23 +695,58 @@ export function Clerk1TenderFormPage() {
     });
   }, [sheetBidders, isLoading]);
 
-  // Track dirty changes for unsaved warning and autosave
-  const isFormInitializedRef = useRef<boolean>(false);
-  useEffect(() => {
-    // If loading or still initializing on mount/load, skip marking dirty
-    if (isLoading) return;
-    if (!isFormInitializedRef.current) {
-      isFormInitializedRef.current = true;
-      return;
-    }
-    setIsDirty(true);
+  // Serialize form state for reliable dirty detection without false positives on load
+  const getFormStateSnapshot = useCallback(() => {
+    return JSON.stringify({
+      tenderType,
+      tenderYear: tenderYear.trim(),
+      tenderSeq: tenderSeq.trim(),
+      plCode: normalizePlCode(plCode),
+      relevantTo: relevantTo.trim(),
+      category: category.trim(),
+      description: description.trim(),
+      openingSheetType,
+      openingSheetRemarks: openingSheetRemarks ? openingSheetRemarks.trim() : '',
+      openingSheetOverridden,
+      bidStartDate: bidStartDate || '',
+      bidOpenDate: bidOpenDate || '',
+      fileSentToTecDate: fileSentToTecDate || '',
+      committeeNumber: committeeNumber.trim(),
+      chairman: { staffId: chairman.staffId || '', name: chairman.name || '', email: chairman.email || '' },
+      member1: { staffId: member1.staffId || '', name: member1.name || '', email: member1.email || '' },
+      member2: { staffId: member2.staffId || '', name: member2.name || '', email: member2.email || '' },
+      member3: { staffId: member3.staffId || '', name: member3.name || '', email: member3.email || '' },
+      bidBonds: (bidBonds || []).map(b => ({
+        bidderId: b.bidderId || '',
+        num: b.bidBondNumber || '',
+        bank: b.bank || '',
+        branch: b.branch || '',
+        exp: b.expiryDate || ''
+      }))
+    });
   }, [
     tenderType, tenderYear, tenderSeq, plCode, relevantTo, category, description,
-    openingSheetType, openingSheetRemarks, sheetBidders,
+    openingSheetType, openingSheetRemarks, openingSheetOverridden,
     bidStartDate, bidOpenDate, fileSentToTecDate, committeeNumber,
-    chairman, member1, member2, member3,
+    chairman.staffId, chairman.name, chairman.email,
+    member1.staffId, member1.name, member1.email,
+    member2.staffId, member2.name, member2.email,
+    member3.staffId, member3.name, member3.email,
     bidBonds
   ]);
+
+  const baselineSnapshotRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (isLoading) return;
+    const current = getFormStateSnapshot();
+    if (baselineSnapshotRef.current === null) {
+      baselineSnapshotRef.current = current;
+      setIsDirty(false);
+      return;
+    }
+    setIsDirty(current !== baselineSnapshotRef.current);
+  }, [getFormStateSnapshot, isLoading]);
 
   // Warn before leaving with unsaved changes
   useEffect(() => {
@@ -700,6 +758,26 @@ export function Clerk1TenderFormPage() {
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
+  // Safety net: intercept in-app navigation (like sidebar links) when dirty
+  useEffect(() => {
+    const handleDocumentClick = (e: MouseEvent) => {
+      if (!isDirty) return;
+      const target = e.target as HTMLElement;
+      const anchor = target.closest('a');
+      if (anchor && anchor.href && !anchor.target && anchor.origin === window.location.origin) {
+        // Skip links within the form or opening sheet section
+        if (anchor.closest('#section-opening-sheet') || anchor.closest('form')) return;
+        const confirmLeave = window.confirm('You have unsaved changes. Are you sure you want to leave this page?');
+        if (!confirmLeave) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }
+    };
+    document.addEventListener('click', handleDocumentClick, true);
+    return () => document.removeEventListener('click', handleDocumentClick, true);
   }, [isDirty]);
 
   // Validate format only for Save Draft
@@ -920,9 +998,7 @@ export function Clerk1TenderFormPage() {
     }
 
     if (isDraft) {
-      if (!validateDraft()) {
-        return null;
-      }
+      // Drafts allow partial data without blocking validation
     } else {
       if (!validateForm() || !tenderType) {
         return null;
@@ -942,12 +1018,16 @@ export function Clerk1TenderFormPage() {
     }
 
     const payload: any = {
+      tenderType: resolvedType,
+      tenderYear: resolvedYear,
+      tenderSeq: resolvedSeq,
       plCode: normalizePlCode(plCode),
       relevantTo: relevantTo.trim(),
       category: category.trim(),
       description: description.trim(),
       openingSheetType: activeSheetType || '',
       openingSheetRemarks: openingSheetRemarks ? openingSheetRemarks.trim() : '',
+      openingSheetOverridden,
       openingSheetData: {
         sheetType: activeSheetType || '',
         remarks: openingSheetRemarks ? openingSheetRemarks.trim() : '',
@@ -1010,6 +1090,7 @@ export function Clerk1TenderFormPage() {
       }
 
       setIsDirty(false);
+      baselineSnapshotRef.current = getFormStateSnapshot();
       setIsDraftRecord(isDraft);
 
       const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -1093,10 +1174,24 @@ export function Clerk1TenderFormPage() {
   const [importTenderId, setImportTenderId] = useState<string>('');
   const [isOpeningSheetActionRunning, setIsOpeningSheetActionRunning] = useState(false);
 
-  // Scroll to Section 2 if returned from opening sheet or with returnTo query param
+  // Scroll to Section 3 or specified section if returned from opening sheet
   useEffect(() => {
+    const scrollTarget = sessionStorage.getItem('return_scroll_to');
+    if (scrollTarget) {
+      sessionStorage.removeItem('return_scroll_to');
+      setTimeout(() => {
+        const el = document.getElementById(scrollTarget);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 350);
+      return;
+    }
     const params = new URLSearchParams(window.location.search);
-    if (params.get('returnTo') === 'section2' || window.location.hash === '#section-opening-sheet') {
+    if (params.get('returnTo') === 'section3' || window.location.hash === '#section-important-dates') {
+      setTimeout(() => {
+        const el = document.getElementById('section-important-dates');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 350);
+    } else if (params.get('returnTo') === 'section2' || window.location.hash === '#section-opening-sheet') {
       setTimeout(() => {
         const el = document.getElementById('section-opening-sheet');
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1138,22 +1233,6 @@ export function Clerk1TenderFormPage() {
       return;
     }
 
-    // Check draft validation before saving
-    if (!validateDraft()) {
-      const errValues = Object.values(errors).filter(Boolean);
-      const errMsg = errValues.length > 0 ? errValues.join('. ') : 'Please correct the invalid field before opening the sheet.';
-      setServerError(`Cannot save draft: ${errMsg}`);
-      const firstErrKey = Object.keys(errors)[0];
-      if (firstErrKey) {
-        const el = document.querySelector(`[name="${firstErrKey}"]`) as HTMLElement;
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          el.focus?.();
-        }
-      }
-      return;
-    }
-
     setIsOpeningSheetActionRunning(true);
     let activeId = id || currentRecordIdRef.current;
 
@@ -1167,6 +1246,7 @@ export function Clerk1TenderFormPage() {
       if (activeId) {
         currentRecordIdRef.current = activeId;
         sessionStorage.setItem('active_tender_draft_id', activeId);
+        sessionStorage.setItem('return_scroll_to', 'section-important-dates');
         localStorage.setItem('last_selected_opening_tender', activeId);
         navigate(`/clerk/clerk1/tenders/${activeId}/opening-sheet?template=${encodeURIComponent(openingSheetType)}`);
       } else {
@@ -1177,7 +1257,7 @@ export function Clerk1TenderFormPage() {
     } finally {
       setIsOpeningSheetActionRunning(false);
     }
-  }, [id, openingSheetType, isOpeningSheetActionRunning, tenderSeq, tenderType, tenderYear, duplicateError, validateDraft, errors, saveRecordInternal, navigate]);
+  }, [id, openingSheetType, isOpeningSheetActionRunning, tenderSeq, tenderType, tenderYear, duplicateError, saveRecordInternal, navigate]);
 
   // Handle Import button in Section 2
   const handleOpenImportModal = useCallback(async () => {
@@ -1213,13 +1293,6 @@ export function Clerk1TenderFormPage() {
       return;
     }
 
-    if (!validateDraft()) {
-      const errValues = Object.values(errors).filter(Boolean);
-      const errMsg = errValues.length > 0 ? errValues.join('. ') : 'Please correct the invalid field before importing.';
-      setServerError(`Cannot save draft: ${errMsg}`);
-      return;
-    }
-
     setIsOpeningSheetActionRunning(true);
     let activeId = id || currentRecordIdRef.current;
 
@@ -1234,6 +1307,7 @@ export function Clerk1TenderFormPage() {
       if (activeId) {
         currentRecordIdRef.current = activeId;
         sessionStorage.setItem('active_tender_draft_id', activeId);
+        sessionStorage.setItem('return_scroll_to', 'section-important-dates');
         setImportTenderId(activeId);
         setIsImportModalOpen(true);
       } else {
@@ -1244,7 +1318,7 @@ export function Clerk1TenderFormPage() {
     } finally {
       setIsOpeningSheetActionRunning(false);
     }
-  }, [id, openingSheetType, isOpeningSheetActionRunning, tenderSeq, tenderType, tenderYear, duplicateError, validateDraft, errors, saveRecordInternal]);
+  }, [id, openingSheetType, isOpeningSheetActionRunning, tenderSeq, tenderType, tenderYear, duplicateError, saveRecordInternal]);
 
   // Handle Export of Opening Sheet & Save Versioned Document
   const handleExportOpeningSheet = useCallback(async (format: 'pdf' | 'docx' | 'xlsx' = 'pdf') => {
@@ -1631,9 +1705,9 @@ export function Clerk1TenderFormPage() {
                 <div className="inline-flex rounded-md shadow-sm" role="group">
                   <button
                     type="button"
-                    disabled={isEdit}
+                    disabled={isNumberLocked}
                     onClick={() => {
-                      if (isEdit) return;
+                      if (isNumberLocked) return;
                       setTenderType('T');
                       setTypeSelected(true);
                     }}
@@ -1641,15 +1715,15 @@ export function Clerk1TenderFormPage() {
                       tenderType === 'T'
                         ? 'bg-[#8B0A2B] text-white border-[#8B0A2B]'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                    } ${isEdit ? 'cursor-not-allowed opacity-75' : ''}`}
+                    } ${isNumberLocked ? 'cursor-not-allowed opacity-75' : ''}`}
                   >
                     T (Tender)
                   </button>
                   <button
                     type="button"
-                    disabled={isEdit}
+                    disabled={isNumberLocked}
                     onClick={() => {
-                      if (isEdit) return;
+                      if (isNumberLocked) return;
                       setTenderType('Q');
                       setTypeSelected(true);
                     }}
@@ -1657,7 +1731,7 @@ export function Clerk1TenderFormPage() {
                       tenderType === 'Q'
                         ? 'bg-[#8B0A2B] text-white border-[#8B0A2B]'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                    } ${isEdit ? 'cursor-not-allowed opacity-75' : ''}`}
+                    } ${isNumberLocked ? 'cursor-not-allowed opacity-75' : ''}`}
                   >
                     Q (Quotation)
                   </button>
@@ -1674,10 +1748,10 @@ export function Clerk1TenderFormPage() {
                     const val = e.target.value.replace(/\D/g, '').slice(0, 4);
                     setTenderYear(val);
                   }}
-                  disabled={isEdit}
+                  disabled={isNumberLocked}
                   placeholder="YYYY"
                   className={`w-20 px-2.5 py-1.5 text-sm border rounded focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none text-center font-medium ${
-                    isEdit
+                    isNumberLocked
                       ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
                       : 'bg-white border-slate-300'
                   }`}
@@ -1693,7 +1767,7 @@ export function Clerk1TenderFormPage() {
                     type="text"
                     inputMode="numeric"
                     maxLength={6}
-                    disabled={isEdit}
+                    disabled={isNumberLocked}
                     value={seqLoading ? '' : tenderSeq}
                     onChange={(e) => {
                       // Keep digits only, max 6, preserve leading zeros exactly as typed
@@ -1712,7 +1786,7 @@ export function Clerk1TenderFormPage() {
                     }}
                     placeholder="xxxx"
                     className={`w-24 px-2.5 py-1.5 text-sm border rounded text-center font-medium focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none ${
-                      isEdit
+                      isNumberLocked
                         ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
                         : duplicateError
                         ? 'bg-red-50 border-red-400 text-red-900 focus:ring-red-400'
@@ -1733,7 +1807,7 @@ export function Clerk1TenderFormPage() {
                   )}
                 </div>
 
-                {!isEdit && seqError && (
+                {!isNumberLocked && seqError && (
                   <button
                     type="button"
                     onClick={() => tenderType && fetchNextNumber(tenderType, tenderYear)}
@@ -1751,7 +1825,7 @@ export function Clerk1TenderFormPage() {
               </div>
 
               {/* Duplicate error message */}
-              {duplicateError && !isEdit && (
+              {duplicateError && !isNumberLocked && (
                 <p className="text-xs text-red-600 mt-1 flex items-center gap-1 font-medium">
                   <AlertCircle className="w-3.5 h-3.5 text-red-600" />
                   {duplicateError}
@@ -1759,7 +1833,7 @@ export function Clerk1TenderFormPage() {
               )}
 
               {/* Sequence error message */}
-              {seqError && !isEdit && !duplicateError && (
+              {seqError && !isNumberLocked && !duplicateError && (
                 <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
                   <AlertCircle className="w-3 h-3" />
                   {seqError}
