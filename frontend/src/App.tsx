@@ -297,6 +297,14 @@ export function AppRoutes() {
             </ErrorBoundary>
           }
         />
+        <Route
+          path="/clerk/clerk1/opening-sheets/civil"
+          element={
+            <ErrorBoundary fallbackTitle="Opening Sheet Unavailable" fallbackMessage="Could not load Civil opening sheets. Please refresh or contact support.">
+              <OpeningSheetSidebarPage typeKey="civil" />
+            </ErrorBoundary>
+          }
+        />
         <Route path="/clerk/clerk1/opening-sheet" element={<OpeningSheetPage />} />
         <Route path="/clerk/clerk1/tenders/:id/opening-sheet" element={<OpeningSheetPage />} />
       </Route>

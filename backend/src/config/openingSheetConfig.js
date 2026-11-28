@@ -265,6 +265,59 @@ const TEMPLATES = {
       { key: 'no_of_pages', label: 'No of Pages', widthPct: 4.0, rowSpan: 2 },
       { key: 'remarks', label: 'Remarks', widthPct: 9.0, rowSpan: 2 }
     ]
+  },
+  civil_boq_numbered: {
+    key: 'civil_boq_numbered',
+    name: 'Civil - Bill of Quantities (Bidder No. columns)',
+    isColumnsEditable: false,
+    defaultOpeningTime: '10.00am',
+    defaultRowCount: 6,
+    minRowCount: 1,
+    maxRowCount: 24,
+    defaultBiddersPerPage: 6,
+    defaultFirstBidderNo: 1,
+    defaultRemarksHeight: 'normal',
+    committeeHeading: 'BOC Committee',
+    defaultBillItems: [
+      { id: 'c1_b1', billNo: 'Bill No. 01', description: 'Preliminaries', bold: false, spansLeft: false, rowType: 'bill' },
+      { id: 'c1_b2', billNo: 'Bill No. 02', description: 'Demolition', bold: false, spansLeft: false, rowType: 'bill' },
+      { id: 'c1_b3', billNo: 'Bill No. 03', description: 'Construction of road', bold: false, spansLeft: false, rowType: 'bill' },
+      { id: 'c1_st1', billNo: '', description: 'Sub Total 01', bold: true, spansLeft: true, rowType: 'subtotal' },
+      { id: 'c1_disc', billNo: '', description: 'Less : Discounts if any (................%)', bold: false, spansLeft: true, rowType: 'bill', underlinePrefix: 'Less :' },
+      { id: 'c1_st2', billNo: '', description: 'Sub Total 02', bold: true, spansLeft: true, rowType: 'subtotal' },
+      { id: 'c1_prov', billNo: '', description: 'Add : Provisional sum', bold: false, spansLeft: true, rowType: 'bill' },
+      { id: 'c1_st3', billNo: '', description: 'Sub Total 03', bold: true, spansLeft: true, rowType: 'subtotal' },
+      { id: 'c1_tot_ex', billNo: '', description: 'Total Bid Amount including NBT/Other excluding Value Added Tax ( VAT) carried to Form of Bid in Page No......', bold: true, spansLeft: true, rowType: 'summary', tall: true },
+      { id: 'c1_vat', billNo: '', description: 'Add: Value Added Tax (VAT) ....%', bold: false, spansLeft: true, rowType: 'bill' },
+      { id: 'c1_tot_in', billNo: '', description: 'Total Bid Amount Including Value Added Tax (VAT)', bold: false, spansLeft: true, rowType: 'summary' },
+      { id: 'c1_words', billNo: '', description: 'Total Bid Amount (excluding VAT)  In Words ; Sri Lanka Rupees', bold: true, spansLeft: true, rowType: 'summary' }
+    ]
+  },
+  civil_boq_named: {
+    key: 'civil_boq_named',
+    name: "Civil - Bill of Quantities (Bidder's Name & Address)",
+    isColumnsEditable: false,
+    defaultOpeningTime: '10.00am',
+    defaultRowCount: 4,
+    minRowCount: 1,
+    maxRowCount: 24,
+    defaultBiddersPerPage: 4,
+    defaultFirstBidderNo: 1,
+    defaultRemarksHeight: 'tall',
+    committeeHeading: 'BOC Committee',
+    defaultBillItems: [
+      { id: 'c2_b1', billNo: '', description: 'Preliminaries', bold: true, spansLeft: false, rowType: 'bill' },
+      { id: 'c2_b2', billNo: '', description: 'Demolition Work', bold: true, spansLeft: false, rowType: 'bill' },
+      { id: 'c2_b3', billNo: '', description: 'Metal Work', bold: true, spansLeft: false, rowType: 'bill' },
+      { id: 'c2_b4', billNo: '', description: 'Builders Work', bold: true, spansLeft: false, rowType: 'bill' },
+      { id: 'c2_st1', billNo: '', description: 'Sub Total . 01', bold: true, spansLeft: true, rowType: 'subtotal' },
+      { id: 'c2_disc', billNo: '', description: 'Less: Discount if any', bold: true, spansLeft: true, rowType: 'bill' },
+      { id: 'c2_st2', billNo: '', description: 'Sub Total ...................2', bold: true, spansLeft: true, rowType: 'subtotal' },
+      { id: 'c2_cont', billNo: '', description: 'Add 10% contingencies', bold: true, spansLeft: true, rowType: 'bill' },
+      { id: 'c2_st3', billNo: '', description: 'Sub Total ...................3', bold: true, spansLeft: true, rowType: 'subtotal' },
+      { id: 'c2_vat', billNo: '', description: 'Add VAT', bold: true, spansLeft: true, rowType: 'bill' },
+      { id: 'c2_tot', billNo: '', description: 'Total Bid Amount with VAT', bold: true, spansLeft: true, rowType: 'summary' }
+    ]
   }
 };
 

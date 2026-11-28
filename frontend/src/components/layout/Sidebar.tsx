@@ -189,6 +189,11 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
           title: 'Unserviceable Items',
           path: '/clerk/clerk1/opening-sheet?template=lot_wise_bids',
           icon: <FileSpreadsheet className="w-4 h-4" />
+        },
+        {
+          title: 'Civil',
+          path: '/clerk/clerk1/opening-sheet?template=civil_boq_numbered',
+          icon: <FileSpreadsheet className="w-4 h-4" />
         }
       ]
     }

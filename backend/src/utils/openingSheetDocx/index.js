@@ -7,6 +7,7 @@ const { buildJanitorialServicesDocx } = require('./janitorialServices');
 const { buildMaterialsSupplyDocx } = require('./materialsSupply');
 const { buildLotWiseBidsDocx } = require('./lotWiseBids');
 const { buildPolesSupplyDocx } = require('./polesSupply');
+const { buildCivilBoqDocx } = require('./civilBoq');
 
 const BUILDERS = {
   building_rental: buildBuildingRentalDocx,
@@ -15,7 +16,9 @@ const BUILDERS = {
   janitorial_services: buildJanitorialServicesDocx,
   materials_supply: buildMaterialsSupplyDocx,
   lot_wise_bids: buildLotWiseBidsDocx,
-  poles_supply: buildPolesSupplyDocx
+  poles_supply: buildPolesSupplyDocx,
+  civil_boq_numbered: buildCivilBoqDocx,
+  civil_boq_named: buildCivilBoqDocx
 };
 
 /**

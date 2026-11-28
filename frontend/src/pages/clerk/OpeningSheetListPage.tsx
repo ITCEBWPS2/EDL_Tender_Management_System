@@ -81,6 +81,14 @@ export const OPENING_SHEET_CONFIGS: Record<string, OpeningSheetTypeConfig> = {
     categoryFilterRegex: /^(unserviceable items|unserviceable|disposal|auction|lot)$/i,
     categoryDisplayName: 'Unserviceable Items',
     templateStatus: 'available'
+  },
+  'civil': {
+    sheetTypeKey: 'civil_boq_numbered',
+    pageTitle: 'Civil Opening Sheet',
+    subtitle: 'Manage and generate official Civil Bill of Quantities opening sheets',
+    categoryFilterRegex: /^(civil|civil works|construction|building works|renovation)$/i,
+    categoryDisplayName: 'Civil',
+    templateStatus: 'available'
   }
 };
 

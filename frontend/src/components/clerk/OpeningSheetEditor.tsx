@@ -31,6 +31,13 @@ import {
   OPENING_SHEET_DESCRIPTION_PREFIX,
   buildSheetDescription
 } from '../../config/categoryOpeningSheetMap';
+import {
+  CivilBillItem,
+  CIVIL_NUMBERED_DEFAULT_ITEMS,
+  CIVIL_NAMED_DEFAULT_ITEMS,
+  CivilBoqControls,
+  CivilBoqPreviewPage
+} from './CivilBoqSection';
 
 interface CommitteeMember {
   name: string;
@@ -56,7 +63,7 @@ interface OpeningSheetData {
   tenderNumber: string;
   tenderDescription: string;
   spacedTenderNumber: string;
-  sheetType: 'building_rental' | 'vehicle_hiring' | 'security_services' | 'janitorial_services' | 'materials_supply' | 'lot_wise_bids' | 'poles_supply';
+  sheetType: 'building_rental' | 'vehicle_hiring' | 'security_services' | 'janitorial_services' | 'materials_supply' | 'lot_wise_bids' | 'poles_supply' | 'civil_boq_numbered' | 'civil_boq_named';
   bidSecurityAmount?: string;
   footerText?: string;
   descriptionRowA?: string;
@@ -77,6 +84,13 @@ interface OpeningSheetData {
   committee: CommitteeMember[];
   tecCommitteeFallback?: CommitteeMember[];
   bidders: any[];
+  civilBillItems?: CivilBillItem[];
+  civilBiddersPerPage?: number;
+  civilFirstBidderNo?: number;
+  civilRemarksHeight?: 'normal' | 'tall';
+  civilShowBidBond?: boolean;
+  civilShowDuplicate?: boolean;
+  civilShowRemarks?: boolean;
   overriddenFields?: string[];
   lastSyncedValues?: {
     tenderNumber?: string;
@@ -499,6 +513,39 @@ export function OpeningSheetEditor({
           rowCount: Math.min(prev.rowCount || 3, 10),
           committee: vehicleCommittee
         };
+      } else if (newType === 'civil_boq_numbered' || newType === 'civil_boq_named') {
+        const isNumbered = newType === 'civil_boq_numbered';
+        const isSwitchingBetweenCivil = prev.sheetType === 'civil_boq_numbered' || prev.sheetType === 'civil_boq_named';
+        const defaultItems = (isNumbered ? CIVIL_NUMBERED_DEFAULT_ITEMS : CIVIL_NAMED_DEFAULT_ITEMS).map((item) => ({ ...item }));
+        const civilCommittee = (prev.committee && prev.committee.length > 0)
+          ? prev.committee
+          : isNumbered
+            ? [
+                { name: 'Ms.G.C. Chandrasekara', designation: 'EE (DM)', order: 1 },
+                { name: 'Mrs. K.A.D.S. Gayani', designation: 'AA (Exp.)', order: 2 },
+                { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'DEO', order: 3 }
+              ]
+            : [
+                { name: 'Eng (Ms) G.C. Chandrasekara', designation: 'EE (EM)', order: 1 },
+                { name: 'Mrs.D.H.G.A.Ariyadasa', designation: 'AA (Exp.)', order: 2 },
+                { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro.Clerk 1', order: 3 }
+              ];
+        return {
+          ...prev,
+          sheetType: newType,
+          openingTime: prev.openingTime || '10.00am',
+          civilBillItems: isSwitchingBetweenCivil && Array.isArray(prev.civilBillItems) && prev.civilBillItems.length > 0
+            ? prev.civilBillItems
+            : defaultItems,
+          civilBiddersPerPage: isNumbered ? 6 : 4,
+          civilFirstBidderNo: prev.civilFirstBidderNo || 1,
+          civilRemarksHeight: isNumbered ? 'normal' : 'tall',
+          civilShowBidBond: prev.civilShowBidBond !== undefined ? prev.civilShowBidBond : true,
+          civilShowDuplicate: prev.civilShowDuplicate !== undefined ? prev.civilShowDuplicate : true,
+          civilShowRemarks: prev.civilShowRemarks !== undefined ? prev.civilShowRemarks : true,
+          rowCount: Math.max(prev.rowCount || (isNumbered ? 6 : 4), 1),
+          committee: civilCommittee
+        };
       } else {
         const buildingCommittee = (prev.committee && prev.committee.length > 0)
           ? prev.committee
@@ -544,6 +591,7 @@ export function OpeningSheetEditor({
     else if (formData?.sheetType === 'lot_wise_bids') maxAllowed = 10;
     else if (formData?.sheetType === 'poles_supply') maxAllowed = 10;
     else if (formData?.sheetType === 'vehicle_hiring') maxAllowed = 10;
+    else if (formData?.sheetType === 'civil_boq_numbered' || formData?.sheetType === 'civil_boq_named') maxAllowed = 24;
 
     const clamped = Math.max(1, Math.min(maxAllowed, val || 1));
     setFormData(prev => (prev ? { ...prev, rowCount: clamped } : prev));
@@ -730,6 +778,17 @@ export function OpeningSheetEditor({
       });
     }
 
+    if (type === 'civil_boq_numbered' || type === 'civil_boq_named') {
+      return [
+        { key: 'nameAndAddress', label: 'Bidder Name & Address', type: 'textarea' },
+        { key: 'bidBondBank', label: 'Bid Bond - Bank / PIV', type: 'text' },
+        { key: 'bidBondNo', label: 'Bid Bond - Bond No.', type: 'text' },
+        { key: 'bidBondExpiry', label: 'Bid Bond - Expire On', type: 'text' },
+        { key: 'duplicate', label: 'Duplicate', type: 'text' },
+        { key: 'remarks', label: 'Remarks', type: 'text' }
+      ];
+    }
+
     if (type === 'vehicle_hiring') {
       return [
         { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
@@ -828,10 +887,11 @@ export function OpeningSheetEditor({
     ];
   }, [formData]);
 
-  // Max bidders allowed by template (range 1-12 across all templates)
+  // Max bidders allowed by template (range 1-12, or 1-24 for Civil BOQ)
   const getMaxBiddersForTemplate = useCallback(() => {
+    if (formData?.sheetType === 'civil_boq_numbered' || formData?.sheetType === 'civil_boq_named') return 24;
     return 12;
-  }, []);
+  }, [formData?.sheetType]);
 
   // Helper: check if a bidder entry contains non-empty user data
   const bidderHasData = (bidder: any): boolean => {
@@ -1201,6 +1261,13 @@ export function OpeningSheetEditor({
         rowCount: formData.rowCount,
         lotCount: formData.lotCount || 6,
         committee: formData.committee,
+        civilBillItems: formData.civilBillItems,
+        civilBiddersPerPage: formData.civilBiddersPerPage,
+        civilFirstBidderNo: formData.civilFirstBidderNo,
+        civilRemarksHeight: formData.civilRemarksHeight,
+        civilShowBidBond: formData.civilShowBidBond,
+        civilShowDuplicate: formData.civilShowDuplicate,
+        civilShowRemarks: formData.civilShowRemarks,
         bidders: formData.bidders,
         overriddenFields: Array.from(overriddenSet)
       };
@@ -1236,6 +1303,13 @@ export function OpeningSheetEditor({
           totalRowLabel: resData.data.totalRowLabel || '',
           descriptionRowA: resData.data.descriptionRowA || '',
           descriptionRowB: resData.data.descriptionRowB || '',
+          civilBillItems: resData.data.civilBillItems || [],
+          civilBiddersPerPage: resData.data.civilBiddersPerPage ?? null,
+          civilFirstBidderNo: resData.data.civilFirstBidderNo ?? 1,
+          civilRemarksHeight: resData.data.civilRemarksHeight || 'normal',
+          civilShowBidBond: resData.data.civilShowBidBond !== undefined ? resData.data.civilShowBidBond : true,
+          civilShowDuplicate: resData.data.civilShowDuplicate !== undefined ? resData.data.civilShowDuplicate : true,
+          civilShowRemarks: resData.data.civilShowRemarks !== undefined ? resData.data.civilShowRemarks : true,
           bidders: resData.data.bidders || []
         }));
       }
@@ -1276,6 +1350,13 @@ export function OpeningSheetEditor({
         totalRowLabel: formData.totalRowLabel,
         descriptionRowA: formData.descriptionRowA,
         descriptionRowB: formData.descriptionRowB,
+        civilBillItems: formData.civilBillItems,
+        civilBiddersPerPage: formData.civilBiddersPerPage,
+        civilFirstBidderNo: formData.civilFirstBidderNo,
+        civilRemarksHeight: formData.civilRemarksHeight,
+        civilShowBidBond: formData.civilShowBidBond,
+        civilShowDuplicate: formData.civilShowDuplicate,
+        civilShowRemarks: formData.civilShowRemarks,
         bidders: formData.bidders
       };
 
@@ -1475,6 +1556,9 @@ export function OpeningSheetEditor({
   const isJanitorial = formData.sheetType === 'janitorial_services';
   const isVehicle = formData.sheetType === 'vehicle_hiring';
   const isSecurity = formData.sheetType === 'security_services';
+  const isCivilNumbered = formData.sheetType === 'civil_boq_numbered';
+  const isCivilNamed = formData.sheetType === 'civil_boq_named';
+  const isCivil = isCivilNumbered || isCivilNamed;
 
   const currentSnapshot = JSON.stringify({
     sheetType: formData.sheetType,
@@ -1493,12 +1577,20 @@ export function OpeningSheetEditor({
     totalRowLabel: formData.totalRowLabel || '',
     descriptionRowA: formData.descriptionRowA || '',
     descriptionRowB: formData.descriptionRowB || '',
+    civilBillItems: formData.civilBillItems || [],
+    civilBiddersPerPage: formData.civilBiddersPerPage ?? null,
+    civilFirstBidderNo: formData.civilFirstBidderNo ?? 1,
+    civilRemarksHeight: formData.civilRemarksHeight || 'normal',
+    civilShowBidBond: formData.civilShowBidBond !== undefined ? formData.civilShowBidBond : true,
+    civilShowDuplicate: formData.civilShowDuplicate !== undefined ? formData.civilShowDuplicate : true,
+    civilShowRemarks: formData.civilShowRemarks !== undefined ? formData.civilShowRemarks : true,
     bidders: formData.bidders || []
   });
 
   const hasUnsavedChanges = Boolean(savedSnapshot && currentSnapshot !== savedSnapshot);
 
   const getBiddersPerPage = () => {
+    if (isCivil) return Math.max(1, Math.min(8, Number(formData.civilBiddersPerPage) || (isCivilNumbered ? 6 : 4)));
     if (isJanitorial) return 2;
     if (isLotWise) return 2;
     if (isSecurity) return 3;
@@ -2736,6 +2828,9 @@ export function OpeningSheetEditor({
       );
     }
 
+    if (isCivil) {
+      return <CivilBoqPreviewPage formData={formData} pageIdx={pageIdx} />;
+    }
     // Default: Building Rental
     return renderBuildingRentalPage(pageIdx, total);
   };
@@ -2873,9 +2968,15 @@ export function OpeningSheetEditor({
                 <option value="materials_supply">Materials Supply (12 Columns, Item Rows & BOC Officials)</option>
                 <option value="lot_wise_bids">Lot-wise Bids (Unserviceable Items) (11 Columns, Lot Rows & BOC Officials)</option>
                 <option value="poles_supply">Poles Supply (13 Columns, Bidder Rows & BOC Officials)</option>
+                <option value="civil_boq_numbered">Civil - Bill of Quantities (Bidder No. columns)</option>
+                <option value="civil_boq_named">Civil - Bill of Quantities (Bidder&apos;s Name &amp; Address)</option>
               </select>
               <p className="text-[11.5px] text-amber-800/80">
-                {isPoles
+                {isCivilNumbered
+                  ? 'Civil BOQ (Numbered): Landscape schedule with Bidder No. columns, Bill Nos., Bid Bond & BOC Committee.'
+                  : (isCivilNamed
+                    ? 'Civil BOQ (Named): Landscape schedule with Bidder Name & Address columns, Contingencies, VAT & tall Remarks.'
+                    : (isPoles
                   ? 'Poles supply template with 13 columns (Offer No, Name & Address, Duplicate, Unit Price in figures & words, Total without VAT, Total VAT, Total with VAT, Value of Bid Security with 3 sub-columns, No of Pages, Remarks), tall bidder rows, BOC officials, and receipt block.'
                   : (isLotWise
                     ? 'Lot-wise bids template with 11 columns, multi-lot bidder blocks (each lot 1..N has separate prices and bid security), BOC officials, and receipt block.'
@@ -2887,7 +2988,7 @@ export function OpeningSheetEditor({
                           ? 'Security services template with 18 columns, two-row bidder blocks, BOC officials, and receipt block.'
                           : (isVehicle
                             ? 'Vehicle hiring template with two-level grouped headers, BOC officials, and receipt block.'
-                            : 'Standard building rental template with customizable columns and committee block.')))))}
+                            : 'Standard building rental template with customizable columns and committee block.')))))))}
               </p>
             </div>
 
@@ -3317,6 +3418,15 @@ export function OpeningSheetEditor({
               </div>
             )}
 
+            {/* Civil BOQ Specific Fields */}
+            {isCivil && (
+              <CivilBoqControls
+                formData={formData}
+                setFormData={setFormData}
+                isCivilNumbered={isCivilNumbered}
+              />
+            )}
+
             {/* Janitorial Services Specific Fields */}
             {isJanitorial && (
               <div className="space-y-4 p-3.5 bg-slate-50 rounded-lg border border-slate-200">
@@ -3564,7 +3674,9 @@ export function OpeningSheetEditor({
                       BIDDER DETAILS ({(formData.bidders || []).length})
                     </label>
                     <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                      {isJanitorial
+                      {isCivil
+                        ? `Max 24 (${getBiddersPerPage()} per page)`
+                        : isJanitorial
                         ? 'Max 6 (2 on 1 page)'
                         : isMaterials
                         ? 'Max 8 (2 on 1 page)'
@@ -3697,6 +3809,42 @@ export function OpeningSheetEditor({
                               );
                             })}
                           </div>
+                          {isCivil && (formData.civilBillItems || []).length > 0 && (
+                            <details className="pt-2 border-t border-slate-100">
+                              <summary className="text-[11px] font-semibold text-slate-600 cursor-pointer select-none hover:text-[#8B0A2B]">
+                                Bid amounts (optional — leave blank for manual writing)
+                              </summary>
+                              <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {(formData.civilBillItems || []).map((item) => {
+                                  const amountVal = (bidder.amounts && bidder.amounts[item.id]) || '';
+                                  return (
+                                    <div key={item.id} className="space-y-0.5">
+                                      <label className="text-[10.5px] font-medium text-slate-600 block truncate" title={item.description}>
+                                        {item.billNo ? `${item.billNo} — ` : ''}{item.description}
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={amountVal}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setFormData((prev) => {
+                                            if (!prev) return prev;
+                                            const nextBidders = [...(prev.bidders || [])];
+                                            const target = { ...(nextBidders[bIdx] || {}) };
+                                            target.amounts = { ...(target.amounts || {}), [item.id]: val };
+                                            nextBidders[bIdx] = target;
+                                            return { ...prev, bidders: nextBidders };
+                                          });
+                                        }}
+                                        placeholder="Amount / text"
+                                        className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                      />
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </details>
+                          )}
                         </div>
                       )}
                     </div>
@@ -3706,7 +3854,7 @@ export function OpeningSheetEditor({
             </div>
 
             {/* Column Titles Editor (Building Rental only) */}
-            {!isVehicle && !isSecurity && !isJanitorial && !isMaterials && !isLotWise && !isPoles ? (
+            {!isVehicle && !isSecurity && !isJanitorial && !isMaterials && !isLotWise && !isPoles && !isCivil ? (
               <div className="space-y-2 pt-2 border-t border-slate-100">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -3778,6 +3926,18 @@ export function OpeningSheetEditor({
                   Offer No, Bidder Name & Address, Item Description, Qty, Prices (cols 5–8), Bid Security (3 cols), REMAKS.
                 </p>
               </div>
+            ) : isCivil ? (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
+                <div className="font-bold text-slate-700 flex items-center justify-between">
+                  <span>{isCivilNumbered ? 'Civil BOQ (Bidder No. columns)' : "Civil BOQ (Bidder's Name & Address)"}</span>
+                  <span className="text-[11px] text-[#8B0A2B] font-normal">
+                    {isCivilNumbered ? 'Template 1' : 'Template 2'}
+                  </span>
+                </div>
+                <p className="text-[11.5px] text-slate-500 leading-relaxed">
+                  Landscape Bill of Quantities schedule with customizable Bill / Summary rows, {getBiddersPerPage()} bidders per page, Bid Bond block, Duplicate, Remarks, and BOC Committee.
+                </p>
+              </div>
             ) : isJanitorial ? (
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
                 <div className="font-bold text-slate-700 flex items-center justify-between">
@@ -3814,7 +3974,7 @@ export function OpeningSheetEditor({
               <div className="flex items-center justify-between">
                 <div>
                   <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    {isJanitorial || isVehicle || isSecurity || isMaterials || isLotWise || isPoles ? 'BOC Officials (1–5 Rows)' : 'Opening Committee (1–5 Rows)'}
+                    {isJanitorial || isVehicle || isSecurity || isMaterials || isLotWise || isPoles || isCivil ? 'BOC Officials (1–5 Rows)' : 'Opening Committee (1–5 Rows)'}
                   </label>
                   <p className="text-[11px] text-slate-400">Officials signing the opening sheet</p>
                 </div>
@@ -3895,7 +4055,7 @@ export function OpeningSheetEditor({
           {/* Header & Zoom Controls */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <span className="text-xs font-bold uppercase tracking-wider text-white drop-shadow">
-              LIVE SHEET PREVIEW ({isPoles ? 'POLES SUPPLY' : (isLotWise ? 'LOT-WISE BIDS' : (isMaterials ? 'MATERIALS SUPPLY' : (isJanitorial ? 'JANITORIAL SERVICES' : (isSecurity ? 'SECURITY SERVICES' : (isVehicle ? 'VEHICLE HIRING' : 'BUILDING RENTAL')))))} - A4 LANDSCAPE 297 x 210 MM)
+              LIVE SHEET PREVIEW ({isCivilNumbered ? 'CIVIL BOQ (NUMBERED)' : (isCivilNamed ? 'CIVIL BOQ (NAMED)' : (isPoles ? 'POLES SUPPLY' : (isLotWise ? 'LOT-WISE BIDS' : (isMaterials ? 'MATERIALS SUPPLY' : (isJanitorial ? 'JANITORIAL SERVICES' : (isSecurity ? 'SECURITY SERVICES' : (isVehicle ? 'VEHICLE HIRING' : 'BUILDING RENTAL')))))))} - A4 LANDSCAPE 297 x 210 MM)
             </span>
 
             {/* Zoom Controls Toolbar */}

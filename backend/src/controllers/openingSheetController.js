@@ -44,6 +44,10 @@ async function determineDefaultSheetType(tender) {
   if (cat.includes('security') || desc.includes('security') || rel.includes('security')) {
     return 'security_services';
   }
+  if (cat.includes('civil') || cat.includes('construction') || cat.includes('building works') ||
+      cat.includes('renovation') || rel.includes('civil')) {
+    return 'civil_boq_numbered';
+  }
   if (cat.includes('vehicle') || desc.includes('vehicle') || desc.includes('hiring') || rel.includes('vehicle')) {
     return 'vehicle_hiring';
   }
@@ -354,6 +358,15 @@ async function getMergedOpeningSheetData(tenderId) {
     committee: committee,
     tecCommitteeFallback: tecCommitteeFallback,
     bidders: bidders,
+    civilBillItems: (saved?.civil_bill_items && saved.civil_bill_items.length > 0)
+      ? saved.civil_bill_items
+      : (templateConfig.defaultBillItems || []),
+    civilBiddersPerPage: saved?.civil_bidders_per_page || templateConfig.defaultBiddersPerPage || 6,
+    civilFirstBidderNo: saved?.civil_first_bidder_no || templateConfig.defaultFirstBidderNo || 1,
+    civilRemarksHeight: saved?.civil_remarks_height || templateConfig.defaultRemarksHeight || 'normal',
+    civilShowBidBond: saved?.civil_show_bid_bond !== undefined ? Boolean(saved.civil_show_bid_bond) : true,
+    civilShowDuplicate: saved?.civil_show_duplicate !== undefined ? Boolean(saved.civil_show_duplicate) : true,
+    civilShowRemarks: saved?.civil_show_remarks !== undefined ? Boolean(saved.civil_show_remarks) : true,
     generatedBy: saved?.generated_by || '',
     generatedAt: saved?.generated_at || null,
     overriddenFields: saved?.overridden_fields || [],
@@ -428,11 +441,18 @@ exports.saveOpeningSheet = async (req, res, next) => {
       lotCount,
       committee,
       bidders,
-      overriddenFields
+      overriddenFields,
+      civilBillItems,
+      civilBiddersPerPage,
+      civilFirstBidderNo,
+      civilRemarksHeight,
+      civilShowBidBond,
+      civilShowDuplicate,
+      civilShowRemarks
     } = req.body;
 
     // 1. Sheet Type validation
-    const validSheetType = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply'].includes(sheetType)
+    const validSheetType = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply', 'civil_boq_numbered', 'civil_boq_named'].includes(sheetType)
       ? sheetType
       : 'building_rental';
 
@@ -593,6 +613,13 @@ exports.saveOpeningSheet = async (req, res, next) => {
       committee: cleanedCommittee,
       bidders: Array.isArray(bidders) ? bidders : [],
       overridden_fields: Array.isArray(overriddenFields) ? overriddenFields : [],
+      ...(Array.isArray(civilBillItems) ? { civil_bill_items: civilBillItems } : {}),
+      ...(civilBiddersPerPage !== undefined ? { civil_bidders_per_page: Math.max(1, Math.min(8, parseInt(civilBiddersPerPage, 10) || (tplConfig.defaultBiddersPerPage || 6))) } : {}),
+      ...(civilFirstBidderNo !== undefined ? { civil_first_bidder_no: Math.max(1, parseInt(civilFirstBidderNo, 10) || 1) } : {}),
+      ...(civilRemarksHeight !== undefined ? { civil_remarks_height: civilRemarksHeight === 'tall' ? 'tall' : 'normal' } : {}),
+      ...(civilShowBidBond !== undefined ? { civil_show_bid_bond: Boolean(civilShowBidBond) } : {}),
+      ...(civilShowDuplicate !== undefined ? { civil_show_duplicate: Boolean(civilShowDuplicate) } : {}),
+      ...(civilShowRemarks !== undefined ? { civil_show_remarks: Boolean(civilShowRemarks) } : {}),
       last_synced_values: {
         tender_number: tender.tender_number || '',
         tender_description: tender.description || '',
@@ -698,7 +725,22 @@ function buildOpeningSheetDataFromInput(baseData, input = {}) {
           supervisors: String(r.supervisors || '').trim(),
           daysPerMonth: String(r.daysPerMonth || r.days_per_month || '26').trim()
         }))
-      : (baseData.locationRows || [])
+      : (baseData.locationRows || []),
+    civilBillItems: Array.isArray(input.civilBillItems) && input.civilBillItems.length > 0
+      ? input.civilBillItems
+      : (baseData.civilBillItems || tplConfig.defaultBillItems || []),
+    civilBiddersPerPage: input.civilBiddersPerPage !== undefined
+      ? Math.max(1, Math.min(8, parseInt(input.civilBiddersPerPage, 10) || (tplConfig.defaultBiddersPerPage || 6)))
+      : (baseData.civilBiddersPerPage || tplConfig.defaultBiddersPerPage || 6),
+    civilFirstBidderNo: input.civilFirstBidderNo !== undefined
+      ? Math.max(1, parseInt(input.civilFirstBidderNo, 10) || 1)
+      : (baseData.civilFirstBidderNo || 1),
+    civilRemarksHeight: input.civilRemarksHeight !== undefined
+      ? (input.civilRemarksHeight === 'tall' ? 'tall' : 'normal')
+      : (baseData.civilRemarksHeight || tplConfig.defaultRemarksHeight || 'normal'),
+    civilShowBidBond: input.civilShowBidBond !== undefined ? Boolean(input.civilShowBidBond) : (baseData.civilShowBidBond !== undefined ? baseData.civilShowBidBond : true),
+    civilShowDuplicate: input.civilShowDuplicate !== undefined ? Boolean(input.civilShowDuplicate) : (baseData.civilShowDuplicate !== undefined ? baseData.civilShowDuplicate : true),
+    civilShowRemarks: input.civilShowRemarks !== undefined ? Boolean(input.civilShowRemarks) : (baseData.civilShowRemarks !== undefined ? baseData.civilShowRemarks : true)
   };
 }
 
@@ -727,7 +769,7 @@ exports.downloadOpeningSheet = async (req, res, next) => {
     // Merge incoming query/body sheetType & overrides so download strictly matches currently selected template & form state
     const inputOverrides = { ...(req.query || {}), ...(req.body || {}) };
     if (inputOverrides.sheetType) {
-      const allowedSheetTypes = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply'];
+      const allowedSheetTypes = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply', 'civil_boq_numbered', 'civil_boq_named'];
       if (!allowedSheetTypes.includes(inputOverrides.sheetType)) {
         return res.status(400).json({ message: `Unknown sheet type: ${inputOverrides.sheetType}` });
       }
@@ -798,7 +840,7 @@ exports.exportAndSaveOpeningSheet = async (req, res, next) => {
 
     const inputOverrides = { ...(req.query || {}), ...(req.body || {}) };
     if (inputOverrides.sheetType) {
-      const allowedSheetTypes = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply'];
+      const allowedSheetTypes = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply', 'civil_boq_numbered', 'civil_boq_named'];
       if (!allowedSheetTypes.includes(inputOverrides.sheetType)) {
         return res.status(400).json({ message: `Unknown sheet type: ${inputOverrides.sheetType}` });
       }

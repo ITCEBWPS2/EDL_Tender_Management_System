@@ -75,8 +75,48 @@ const tenderOpeningSheetSchema = new mongoose.Schema(
     },
     sheet_type: {
       type: String,
-      enum: ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply'],
+      enum: [
+        'building_rental',
+        'vehicle_hiring',
+        'security_services',
+        'janitorial_services',
+        'materials_supply',
+        'lot_wise_bids',
+        'poles_supply',
+        'civil_boq_numbered',
+        'civil_boq_named'
+      ],
       default: 'building_rental'
+    },
+    // Civil BOQ template fields (backward compatible & optional)
+    civil_bill_items: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: []
+    },
+    civil_bidders_per_page: {
+      type: Number,
+      default: null
+    },
+    civil_first_bidder_no: {
+      type: Number,
+      default: 1
+    },
+    civil_remarks_height: {
+      type: String,
+      enum: ['normal', 'tall'],
+      default: 'normal'
+    },
+    civil_show_bid_bond: {
+      type: Boolean,
+      default: true
+    },
+    civil_show_duplicate: {
+      type: Boolean,
+      default: true
+    },
+    civil_show_remarks: {
+      type: Boolean,
+      default: true
     },
     lot_count: {
       type: Number,

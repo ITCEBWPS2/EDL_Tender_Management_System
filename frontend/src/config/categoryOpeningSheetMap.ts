@@ -52,7 +52,9 @@ export const OPENING_SHEET_OPTIONS: OpeningSheetOption[] = [
   { key: 'janitorial_services', slug: 'janitorial-services', label: 'Janitorial Services', sidebarPath: '/clerk/clerk1/opening-sheets/janitorial-services' },
   { key: 'materials_supply', slug: 'material-supply', label: 'Material Supply', sidebarPath: '/clerk/clerk1/opening-sheets/material-supply' },
   { key: 'poles_supply', slug: 'poles-supply', label: 'Poles Supply', sidebarPath: '/clerk/clerk1/opening-sheets/poles-supply' },
-  { key: 'lot_wise_bids', slug: 'unserviceable-items', label: 'Unserviceable Items', sidebarPath: '/clerk/clerk1/opening-sheets/unserviceable-items' }
+  { key: 'lot_wise_bids', slug: 'unserviceable-items', label: 'Unserviceable Items', sidebarPath: '/clerk/clerk1/opening-sheets/unserviceable-items' },
+  { key: 'civil_boq_numbered', slug: 'civil', label: 'Civil - BOQ (Bidder No.)', sidebarPath: '/clerk/clerk1/opening-sheets/civil' },
+  { key: 'civil_boq_named', slug: 'civil-named', label: "Civil - BOQ (Bidder's Name & Address)", sidebarPath: '/clerk/clerk1/opening-sheets/civil' }
 ];
 
 export const SHEET_TYPE_KEY_TO_SLUG: Record<string, string> = {
@@ -62,7 +64,9 @@ export const SHEET_TYPE_KEY_TO_SLUG: Record<string, string> = {
   janitorial_services: 'janitorial-services',
   materials_supply: 'material-supply',
   poles_supply: 'poles-supply',
-  lot_wise_bids: 'unserviceable-items'
+  lot_wise_bids: 'unserviceable-items',
+  civil_boq_numbered: 'civil',
+  civil_boq_named: 'civil-named'
 };
 
 export const SHEET_SLUG_TO_TYPE_KEY: Record<string, string> = {
@@ -72,7 +76,9 @@ export const SHEET_SLUG_TO_TYPE_KEY: Record<string, string> = {
   'janitorial-services': 'janitorial_services',
   'material-supply': 'materials_supply',
   'poles-supply': 'poles_supply',
-  'unserviceable-items': 'lot_wise_bids'
+  'unserviceable-items': 'lot_wise_bids',
+  'civil': 'civil_boq_numbered',
+  'civil-named': 'civil_boq_named'
 };
 
 export function getOpeningSheetSidebarUrl(typeKeyOrSlug: string, tenderId?: string): string {
@@ -143,10 +149,16 @@ export const CATEGORY_TO_OPENING_SHEET: Record<string, string | null> = {
   'scrap': 'lot_wise_bids',
   'auction': 'lot_wise_bids',
 
+  // Civil
+  'civil': 'civil_boq_numbered',
+  'civil works': 'civil_boq_numbered',
+  'construction': 'civil_boq_numbered',
+  'building works': 'civil_boq_numbered',
+  'renovation': 'civil_boq_numbered',
+
   // Unmapped categories (e.g. general works, consultancy) -> null
   'works': null,
   'work': null,
-  'civil': null,
   'consultancy': null,
   'services': null,
   'generation': null,
