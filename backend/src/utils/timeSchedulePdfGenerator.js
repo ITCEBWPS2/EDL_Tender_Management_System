@@ -103,8 +103,8 @@ function generateTimeSchedulePdf(data = {}) {
           align: 'center'
         });
 
-      // Vertical gap after title (~20 pt)
-      let y = doc.y + 20;
+      // Vertical gap after title (~42 pt)
+      let y = doc.y + 42;
 
       // Bid Description borderless 3-column layout (11 pt bold)
       const labelW = 78;
@@ -119,7 +119,7 @@ function generateTimeSchedulePdf(data = {}) {
       }
 
       const descH = description ? doc.heightOfString(description, { width: descW }) : 24;
-      y += Math.max(22, descH) + 16;
+      y += Math.max(24, descH) + 34; // ~34 pt gap between Bid Description and Bid Time Schedule:
 
       // "Bid Time Schedule:" (11 pt)
       doc.font('Times-Roman').fontSize(11);

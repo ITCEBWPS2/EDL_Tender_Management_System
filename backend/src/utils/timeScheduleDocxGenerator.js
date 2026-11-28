@@ -500,7 +500,7 @@ async function generateTimeScheduleDocx(data = {}) {
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
-            spacing: { before: 0, after: 360 }, // ~18 pt gap after title
+            spacing: { before: 0, after: 800 }, // ~40 pt gap after title
             children: [
               makeTextRun(`Time Schedule of Bid No ${tenderNumber}`, {
                 size: 25, // 12.5 pt
@@ -512,7 +512,7 @@ async function generateTimeScheduleDocx(data = {}) {
           new Paragraph({
             alignment: AlignmentType.LEFT,
             keepNext: true,
-            spacing: { before: 260, after: 140 },
+            spacing: { before: 620, after: 140 }, // ~31 pt gap after Bid Description
             children: [
               makeTextRun('Bid Time Schedule:', { size: 22, bold: false }) // 11 pt
             ]
