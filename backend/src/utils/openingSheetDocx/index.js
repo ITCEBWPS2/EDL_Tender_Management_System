@@ -1,5 +1,6 @@
 const { Document, Packer } = require('docx');
 const { getA4LandscapeSectionProperties } = require('./shared');
+const { formatOpeningSheetAmountsForExport } = require('../amountFormat');
 const { buildBuildingRentalDocx } = require('./buildingRental');
 const { buildVehicleHiringDocx } = require('./vehicleHiring');
 const { buildSecurityServicesDocx } = require('./securityServices');
@@ -37,7 +38,8 @@ async function generateOpeningSheetDocx(data = {}) {
     throw new Error(`Unknown opening sheet type: ${type}`);
   }
 
-  const paragraphs = builder(data);
+  const formattedData = formatOpeningSheetAmountsForExport(data);
+  const paragraphs = builder(formattedData);
 
   const doc = new Document({
     sections: [

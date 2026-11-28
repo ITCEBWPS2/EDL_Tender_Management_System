@@ -17,6 +17,8 @@ export const OPEN_OPENING_SHEET_IN_NEW_TAB = false;
 
 export const OPENING_SHEET_DESCRIPTION_PREFIX = 'Opening Schedule for ';
 
+export const SHEET_FOOTER_LABEL = 'WPSII';
+
 /**
  * Builds the composed Opening Sheet description:
  * "Opening Schedule for <tenderDescription>" without doubling the prefix.

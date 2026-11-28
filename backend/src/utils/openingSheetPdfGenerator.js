@@ -2701,23 +2701,24 @@ function generateOpeningSheetPdf(data) {
         contentWidth: doc.page.width - (marginLeftRight * 2)
       };
 
-      const sheetType = data.sheetType || 'building_rental';
+      const formattedData = require('./amountFormat').formatOpeningSheetAmountsForExport(data);
+      const sheetType = formattedData.sheetType || 'building_rental';
       if (sheetType === 'civil_boq_numbered' || sheetType === 'civil_boq_named') {
-        renderCivilBoqPdf(doc, data, metrics);
+        renderCivilBoqPdf(doc, formattedData, metrics);
       } else if (sheetType === 'poles_supply') {
-        renderPolesSupplyPdf(doc, data, metrics);
+        renderPolesSupplyPdf(doc, formattedData, metrics);
       } else if (sheetType === 'lot_wise_bids') {
-        renderLotWiseBidsPdf(doc, data, metrics);
+        renderLotWiseBidsPdf(doc, formattedData, metrics);
       } else if (sheetType === 'materials_supply') {
-        renderMaterialsSupplyPdf(doc, data, metrics);
+        renderMaterialsSupplyPdf(doc, formattedData, metrics);
       } else if (sheetType === 'janitorial_services') {
-        renderJanitorialServicesPdf(doc, data, metrics);
+        renderJanitorialServicesPdf(doc, formattedData, metrics);
       } else if (sheetType === 'security_services') {
-        renderSecurityServicesPdf(doc, data, metrics);
+        renderSecurityServicesPdf(doc, formattedData, metrics);
       } else if (sheetType === 'vehicle_hiring') {
-        renderVehicleHiringPdf(doc, data, metrics);
+        renderVehicleHiringPdf(doc, formattedData, metrics);
       } else {
-        renderBuildingRentalPdf(doc, data, metrics);
+        renderBuildingRentalPdf(doc, formattedData, metrics);
       }
 
       doc.end();
