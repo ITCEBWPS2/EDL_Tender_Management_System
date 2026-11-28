@@ -127,6 +127,11 @@ export function Clerk1TenderFormPage() {
   // Debounce ref for year changes
   const fetchAbortRef = useRef<AbortController | null>(null);
   const checkAbortRef = useRef<AbortController | null>(null);
+  const seqEditedManuallyRef = useRef<boolean>(false);
+  const tenderSeqRef = useRef<string>('');
+  useEffect(() => {
+    tenderSeqRef.current = tenderSeq;
+  }, [tenderSeq]);
 
   // Section 3: Time Schedule (auto-derives bidStartDate, bidOpenDate, fileSentToTecDate)
   const [timeSchedule, setTimeSchedule] = useState<TimeScheduleData>(() => createDefaultTimeSchedule());
@@ -232,10 +237,13 @@ export function Clerk1TenderFormPage() {
         throw new Error(data.message || 'Failed to fetch next number');
       }
       const data = await res.json();
-      if (data.nextNumber !== null && data.nextNumber !== undefined) {
-        setTenderSeq(String(data.nextNumber));
-      } else {
-        setTenderSeq('');
+      // Never overwrite a sequence number the user already typed manually
+      if (!seqEditedManuallyRef.current && !tenderSeqRef.current.trim()) {
+        if (data.nextNumber !== null && data.nextNumber !== undefined) {
+          setTenderSeq(String(data.nextNumber));
+        } else {
+          setTenderSeq('');
+        }
       }
       setSeqError(null);
     } catch (err: any) {
@@ -352,7 +360,33 @@ export function Clerk1TenderFormPage() {
   }, []);
 
   const loadRecord = useCallback(async () => {
-    if (!isEdit || !id) return;
+    if (!isEdit || !id) {
+      // Ensure navigating to /add after editing/creating another tender starts completely fresh
+      currentRecordIdRef.current = null;
+      seqEditedManuallyRef.current = false;
+      setTenderType(null);
+      setTypeSelected(false);
+      setTenderYear(new Date().getFullYear().toString());
+      setTenderSeq('');
+      setPlCode('');
+      setRelevantTo('');
+      setCategory('');
+      setDescription('');
+      setOpeningSheetType('');
+      setOpeningSheetRemarks('');
+      setOpeningSheetOverridden(false);
+      setIsAutoSelected(false);
+      setSheetBidders([]);
+      setTimeSchedule(createDefaultTimeSchedule());
+      setDuplicateError(null);
+      setServerError(null);
+      setSuccessMessage(null);
+      setErrors({});
+      setIsDraftRecord(false);
+      setIsDirty(false);
+      baselineSnapshotRef.current = null;
+      return;
+    }
     setIsLoading(true);
     setServerError(null);
     try {
@@ -1263,9 +1297,10 @@ export function Clerk1TenderFormPage() {
       activeId = saved._id || saved.id || currentRecordIdRef.current;
       if (activeId) {
         currentRecordIdRef.current = activeId;
-        sessionStorage.setItem('active_tender_draft_id', activeId);
         sessionStorage.setItem('return_scroll_to', 'section-important-dates');
-        localStorage.setItem('last_selected_opening_tender', activeId);
+        if (!id) {
+          window.history.replaceState(null, '', `/clerk/clerk1/tenders/edit/${activeId}`);
+        }
         navigate(`/clerk/clerk1/tenders/${activeId}/opening-sheet?template=${encodeURIComponent(openingSheetType)}`);
       } else {
         setServerError('Could not resolve tender ID to open the opening sheet.');
@@ -1789,6 +1824,7 @@ export function Clerk1TenderFormPage() {
                     value={seqLoading ? '' : tenderSeq}
                     onChange={(e) => {
                       // Keep digits only, max 6, preserve leading zeros exactly as typed
+                      seqEditedManuallyRef.current = true;
                       const cleanVal = e.target.value.replace(/\D/g, '').slice(0, 6);
                       setTenderSeq(cleanVal);
                       if (errors.tenderSeq) {

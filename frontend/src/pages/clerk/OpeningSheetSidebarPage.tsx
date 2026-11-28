@@ -43,7 +43,7 @@ export function OpeningSheetSidebarPage({ typeKey }: OpeningSheetSidebarPageProp
   // Tender list & selection
   const [tenders, setTenders] = useState<TenderSummary[]>([]);
   const [selectedTenderId, setSelectedTenderId] = useState<string>(() => {
-    return urlTenderId || localStorage.getItem('last_selected_opening_tender') || '';
+    return urlTenderId || '';
   });
   const [tenderSearchQuery, setTenderSearchQuery] = useState('');
   const [isLoadingTenders, setIsLoadingTenders] = useState(true);
@@ -89,11 +89,10 @@ export function OpeningSheetSidebarPage({ typeKey }: OpeningSheetSidebarPageProp
     }
   }, []);
 
-  // Sync selectedTenderId with URL & localStorage
+  // Sync selectedTenderId with URL
   useEffect(() => {
     if (selectedTenderId) {
       setSearchParams({ tenderId: selectedTenderId }, { replace: true });
-      localStorage.setItem('last_selected_opening_tender', selectedTenderId);
       loadTenderRecord(selectedTenderId);
     } else {
       setSearchParams({}, { replace: true });

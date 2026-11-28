@@ -333,11 +333,21 @@ async function getMergedOpeningSheetData(tenderId) {
 
   if (saved && effectiveTenderNumber) {
     const overridden = saved.overridden_fields || [];
+    let sheetDirty = false;
     if (!overridden.includes('tender_number') || !saved.tender_number || saved.tender_number.startsWith('DRAFT-')) {
       if (saved.tender_number !== effectiveTenderNumber) {
         saved.tender_number = effectiveTenderNumber;
-        await saved.save().catch(() => {});
+        sheetDirty = true;
       }
+    }
+    if (tender.description && (!overridden.includes('tender_description') || !saved.tender_description)) {
+      if (saved.tender_description !== tender.description) {
+        saved.tender_description = tender.description;
+        sheetDirty = true;
+      }
+    }
+    if (sheetDirty) {
+      await saved.save().catch(() => {});
     }
   }
 
