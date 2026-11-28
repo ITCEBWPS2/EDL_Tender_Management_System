@@ -591,53 +591,71 @@ export function BidTimeSchedule({
         </div>
       </div>
 
-      {/* Optional Inline Document Preview */}
+      {/* Optional Inline Document Preview (matches borderless A4 printed layout with page border) */}
       {showPreview && (
-        <div className="p-6 rounded-lg border border-slate-300 bg-white shadow-inner font-serif text-black text-xs space-y-3 overflow-x-auto">
-          <div className="text-center font-bold text-sm">
-            Electricity Distribution Lanka (Pvt)Ltd- Western Province South II
+        <div className="p-8 rounded-lg border-2 border-black bg-white shadow-inner font-serif text-black text-xs space-y-4 overflow-x-auto max-w-[794px] mx-auto">
+          <div className="text-center font-bold text-sm leading-snug">
+            <div>Electricity Distribution Lanka (Pvt)Ltd- Western Province South II</div>
+            <div className="mt-1">Time Schedule of Bid No {tenderNumber || '....................'}</div>
           </div>
-          <div className="text-center font-bold underline text-sm">
-            Time Schedule of Bid No {tenderNumber || '....................'}
+
+          <div className="pt-3 grid grid-cols-[120px_14px_1fr] items-start font-bold text-xs">
+            <span>Bid Description</span>
+            <span className="text-center">:</span>
+            <span>{description || '....................'}</span>
           </div>
-          <div>
-            <strong>Bid Description :</strong> {description || '....................'}
-          </div>
-          <div className="font-bold">Bid Time Schedule:</div>
-          <table className="w-full border-collapse border border-black text-[11px]">
+
+          <div className="pt-1 text-xs">Bid Time Schedule:</div>
+
+          <table className="w-full border-collapse text-xs">
             <thead>
-              <tr>
-                <th className="border border-black px-2 py-1 text-left">Activity</th>
-                <th className="border border-black px-2 py-1 text-center">Duration (Weeks)</th>
-                <th className="border border-black px-2 py-1 text-center">Expected Completion Date</th>
-                <th className="border border-black px-2 py-1 text-center">Actual Completed Date</th>
+              <tr className="align-top">
+                <th className="py-1.5 px-1 text-center font-bold w-[46%]">Activity</th>
+                <th className="py-1.5 px-1 text-center w-[12%]">
+                  <div className="font-bold">Duration</div>
+                  <div className="font-normal">(Weeks)</div>
+                </th>
+                <th className="py-1.5 px-1 text-center font-bold w-[22%]">
+                  <div>Expected</div>
+                  <div>Completion</div>
+                  <div>Date</div>
+                </th>
+                <th className="py-1.5 px-1 text-center font-bold w-[20%]">
+                  <div>Actual</div>
+                  <div>Completed Date</div>
+                </th>
               </tr>
             </thead>
             <tbody>
               {safeSchedule.steps.map((s) => (
-                <tr key={s.key}>
-                  <td className="border border-black px-2 py-1">{`${s.no}. ${s.activity}`}</td>
-                  <td className="border border-black px-2 py-1 text-center">
+                <tr key={s.key} className="align-middle">
+                  <td className="py-1.5 px-1 text-left">{`${s.no}. ${s.activity}`}</td>
+                  <td className="py-1.5 px-1 text-center">
                     {s.applicable ? s.duration : '-'}
                   </td>
-                  <td className="border border-black px-2 py-1 text-center">
+                  <td className="py-1.5 px-1 text-center">
                     {!s.applicable ? '-' : (s.expectedDate || '-')}
                   </td>
-                  <td className="border border-black px-2 py-1 text-center">
+                  <td className="py-1.5 px-1 text-center">
                     {!s.applicable ? '-' : (s.actualDate || '-------------------')}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <div className="pt-1 space-y-1">
-            <div>
-              <strong>Bid Validity Period :</strong> From {formatDot(safeSchedule.bidValidity.from)} to{' '}
-              {formatDot(safeSchedule.bidValidity.to)}
+
+          <div className="pt-2 space-y-1.5 font-bold text-xs">
+            <div className="grid grid-cols-[58%_42%]">
+              <span>Bid Validity Period</span>
+              <span>
+                From {formatDot(safeSchedule.bidValidity.from)} to {formatDot(safeSchedule.bidValidity.to)}
+              </span>
             </div>
-            <div>
-              <strong>Bid Security Validity Period :</strong> From {formatDot(safeSchedule.bidSecurityValidity.from)} to{' '}
-              {formatDot(safeSchedule.bidSecurityValidity.to)}
+            <div className="grid grid-cols-[58%_42%]">
+              <span>Bid Security Validity Period</span>
+              <span>
+                From {formatDot(safeSchedule.bidSecurityValidity.from)} to {formatDot(safeSchedule.bidSecurityValidity.to)}
+              </span>
             </div>
           </div>
         </div>

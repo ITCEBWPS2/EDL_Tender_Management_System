@@ -7,10 +7,22 @@ const {
 } = require('../config/timeScheduleConfig');
 
 const MM_TO_PT = 2.83465;
-const MARGIN_TOP = Math.round(20 * MM_TO_PT);
-const MARGIN_BOTTOM = Math.round(20 * MM_TO_PT);
-const MARGIN_LEFT = Math.round(25 * MM_TO_PT);
-const MARGIN_RIGHT = Math.round(22 * MM_TO_PT);
+const MARGIN_ALL = Math.round(20 * MM_TO_PT); // ~2 cm (57 pt)
+
+const PDF_ACTIVITY_LABELS = {
+  1: '1. Initiation of Bid',
+  2: '2.Preparation of Draft Bid Document & TEC appointment',
+  3: '3. Review the draft bid document by TEC (if necessary)',
+  4: '4. Approval for draft bid document (if necessary)',
+  5: '5. Publishing of Bid/ Sending Letters to Suppliers',
+  6: '6. Closing of Bid (an extra week in case of extension)',
+  7: '7.TEC forwarding',
+  8: '8. TEC Evaluation (for clarification)',
+  9: '9. Determination of PPC approval',
+  10: '10.Issuing letter of award',
+  11: '11.Submission of Performance Bond',
+  12: '12. Signing Contract / Delivery Date'
+};
 
 function formatDotDate(val) {
   const iso = normalizeIsoDate(val);
@@ -19,7 +31,8 @@ function formatDotDate(val) {
 }
 
 /**
- * Generates a portrait A4 PDF buffer matching the official Time Schedule of Bid sheet.
+ * Generates a portrait A4 PDF buffer matching the original printed Time Schedule of Bid
+ * (single thin black page border, borderless 4-column layout, Times-Roman).
  */
 function generateTimeSchedulePdf(data = {}) {
   return new Promise((resolve, reject) => {
@@ -28,10 +41,10 @@ function generateTimeSchedulePdf(data = {}) {
         size: 'A4',
         layout: 'portrait',
         margins: {
-          top: MARGIN_TOP,
-          bottom: MARGIN_BOTTOM,
-          left: MARGIN_LEFT,
-          right: MARGIN_RIGHT
+          top: MARGIN_ALL,
+          bottom: MARGIN_ALL,
+          left: MARGIN_ALL,
+          right: MARGIN_ALL
         },
         autoFirstPage: true
       });
@@ -41,8 +54,24 @@ function generateTimeSchedulePdf(data = {}) {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
 
-      const pageWidth = doc.page.width;
-      const contentWidth = pageWidth - MARGIN_LEFT - MARGIN_RIGHT;
+      const pageWidth = doc.page.width;   // 595.28 pt
+      const pageHeight = doc.page.height; // 841.89 pt
+      const contentWidth = pageWidth - MARGIN_ALL * 2; // ~481 pt
+
+      // Draw single thin black page border (~24pt from page edge)
+      const borderInset = 24;
+      doc
+        .save()
+        .lineWidth(1)
+        .strokeColor('#000000')
+        .rect(
+          borderInset,
+          borderInset,
+          pageWidth - borderInset * 2,
+          pageHeight - borderInset * 2
+        )
+        .stroke()
+        .restore();
 
       const tenderNumber = String(data.tenderNumber || '').trim() || '....................';
       const description = String(data.description || '').trim() || '....................';
@@ -52,11 +81,12 @@ function generateTimeSchedulePdf(data = {}) {
         : createDefaultTimeSchedule();
       const schedule = recalculateTimeSchedule(rawSchedule);
 
+      // Centered bold header lines (~13.5 pt)
       doc
         .font('Times-Bold')
-        .fontSize(12)
+        .fontSize(13.5)
         .fillColor('#000000')
-        .text('Electricity Distribution Lanka (Pvt)Ltd- Western Province South II', MARGIN_LEFT, MARGIN_TOP, {
+        .text('Electricity Distribution Lanka (Pvt)Ltd- Western Province South II', MARGIN_ALL, MARGIN_ALL, {
           width: contentWidth,
           align: 'center'
         });
@@ -64,102 +94,94 @@ function generateTimeSchedulePdf(data = {}) {
       doc.moveDown(0.25);
       doc
         .font('Times-Bold')
-        .fontSize(12)
+        .fontSize(13.5)
         .text(`Time Schedule of Bid No ${tenderNumber}`, {
           width: contentWidth,
-          align: 'center',
-          underline: true
+          align: 'center'
         });
 
-      doc.moveDown(0.75);
-      doc
-        .font('Times-Bold')
-        .fontSize(11.5)
-        .text('Bid Description : ', { continued: true, underline: false })
-        .font('Times-Roman')
-        .text(description, { width: contentWidth });
+      // Vertical gap after title (~24-30 pt)
+      let y = doc.y + 24;
 
-      doc.moveDown(0.55);
-      doc
-        .font('Times-Bold')
-        .fontSize(11.5)
-        .text('Bid Time Schedule:', { width: contentWidth });
+      // Bid Description borderless 3-column layout
+      const labelW = 86;
+      const colonW = 14;
+      const descW = contentWidth - labelW - colonW;
 
-      doc.moveDown(0.35);
+      doc.font('Times-Bold').fontSize(12);
+      doc.text('Bid Description', MARGIN_ALL, y, { width: labelW });
+      doc.text(':', MARGIN_ALL + labelW, y, { width: colonW, align: 'center' });
+      doc.text(description, MARGIN_ALL + labelW + colonW, y, { width: descW });
 
+      const descH = doc.heightOfString(description, { width: descW });
+      y += Math.max(16, descH) + 18;
+
+      // "Bid Time Schedule:"
+      doc.font('Times-Roman').fontSize(12);
+      doc.text('Bid Time Schedule:', MARGIN_ALL, y, { width: contentWidth });
+      y += 22;
+
+      // 4-column borderless layout: 46%, 12%, 22%, 20%
       const colWidths = [
-        contentWidth - 60 - 85 - 85,
-        60,
-        85,
-        85
+        Math.round(contentWidth * 0.46),
+        Math.round(contentWidth * 0.12),
+        Math.round(contentWidth * 0.22),
+        contentWidth - Math.round(contentWidth * 0.46) - Math.round(contentWidth * 0.12) - Math.round(contentWidth * 0.22)
       ];
 
-      let y = doc.y;
-      doc.lineWidth(0.6).strokeColor('#000000');
+      // Header row
+      const x0 = MARGIN_ALL;
+      const x1 = x0 + colWidths[0];
+      const x2 = x1 + colWidths[1];
+      const x3 = x2 + colWidths[2];
 
-      const drawRow = (cells, isHeader = false) => {
-        doc.font(isHeader ? 'Times-Bold' : 'Times-Roman').fontSize(10.5);
-        const padX = 5;
-        const padY = 4.5;
+      doc.font('Times-Bold').fontSize(12);
+      doc.text('Activity', x0, y, { width: colWidths[0], align: 'center' });
+      doc.text('Duration', x1, y, { width: colWidths[1], align: 'center' });
+      doc.font('Times-Roman').text('(Weeks)', x1, y + 14, { width: colWidths[1], align: 'center' });
+      doc.font('Times-Bold');
+      doc.text('Expected', x2, y, { width: colWidths[2], align: 'center' });
+      doc.text('Completion', x2, y + 14, { width: colWidths[2], align: 'center' });
+      doc.text('Date', x2, y + 28, { width: colWidths[2], align: 'center' });
+      doc.text('Actual', x3, y, { width: colWidths[3], align: 'center' });
+      doc.text('Completed Date', x3, y + 14, { width: colWidths[3], align: 'center' });
 
-        let maxTextH = 0;
-        cells.forEach((cellText, idx) => {
-          const h = doc.heightOfString(cellText, {
-            width: colWidths[idx] - padX * 2
-          });
-          if (h > maxTextH) maxTextH = h;
-        });
-        const rowH = Math.max(isHeader ? 26 : 19, maxTextH + padY * 2);
+      y += 48;
 
-        let x = MARGIN_LEFT;
-        cells.forEach((cellText, idx) => {
-          doc.rect(x, y, colWidths[idx], rowH).stroke();
-          const align = idx === 0 ? 'left' : 'center';
-          const textH = doc.heightOfString(cellText, { width: colWidths[idx] - padX * 2 });
-          const textY = y + Math.max(padY, (rowH - textH) / 2);
-          doc.text(cellText, x + padX, textY, {
-            width: colWidths[idx] - padX * 2,
-            align
-          });
-          x += colWidths[idx];
-        });
-
-        y += rowH;
-      };
-
-      drawRow(
-        ['Activity', 'Duration (Weeks)', 'Expected Completion Date', 'Actual Completed Date'],
-        true
-      );
-
+      // 12 activity rows (borderless, ~25pt spacing, 11.5pt regular)
+      doc.font('Times-Roman').fontSize(11.5);
       schedule.steps.forEach((step) => {
-        const label = `${step.no}. ${step.activity}`;
+        const label = PDF_ACTIVITY_LABELS[step.no] || `${step.no}. ${step.activity}`;
         const dur = step.applicable ? String(step.duration ?? 0) : '-';
         const exp = !step.applicable ? '-' : (step.expectedDate || '-');
         const act = !step.applicable ? '-' : (step.actualDate || '-------------------');
-        drawRow([label, dur, exp, act], false);
+
+        const labelH = doc.heightOfString(label, { width: colWidths[0] - 6 });
+        const rowH = Math.max(25, labelH + 8);
+
+        doc.text(label, x0, y, { width: colWidths[0] - 6, align: 'left' });
+        doc.text(dur, x1, y, { width: colWidths[1], align: 'center' });
+        doc.text(exp, x2, y, { width: colWidths[2], align: 'center' });
+        doc.text(act, x3, y, { width: colWidths[3], align: 'center' });
+
+        y += rowH;
       });
 
-      doc.y = y + 14;
+      y += 16;
+
+      // Validity lines aligned to start of Expected Completion Date column (x2)
       const bidValFrom = formatDotDate(schedule.bidValidity?.from || data.bidValidityFrom);
       const bidValTo = formatDotDate(schedule.bidValidity?.to || data.bidValidityTo);
       const secValFrom = formatDotDate(schedule.bidSecurityValidity?.from || data.bidSecurityValidityFrom);
       const secValTo = formatDotDate(schedule.bidSecurityValidity?.to || data.bidSecurityValidityTo);
 
-      doc
-        .font('Times-Bold')
-        .fontSize(11.5)
-        .text('Bid Validity Period : ', MARGIN_LEFT, doc.y, { continued: true })
-        .font('Times-Roman')
-        .text(`From ${bidValFrom} to ${bidValTo}`);
+      doc.font('Times-Bold').fontSize(12);
+      doc.text('Bid Validity Period', x0, y, { width: colWidths[0] + colWidths[1] });
+      doc.text(`From ${bidValFrom} to ${bidValTo}`, x2 + 8, y, { width: colWidths[2] + colWidths[3] });
 
-      doc.moveDown(0.4);
-      doc
-        .font('Times-Bold')
-        .fontSize(11.5)
-        .text('Bid Security Validity Period : ', MARGIN_LEFT, doc.y, { continued: true })
-        .font('Times-Roman')
-        .text(`From ${secValFrom} to ${secValTo}`);
+      y += 20;
+      doc.text('Bid Security Validity Period', x0, y, { width: colWidths[0] + colWidths[1] });
+      doc.text(`From ${secValFrom} to ${secValTo}`, x2 + 8, y, { width: colWidths[2] + colWidths[3] });
 
       doc.end();
     } catch (err) {
