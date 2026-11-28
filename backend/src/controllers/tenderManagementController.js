@@ -1305,10 +1305,26 @@ exports.checkNumber = async (req, res, next) => {
       filter._id = { $ne: excludeId };
     }
 
-    // Case-insensitive exact match
-    const existing = await Record.findOne(filter).select('_id').lean();
+    // Case-insensitive exact match (preserves leading-zero distinction: 30 != 030 != 0030)
+    const existing = await Record.findOne(filter)
+      .select('_id tender_number is_draft workflow_stage description category')
+      .lean();
 
-    return res.json({ exists: !!existing });
+    if (!existing) {
+      return res.json({ exists: false, existingRecord: null });
+    }
+
+    return res.json({
+      exists: true,
+      existingRecord: {
+        id: existing._id.toString(),
+        tenderNumber: existing.tender_number || trimmed,
+        isDraft: Boolean(existing.is_draft),
+        workflowStage: existing.workflow_stage || 'clerk1_pending',
+        description: existing.description || '',
+        category: existing.category || ''
+      }
+    });
   } catch (err) {
     next(err);
   }

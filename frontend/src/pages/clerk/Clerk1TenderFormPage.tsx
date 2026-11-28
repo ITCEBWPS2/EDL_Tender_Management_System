@@ -121,7 +121,16 @@ export function Clerk1TenderFormPage() {
   const [seqLoading, setSeqLoading] = useState<boolean>(false);
   const [seqError, setSeqError] = useState<string | null>(null);
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
+  const [duplicateRecordInfo, setDuplicateRecordInfo] = useState<{
+    id: string;
+    tenderNumber: string;
+    isDraft: boolean;
+    workflowStage: string;
+    description?: string;
+    category?: string;
+  } | null>(null);
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState<boolean>(false);
+  const openingSheetActionLockRef = useRef<boolean>(false);
   // Track whether a type has been selected at least once (in add mode)
   const [typeSelected, setTypeSelected] = useState<boolean>(isEdit);
   // Debounce ref for year changes
@@ -300,8 +309,12 @@ export function Clerk1TenderFormPage() {
         if (res.ok) {
           const data = await res.json();
           if (data.exists) {
-            setDuplicateError(`${tenderNum} already exists`);
+            const info = data.existingRecord || null;
+            setDuplicateRecordInfo(info);
+            const statusLabel = info?.isDraft ? 'Draft' : 'Submitted';
+            setDuplicateError(`${tenderNum} already exists (${statusLabel})`);
           } else {
+            setDuplicateRecordInfo(null);
             setDuplicateError(null);
           }
         }
@@ -378,6 +391,7 @@ export function Clerk1TenderFormPage() {
       setIsAutoSelected(false);
       setSheetBidders([]);
       setTimeSchedule(createDefaultTimeSchedule());
+      setDuplicateRecordInfo(null);
       setDuplicateError(null);
       setServerError(null);
       setSuccessMessage(null);
@@ -1124,8 +1138,11 @@ export function Clerk1TenderFormPage() {
       if (!res.ok) {
         if (!isAutoSave) {
           if ((res.status === 409 || res.status === 400) && savedData.message && savedData.message.toLowerCase().includes('already exists')) {
-            setDuplicateError(`${finalTenderNumber} already exists`);
-            setServerError(`Tender Number "${finalTenderNumber}" already exists in the system. Please use a unique sequence number.`);
+            const info = savedData.existingRecord || null;
+            setDuplicateRecordInfo(info);
+            const statusLabel = info?.isDraft ? 'Draft' : 'Submitted';
+            setDuplicateError(`${finalTenderNumber} already exists (${statusLabel})`);
+            setServerError(`Tender Number "${finalTenderNumber}" already exists (${statusLabel}). Please use a unique sequence number or open the existing tender.`);
           } else {
             setServerError(savedData.message || 'Failed to save tender record. Please review the form and try again.');
           }
@@ -1270,7 +1287,7 @@ export function Clerk1TenderFormPage() {
       setErrors(prev => ({ ...prev, openingSheetType: 'Select a category / opening sheet type first' }));
       return;
     }
-    if (isOpeningSheetActionRunning) return;
+    if (openingSheetActionLockRef.current || isOpeningSheetActionRunning) return;
 
     const effectiveType = tenderType || 'T';
     if (!tenderType) {
@@ -1285,13 +1302,13 @@ export function Clerk1TenderFormPage() {
       return;
     }
 
+    openingSheetActionLockRef.current = true;
     setIsOpeningSheetActionRunning(true);
     let activeId = id || currentRecordIdRef.current;
 
     try {
       const saved = await saveRecordInternal({ isDraft: true, explicitTenderNumber: finalTenderNumber, skipEditNavigation: true });
       if (!saved) {
-        setIsOpeningSheetActionRunning(false);
         return;
       }
       activeId = saved._id || saved.id || currentRecordIdRef.current;
@@ -1308,6 +1325,7 @@ export function Clerk1TenderFormPage() {
     } catch (err: any) {
       setServerError(err?.message || 'Failed to open opening sheet.');
     } finally {
+      openingSheetActionLockRef.current = false;
       setIsOpeningSheetActionRunning(false);
     }
   }, [id, openingSheetType, isOpeningSheetActionRunning, tenderSeq, tenderType, tenderYear, duplicateError, saveRecordInternal, navigate]);
@@ -1687,7 +1705,20 @@ export function Clerk1TenderFormPage() {
         <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-start justify-between gap-2.5 shadow-sm">
           <div className="flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-600" />
-            <div className="text-[13px] font-medium">{serverError}</div>
+            <div className="text-[13px] font-medium">
+              {serverError}
+              {duplicateRecordInfo?.id && (
+                <span className="ml-2 inline-flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/clerk/clerk1/tenders/edit/${duplicateRecordInfo.id}`)}
+                    className="underline font-semibold text-red-900 hover:text-red-700 cursor-pointer"
+                  >
+                    {duplicateRecordInfo.isDraft ? 'Continue editing that draft' : 'Open that tender'}
+                  </button>
+                </span>
+              )}
+            </div>
           </div>
           {isEdit && (
             <button
@@ -1880,9 +1911,18 @@ export function Clerk1TenderFormPage() {
 
               {/* Duplicate error message */}
               {duplicateError && !isNumberLocked && (
-                <p className="text-xs text-red-600 mt-1 flex items-center gap-1 font-medium">
-                  <AlertCircle className="w-3.5 h-3.5 text-red-600" />
-                  {duplicateError}
+                <p className="text-xs text-red-600 mt-1 flex flex-wrap items-center gap-1.5 font-medium">
+                  <AlertCircle className="w-3.5 h-3.5 text-red-600 flex-shrink-0" />
+                  <span>{duplicateError}</span>
+                  {duplicateRecordInfo?.id && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/clerk/clerk1/tenders/edit/${duplicateRecordInfo.id}`)}
+                      className="underline font-semibold text-[#8B0A2B] hover:text-[#6b0720] cursor-pointer"
+                    >
+                      {duplicateRecordInfo.isDraft ? 'Continue editing that draft' : 'Open that tender'}
+                    </button>
+                  )}
                 </p>
               )}
 

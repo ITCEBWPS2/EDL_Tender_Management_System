@@ -1202,10 +1202,18 @@ exports.create = async (
     if (insertData.tender_number && !String(insertData.tender_number).startsWith('DRAFT-')) {
       const existing = await Record.findOne({
         tender_number: new RegExp(`^${String(insertData.tender_number).trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i')
-      }).select('_id');
+      }).select('_id tender_number is_draft workflow_stage description category').lean();
       if (existing) {
         return res.status(409).json({
-          message: `Tender Number "${insertData.tender_number}" already exists`
+          message: `Tender Number "${insertData.tender_number}" already exists`,
+          existingRecord: {
+            id: existing._id.toString(),
+            tenderNumber: existing.tender_number || insertData.tender_number,
+            isDraft: Boolean(existing.is_draft),
+            workflowStage: existing.workflow_stage || 'clerk1_pending',
+            description: existing.description || '',
+            category: existing.category || ''
+          }
         });
       }
     }
@@ -1534,10 +1542,18 @@ exports.update = async (
       const existing = await Record.findOne({
         _id: { $ne: record._id },
         tender_number: new RegExp(`^${String(updates.tender_number).trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i')
-      }).select('_id');
+      }).select('_id tender_number is_draft workflow_stage description category').lean();
       if (existing) {
         return res.status(409).json({
-          message: `Tender Number "${updates.tender_number}" already exists`
+          message: `Tender Number "${updates.tender_number}" already exists`,
+          existingRecord: {
+            id: existing._id.toString(),
+            tenderNumber: existing.tender_number || updates.tender_number,
+            isDraft: Boolean(existing.is_draft),
+            workflowStage: existing.workflow_stage || 'clerk1_pending',
+            description: existing.description || '',
+            category: existing.category || ''
+          }
         });
       }
     }
