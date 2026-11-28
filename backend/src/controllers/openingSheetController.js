@@ -314,7 +314,7 @@ async function getMergedOpeningSheetData(tenderId) {
   // tender.tender_number and tender.description are authoritative
   const savedTenderNumber = (tender.tender_number && tender.tender_number.trim() && !tender.tender_number.startsWith('DRAFT-'))
     ? tender.tender_number.trim()
-    : ((saved?.tender_number && saved.tender_number.trim())
+    : ((saved?.tender_number && saved.tender_number.trim() && !saved.tender_number.startsWith('DRAFT-'))
       ? saved.tender_number.trim()
       : (tender.tender_number || ''));
 
@@ -554,6 +554,12 @@ exports.saveOpeningSheet = async (req, res, next) => {
     const validTenderNumber = (tender.tender_number && !tender.tender_number.startsWith('DRAFT-'))
       ? tender.tender_number.trim()
       : (rawTenderNumber || existingSheet?.tender_number || tender.tender_number || '');
+
+    // If tender had a DRAFT- number but a real tender number is provided now, update the tender record too
+    if (rawTenderNumber && !rawTenderNumber.startsWith('DRAFT-') && tender.tender_number && tender.tender_number.startsWith('DRAFT-')) {
+      tender.tender_number = rawTenderNumber;
+      await tender.save();
+    }
 
     const rawTenderDescription = req.body.tenderDescription !== undefined ? String(req.body.tenderDescription).trim() : '';
     const validTenderDescription = (tender.description && tender.description.trim())
