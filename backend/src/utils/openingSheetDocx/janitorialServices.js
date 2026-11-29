@@ -1,4 +1,4 @@
-const { calcJanitorialTotals } = require('../janitorialCalc');
+const { calcJanitorialTotals, getBidderJanitorialLocations } = require('../janitorialCalc');
 const {
   PRINTABLE_WIDTH_DXA,
   thinBorder,
@@ -132,31 +132,34 @@ function buildJanitorialServicesDocx(data) {
     const bData = bidders[b] || null;
     const bidderName = bData?.nameAndAddress || bData?.name || '';
     const dup = bData?.duplicateReceived || '';
+    const bLocs = getBidderJanitorialLocations(bData, locationRows);
+    const bNumLocRows = bLocs.length;
+    const bRowsPerBlock = bNumLocRows + 1;
 
-    for (let r = 0; r <= numLocRows; r++) {
+    for (let r = 0; r <= bNumLocRows; r++) {
       const isFirst = r === 0;
-      const isTotal = r === numLocRows;
+      const isTotal = r === bNumLocRows;
       const rowCells = [];
 
       if (isFirst) {
-        rowCells.push(textCell(bidderName, { width: colDxa[0], rowSpan: rowsPerBlock, font: fontName, size: 15 }));
-        rowCells.push(textCell(dup, { width: colDxa[1], rowSpan: rowsPerBlock, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
+        rowCells.push(textCell(bidderName, { width: colDxa[0], rowSpan: bRowsPerBlock, font: fontName, size: 15 }));
+        rowCells.push(textCell(dup, { width: colDxa[1], rowSpan: bRowsPerBlock, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
       }
 
       if (!isTotal) {
-        const loc = locationRows[r];
+        const loc = bLocs[r];
         const jTotals = bData ? calcJanitorialTotals(bData) : { d: '', e: '', f: '', g: '', totalPerYear: '' };
-        rowCells.push(textCell(loc.name || '', { width: colDxa[2], font: fontName, size: 12 }));
+        rowCells.push(textCell(loc.locationName || '', { width: colDxa[2], font: fontName, size: 12 }));
         rowCells.push(textCell(loc.janitors || '', { width: colDxa[3], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
         rowCells.push(textCell(loc.supervisors || '', { width: colDxa[4], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
-        rowCells.push(textCell(isFirst && bData?.rateWithComm ? String(bData.rateWithComm) : '', { width: colDxa[5], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
-        rowCells.push(textCell(isFirst && bData?.rateWithoutComm ? String(bData.rateWithoutComm) : '', { width: colDxa[6], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
-        rowCells.push(textCell(loc.daysPerMonth || '26', { width: colDxa[7], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
-        rowCells.push(textCell(isFirst ? jTotals.d : '', { width: colDxa[8], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
+        rowCells.push(textCell(loc.rateWithCommission ? String(loc.rateWithCommission) : '', { width: colDxa[5], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
+        rowCells.push(textCell(loc.rateWithoutCommission ? String(loc.rateWithoutCommission) : '', { width: colDxa[6], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
+        rowCells.push(textCell(loc.daysPerMonth || '', { width: colDxa[7], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
+        rowCells.push(textCell(loc.totalPricePerMonth ? String(loc.totalPricePerMonth) : '', { width: colDxa[8], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
         if (isFirst) {
           const spanVals = [jTotals.e, jTotals.f, jTotals.g, jTotals.totalPerYear];
           for (let c = 9; c <= 12; c++) {
-            rowCells.push(textCell(spanVals[c - 9], { width: colDxa[c], rowSpan: numLocRows, alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
+            rowCells.push(textCell(spanVals[c - 9], { width: colDxa[c], rowSpan: bNumLocRows, alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
           }
         }
       } else {
@@ -179,8 +182,8 @@ function buildJanitorialServicesDocx(data) {
         for (let s = 0; s < 6; s++) {
           rowCells.push(textCell(bidSecVals[s], {
             width: colDxa[13 + s],
-            rowSpan: rowsPerBlock,
-            alignment: s === 5 ? AlignmentType.LEFT : AlignmentType.CENTER,
+            rowSpan: bRowsPerBlock,
+            alignment: AlignmentType.CENTER,
             font: fontName,
             size: 15
           }));

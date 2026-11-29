@@ -1085,10 +1085,14 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
       let subX = bodyXStart;
 
       // Col 2: Location name label (small 6pt, left-aligned)
+      const jCalc = require('./janitorialCalc');
+      const bLocs = jCalc.getBidderJanitorialLocations(bidderData, locationRows);
+      const bLoc = bLocs[r] || loc;
+      const locLabel = bLoc.locationName || loc.name || '';
       doc.rect(subX, rowY, colWidths[2], rowH).stroke();
-      if (loc.name) {
+      if (locLabel) {
         doc.fontSize(5.5).font(fontRegular);
-        doc.text(String(loc.name), subX + 1, rowY + 1, {
+        doc.text(String(locLabel), subX + 1, rowY + 1, {
           width: colWidths[2] - 2,
           align: 'left',
           lineGap: 0.2
@@ -1098,50 +1102,50 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
 
       // Col 3: Janitors
       doc.rect(subX, rowY, colWidths[3], rowH).stroke();
-      if (loc.janitors) {
+      if (bLoc.janitors) {
         doc.fontSize(6.5).font(fontRegular);
-        doc.text(String(loc.janitors), subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[3] - 2, align: 'center' });
+        doc.text(String(bLoc.janitors), subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[3] - 2, align: 'center' });
       }
       subX += colWidths[3];
 
-      // Col 4: Supervisors (first 5 rows are merged into one tall blank cell; last row shows '01')
-      const supRowsCount = numLocRows > 1 ? numLocRows - 1 : 1;
-      if (r === 0) {
-        // Draw merged cell spanning rows 0 to (numLocRows - 2)
-        const mergedSupH = (numLocRows - 1) * rowH;
-        doc.rect(subX, rowY, colWidths[4], mergedSupH).stroke();
-      } else if (r === numLocRows - 1) {
-        // Last row of locations: individual cell with supervisor value (e.g. '01')
-        doc.rect(subX, rowY, colWidths[4], rowH).stroke();
-        if (loc.supervisors) {
-          doc.fontSize(6.5).font(fontRegular);
-          doc.text(String(loc.supervisors), subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[4] - 2, align: 'center' });
-        }
+      // Col 4: Supervisors
+      doc.rect(subX, rowY, colWidths[4], rowH).stroke();
+      if (bLoc.supervisors) {
+        doc.fontSize(6.5).font(fontRegular);
+        doc.text(String(bLoc.supervisors), subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[4] - 2, align: 'center' });
       }
       subX += colWidths[4];
 
-      // Col 5: With commission (blank)
+      // Col 5: With commission
       doc.rect(subX, rowY, colWidths[5], rowH).stroke();
+      if (bLoc.rateWithCommission) {
+        doc.fontSize(6.5).font(fontRegular);
+        doc.text(String(bLoc.rateWithCommission), subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[5] - 2, align: 'center' });
+      }
       subX += colWidths[5];
 
-      // Col 6: Without commission (blank)
+      // Col 6: Without commission
       doc.rect(subX, rowY, colWidths[6], rowH).stroke();
+      if (bLoc.rateWithoutCommission) {
+        doc.fontSize(6.5).font(fontRegular);
+        doc.text(String(bLoc.rateWithoutCommission), subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[6] - 2, align: 'center' });
+      }
       subX += colWidths[6];
 
       // Col 7: No of Days per month
       doc.rect(subX, rowY, colWidths[7], rowH).stroke();
-      if (loc.daysPerMonth) {
+      if (bLoc.daysPerMonth) {
         doc.fontSize(6.5).font(fontRegular);
-        doc.text(String(loc.daysPerMonth), subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[7] - 2, align: 'center' });
+        doc.text(String(bLoc.daysPerMonth), subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[7] - 2, align: 'center' });
       }
       subX += colWidths[7];
 
       // Cols 8–12: Price/VAT columns
-      const jTotals = bidderData ? require('./janitorialCalc').calcJanitorialTotals(bidderData) : { d: '', e: '', f: '', g: '', totalPerYear: '' };
+      const jTotals = bidderData ? jCalc.calcJanitorialTotals(bidderData) : { d: '', e: '', f: '', g: '', totalPerYear: '' };
       doc.rect(subX, rowY, colWidths[8], rowH).stroke();
-      if (r === 0 && jTotals.d) {
+      if (bLoc.totalPricePerMonth) {
         doc.fontSize(6.5).font(fontRegular);
-        doc.text(jTotals.d, subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[8] - 2, align: 'center' });
+        doc.text(String(bLoc.totalPricePerMonth), subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[8] - 2, align: 'center' });
       }
       subX += colWidths[8];
 

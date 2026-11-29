@@ -39,7 +39,12 @@ import { BidderSelect, BidderSelectionValue } from '../common/BidderSelect';
 import { formatAmount } from '../../utils/amountFormat';
 import { normalizeDuplicateValue } from '../../utils/duplicateValue';
 import { BidSecurityValue } from '../../utils/bidSecurity';
-import { calcJanitorialTotals } from '../../utils/janitorialCalc';
+import {
+  calcJanitorialTotals,
+  getBidderJanitorialLocations,
+  calcLocationTotal,
+  JanitorialLocationRow
+} from '../../utils/janitorialCalc';
 import {
   parseBidBondExpiryToIso,
   formatBidBondExpiryForPrint,
@@ -2631,51 +2636,50 @@ export function OpeningSheetEditor({
                   {Array.from({ length: displayCount }).map((_, bIdx) => {
                     const bidder = pageBidders[bIdx];
                     const globalRowIdx = (pageIdx * 2) + bIdx;
+                    const bidderLocs = getBidderJanitorialLocations(bidder, locList);
+                    const bNumLocs = bidderLocs.length;
+                    const bTotalRowsInBlock = bNumLocs + 1;
                     return (
                       <React.Fragment key={bIdx}>
-                        {locList.map((loc, lIdx) => (
+                        {bidderLocs.map((loc, lIdx) => (
                           <tr key={lIdx} style={{ height: '18px' }} className="group">
                             {lIdx === 0 && (
-                              <td rowSpan={totalRowsInBlock} className="p-1 align-middle text-left font-normal whitespace-pre-line relative" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                              <td rowSpan={bTotalRowsInBlock} className="p-1 align-middle text-left font-normal whitespace-pre-line relative" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                                 {renderRowHoverActions(globalRowIdx)}
                                 {bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || ''}
                               </td>
                             )}
                             {lIdx === 0 && (
-                              <td rowSpan={totalRowsInBlock} className="p-0.5 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>
+                              <td rowSpan={bTotalRowsInBlock} className="p-0.5 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>
                                 {bidder ? getBidderFieldValue(bidder, 'duplicateReceived') : ''}
                               </td>
                             )}
-                            <td className="p-0.5 align-middle text-left font-normal text-[7px] leading-tight" style={{ border: '1px solid #000' }}>{loc.name || ''}</td>
+                            <td className="p-0.5 align-middle text-left font-normal text-[7px] leading-tight" style={{ border: '1px solid #000' }}>{loc.locationName || ''}</td>
                             <td className="p-0.5 align-middle text-center font-normal text-[7.5px]" style={{ border: '1px solid #000' }}>{loc.janitors || ''}</td>
-                            {lIdx === 0 ? (
-                              <td rowSpan={Math.max(1, numLocs - 1)} className="p-0.5 align-middle text-center font-normal text-[7.5px]" style={{ border: '1px solid #000' }}></td>
-                            ) : lIdx === numLocs - 1 ? (
-                              <td className="p-0.5 align-middle text-center font-normal text-[7.5px]" style={{ border: '1px solid #000' }}>{loc.supervisors || '01'}</td>
-                            ) : null}
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'rateWithComm')) : ''}</td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'rateWithoutComm')) : ''}</td>
-                            <td className="p-0.5 align-middle text-center font-normal text-[7.5px]" style={{ border: '1px solid #000' }}>{loc.daysPerMonth || '26'}</td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'pricePerMonthExclVat')) : ''}</td>
+                            <td className="p-0.5 align-middle text-center font-normal text-[7.5px]" style={{ border: '1px solid #000' }}>{loc.supervisors || ''}</td>
+                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{loc.rateWithCommission ? formatAmount(loc.rateWithCommission) : ''}</td>
+                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{loc.rateWithoutCommission ? formatAmount(loc.rateWithoutCommission) : ''}</td>
+                            <td className="p-0.5 align-middle text-center font-normal text-[7.5px]" style={{ border: '1px solid #000' }}>{loc.daysPerMonth || ''}</td>
+                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{loc.totalPricePerMonth ? formatAmount(loc.totalPricePerMonth) : ''}</td>
                             {lIdx === 0 && (() => {
-                              const jTotals = bidder ? calcJanitorialTotals(bidder) : { e: '', f: '', g: '', totalPerYear: '' };
+                              const jTotals = bidder ? calcJanitorialTotals(bidder, locList) : { e: '', f: '', g: '', totalPerYear: '' };
                               return (
                                 <>
-                                  <td rowSpan={numLocs} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[7.5px]">{jTotals.e ? formatAmount(jTotals.e) : ''}</td>
-                                  <td rowSpan={numLocs} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[7.5px]">{jTotals.f ? formatAmount(jTotals.f) : ''}</td>
-                                  <td rowSpan={numLocs} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[7.5px]">{jTotals.g ? formatAmount(jTotals.g) : ''}</td>
-                                  <td rowSpan={numLocs} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[7.5px]">{jTotals.totalPerYear ? formatAmount(jTotals.totalPerYear) : ''}</td>
+                                  <td rowSpan={bNumLocs} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[7.5px]">{jTotals.e ? formatAmount(jTotals.e) : ''}</td>
+                                  <td rowSpan={bNumLocs} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[7.5px]">{jTotals.f ? formatAmount(jTotals.f) : ''}</td>
+                                  <td rowSpan={bNumLocs} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[7.5px]">{jTotals.g ? formatAmount(jTotals.g) : ''}</td>
+                                  <td rowSpan={bNumLocs} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[7.5px]">{jTotals.totalPerYear ? formatAmount(jTotals.totalPerYear) : ''}</td>
                                 </>
                               );
                             })()}
                             {lIdx === 0 && (
                               <>
-                                <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
-                                <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
-                                <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
-                                <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredDate'), formData.sheetType) : ''}</td>
-                                <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}</td>
-                                <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-1 text-left align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
+                                <td rowSpan={bTotalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                                <td rowSpan={bTotalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
+                                <td rowSpan={bTotalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
+                                <td rowSpan={bTotalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredDate'), formData.sheetType) : ''}</td>
+                                <td rowSpan={bTotalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}</td>
+                                <td rowSpan={bTotalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-1 text-left align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
                               </>
                             )}
                           </tr>
@@ -4156,6 +4160,241 @@ export function OpeningSheetEditor({
                               );
                             })}
                           </div>
+                          {formData.sheetType === 'janitorial_services' && (() => {
+                            const bidderLocs = getBidderJanitorialLocations(bidder, formData.locationRows);
+                            const updateLocations = (nextLocs: JanitorialLocationRow[]) => {
+                              setFormData((prev) => {
+                                if (!prev) return prev;
+                                const nextBidders = [...(prev.bidders || [])];
+                                const target = { ...(nextBidders[bIdx] || {}) } as any;
+                                target.locations = nextLocs;
+                                nextBidders[bIdx] = target;
+                                return { ...prev, bidders: nextBidders };
+                              });
+                              setHasUnsavedChanges(true);
+                            };
+
+                            return (
+                              <div className="pt-2 border-t border-slate-100 space-y-2">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <span className="text-[11px] font-semibold text-slate-700">
+                                    Locations ({bidderLocs.length}/10)
+                                  </span>
+                                  <div className="flex items-center gap-1.5">
+                                    {bidderLocs.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const first = bidderLocs[0];
+                                          if (!first) return;
+                                          const copied = bidderLocs.map((l, idx) => {
+                                            if (idx === 0) return l;
+                                            const updated = {
+                                              ...l,
+                                              rateWithCommission: first.rateWithCommission,
+                                              rateWithoutCommission: first.rateWithoutCommission,
+                                              daysPerMonth: first.daysPerMonth,
+                                              isManualTotal: false
+                                            };
+                                            updated.totalPricePerMonth = calcLocationTotal(updated);
+                                            return updated;
+                                          });
+                                          updateLocations(copied);
+                                        }}
+                                        className="px-2 py-0.5 rounded border border-slate-200 bg-white text-[10.5px] font-medium text-slate-700 hover:bg-slate-50"
+                                      >
+                                        Copy first row to all
+                                      </button>
+                                    )}
+                                    {bidderLocs.length < 10 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          updateLocations([
+                                            ...bidderLocs,
+                                            {
+                                              locationName: '',
+                                              janitors: '01',
+                                              supervisors: '',
+                                              rateWithCommission: '',
+                                              rateWithoutCommission: '',
+                                              daysPerMonth: '26',
+                                              totalPricePerMonth: '',
+                                              isManualTotal: false
+                                            }
+                                          ]);
+                                        }}
+                                        className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10.5px] font-medium text-slate-700 flex items-center gap-1"
+                                      >
+                                        <Plus className="w-3 h-3" /> Add Location
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="overflow-x-auto border border-slate-200 rounded-md">
+                                  <table className="w-full text-[10.5px] border-collapse">
+                                    <thead className="bg-slate-50 text-slate-600">
+                                      <tr>
+                                        <th className="p-1 text-left font-semibold border-b border-slate-200">Location</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200 w-12">Janitors</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200 w-12">Sup.</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200 w-20">Rate (With)</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200 w-20">Rate (W/O)</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200 w-12">Days</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200 w-24">Total/mo</th>
+                                        <th className="p-1 border-b border-slate-200 w-6"></th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {bidderLocs.map((loc, lIdx) => (
+                                        <tr key={lIdx} className="bg-white">
+                                          <td className="p-1">
+                                            <input
+                                              type="text"
+                                              value={loc.locationName}
+                                              onChange={(e) => {
+                                                const next = [...bidderLocs];
+                                                next[lIdx] = { ...loc, locationName: e.target.value };
+                                                updateLocations(next);
+                                              }}
+                                              className="w-full px-1.5 py-1 border border-slate-200 rounded text-[11px]"
+                                            />
+                                          </td>
+                                          <td className="p-1">
+                                            <input
+                                              type="text"
+                                              value={loc.janitors}
+                                              onChange={(e) => {
+                                                const next = [...bidderLocs];
+                                                const row = { ...loc, janitors: e.target.value };
+                                                if (!row.isManualTotal) row.totalPricePerMonth = calcLocationTotal(row);
+                                                next[lIdx] = row;
+                                                updateLocations(next);
+                                              }}
+                                              className="w-full px-1 py-1 border border-slate-200 rounded text-[11px] text-center"
+                                            />
+                                          </td>
+                                          <td className="p-1">
+                                            <input
+                                              type="text"
+                                              value={loc.supervisors}
+                                              onChange={(e) => {
+                                                const next = [...bidderLocs];
+                                                const row = { ...loc, supervisors: e.target.value };
+                                                if (!row.isManualTotal) row.totalPricePerMonth = calcLocationTotal(row);
+                                                next[lIdx] = row;
+                                                updateLocations(next);
+                                              }}
+                                              className="w-full px-1 py-1 border border-slate-200 rounded text-[11px] text-center"
+                                            />
+                                          </td>
+                                          <td className="p-1">
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              step="0.01"
+                                              value={loc.rateWithCommission}
+                                              onChange={(e) => {
+                                                const next = [...bidderLocs];
+                                                const row = { ...loc, rateWithCommission: e.target.value };
+                                                if (!row.isManualTotal) row.totalPricePerMonth = calcLocationTotal(row);
+                                                next[lIdx] = row;
+                                                updateLocations(next);
+                                              }}
+                                              className="w-full px-1 py-1 border border-slate-200 rounded text-[11px] text-right"
+                                            />
+                                          </td>
+                                          <td className="p-1">
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              step="0.01"
+                                              value={loc.rateWithoutCommission}
+                                              onChange={(e) => {
+                                                const next = [...bidderLocs];
+                                                const row = { ...loc, rateWithoutCommission: e.target.value };
+                                                if (!row.isManualTotal) row.totalPricePerMonth = calcLocationTotal(row);
+                                                next[lIdx] = row;
+                                                updateLocations(next);
+                                              }}
+                                              className="w-full px-1 py-1 border border-slate-200 rounded text-[11px] text-right"
+                                            />
+                                          </td>
+                                          <td className="p-1">
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              step="1"
+                                              value={loc.daysPerMonth}
+                                              onChange={(e) => {
+                                                const next = [...bidderLocs];
+                                                const row = { ...loc, daysPerMonth: e.target.value };
+                                                if (!row.isManualTotal) row.totalPricePerMonth = calcLocationTotal(row);
+                                                next[lIdx] = row;
+                                                updateLocations(next);
+                                              }}
+                                              className="w-full px-1 py-1 border border-slate-200 rounded text-[11px] text-center"
+                                            />
+                                          </td>
+                                          <td className="p-1">
+                                            <div className="flex items-center gap-1">
+                                              <input
+                                                type="number"
+                                                min="0"
+                                                step="0.01"
+                                                value={loc.totalPricePerMonth}
+                                                onChange={(e) => {
+                                                  const next = [...bidderLocs];
+                                                  next[lIdx] = {
+                                                    ...loc,
+                                                    totalPricePerMonth: e.target.value,
+                                                    isManualTotal: true
+                                                  };
+                                                  updateLocations(next);
+                                                }}
+                                                className={`w-full px-1 py-1 border rounded text-[11px] text-right ${
+                                                  loc.isManualTotal ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'
+                                                }`}
+                                              />
+                                              {loc.isManualTotal && (
+                                                <button
+                                                  type="button"
+                                                  title="Reset to auto"
+                                                  onClick={() => {
+                                                    const next = [...bidderLocs];
+                                                    const row = { ...loc, isManualTotal: false };
+                                                    row.totalPricePerMonth = calcLocationTotal(row);
+                                                    next[lIdx] = row;
+                                                    updateLocations(next);
+                                                  }}
+                                                  className="text-[9px] text-blue-600 hover:underline shrink-0"
+                                                >
+                                                  Auto
+                                                </button>
+                                              )}
+                                            </div>
+                                          </td>
+                                          <td className="p-1 text-center">
+                                            {bidderLocs.length > 1 && (
+                                              <button
+                                                type="button"
+                                                onClick={() => updateLocations(bidderLocs.filter((_, i) => i !== lIdx))}
+                                                className="text-slate-400 hover:text-red-600"
+                                                title="Remove location"
+                                              >
+                                                <Trash2 className="w-3 h-3" />
+                                              </button>
+                                            )}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            );
+                          })()}
                           {isCivil && (formData.civilBillItems || []).length > 0 && (
                             <details className="pt-2 border-t border-slate-100">
                               <summary className="text-[11px] font-semibold text-slate-600 cursor-pointer select-none hover:text-[#8B0A2B]">
@@ -4356,7 +4595,8 @@ export function OpeningSheetEditor({
                 onClick={() => { setZoomMode('100'); setCustomZoom(1.0); }}
                 className={`px-2 py-0.5 rounded font-medium transition ${zoomMode === '100' ? 'bg-white text-slate-900 font-bold shadow-sm' : 'hover:bg-white/20 text-white/90'
                   }`}
-                title="Scale to 100%"
+
+                  title="Scale to 100%"
               >
                 100%
               </button>
