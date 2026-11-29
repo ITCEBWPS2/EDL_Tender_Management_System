@@ -778,7 +778,7 @@ export function OpeningSheetEditor({
   };
 
   // Helper: Get active columns for bidder entry by template
-  const getBidderFieldsForTemplate = useCallback((): Array<{ key: string; label: string; type: 'text' | 'textarea' | 'number' | 'currency' | 'yes_no' }> => {
+  const getBidderFieldsForTemplate = useCallback((): Array<{ key: string; label: string; type: 'text' | 'textarea' | 'number' | 'currency' | 'yes_no'; inForm?: boolean }> => {
     if (!formData) return [];
     const type = formData.sheetType;
 
@@ -899,7 +899,7 @@ export function OpeningSheetEditor({
       { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
       { key: 'duplicate', label: 'Duplicate', type: 'yes_no' },
       { key: 'unitPriceFigures', label: 'Unit Price per Pole in Figures Rs.', type: 'currency' },
-      { key: 'unitPriceWords', label: 'Unit Price per Pole in words', type: 'text' },
+      { key: 'unitPriceWords', label: 'Unit Price per Pole in words', type: 'text', inForm: false },
       { key: 'totalWithoutVat', label: 'Total Amount Without VAT Rs.', type: 'currency' },
       { key: 'totalVat', label: 'Total VAT Component Rs.', type: 'currency' },
       { key: 'totalWithVat', label: 'Total Amount with VAT Rs.', type: 'currency' },
@@ -3737,7 +3737,7 @@ export function OpeningSheetEditor({
                       {isExpanded && (
                         <div className="p-3 bg-white space-y-3">
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            {templateFields.map((field) => {
+                            {templateFields.filter((f) => f.inForm !== false).map((field) => {
                               const val = getBidderFieldValue(bidder, field.key);
                               const isFullWidth = field.type === 'textarea';
 

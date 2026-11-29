@@ -254,7 +254,7 @@ const TEMPLATES = {
       { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 19.0, rowSpan: 2 },
       { key: 'duplicate', label: 'Duplicate', widthPct: 5.0, rowSpan: 2 },
       { key: 'unit_price_figures', label: 'Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2 },
-      { key: 'unit_price_words', label: 'Unit Price per Pole in words (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2 },
+      { key: 'unit_price_words', label: 'Unit Price per Pole in words (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2, inForm: false },
       { key: 'total_amount_without_vat', label: 'Total Amount Without VAT Rs. (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2 },
       { key: 'total_vat_component', label: 'Total VAT Component Rs.', widthPct: 9.0, rowSpan: 2 },
       { key: 'total_amount_with_vat', label: 'Total Amount with VAT Rs. (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2 },
