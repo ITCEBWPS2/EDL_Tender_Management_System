@@ -400,13 +400,13 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
               <tr key={item.id} style={{ height: item.tall ? '28px' : '18px' }}>
                 {item.spansLeft ? (
                   <td colSpan={2} className={`px-1 py-0.5 align-middle text-left ${item.bold ? 'font-bold' : 'font-normal'}`} style={{ border: '1px solid #000' }}>
-                    {item.underlinePrefix && item.description.startsWith(item.underlinePrefix) ? (
+                    {item.underlinePrefix && String(item.description || '').startsWith(item.underlinePrefix) ? (
                       <>
                         <span className="underline">{item.underlinePrefix}</span>
-                        <span>{item.description.slice(item.underlinePrefix.length)}</span>
+                        <span>{String(item.description || '').slice(item.underlinePrefix.length)}</span>
                       </>
                     ) : (
-                      item.description
+                      item.description || ''
                     )}
                   </td>
                 ) : (

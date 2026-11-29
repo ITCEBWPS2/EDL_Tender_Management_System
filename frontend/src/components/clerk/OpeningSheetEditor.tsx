@@ -391,14 +391,35 @@ export function OpeningSheetEditor({
   useEffect(() => {
     if (!formData || !templateParam) return;
     const resolvedType = (SHEET_SLUG_TO_TYPE_KEY[templateParam] || templateParam) as any;
-    const validTypes = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply'];
+    const validTypes = [
+      'building_rental',
+      'vehicle_hiring',
+      'security_services',
+      'janitorial_services',
+      'materials_supply',
+      'lot_wise_bids',
+      'poles_supply',
+      'civil_boq_numbered',
+      'civil_boq_named'
+    ];
     if (validTypes.includes(resolvedType) && formData.sheetType !== resolvedType) {
       handleSheetTypeChange(resolvedType);
     }
   }, [templateParam, formData?.tenderId]);
 
   // Template switch handler
-  const handleSheetTypeChange = (newType: 'building_rental' | 'vehicle_hiring' | 'security_services' | 'janitorial_services' | 'materials_supply' | 'lot_wise_bids' | 'poles_supply') => {
+  const handleSheetTypeChange = (
+    newType:
+      | 'building_rental'
+      | 'vehicle_hiring'
+      | 'security_services'
+      | 'janitorial_services'
+      | 'materials_supply'
+      | 'lot_wise_bids'
+      | 'poles_supply'
+      | 'civil_boq_numbered'
+      | 'civil_boq_named'
+  ) => {
     if (!formData) return;
     if (formData.sheetType === newType) return;
 
