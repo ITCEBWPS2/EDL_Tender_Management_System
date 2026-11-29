@@ -45,6 +45,16 @@ function formatAmount(value) {
   return `${prefix}${formattedCore}${suffix}`;
 }
 
+const { formatBidBondExpiryForPrint } = require('./bidBondExpiry');
+
+const EXPIRY_FIELD_KEYS = [
+  'bidBondExpiredOn',
+  'bidBondExpieredOn',
+  'bidBondExpierdOn',
+  'bidBondExpiredDate',
+  'bidBondExpiry'
+];
+
 const CURRENCY_FIELD_KEYS = [
   'monthlyRental', 'quotedPrice',
   'capitalCost', 'runningCost', 'bidPrices2000km',
@@ -87,12 +97,22 @@ function formatOpeningSheetAmountsForExport(data = {}) {
           nb[key] = formatAmount(nb[key]);
         }
       }
+      for (const key of EXPIRY_FIELD_KEYS) {
+        if (nb[key] !== undefined && nb[key] !== null && nb[key] !== '') {
+          nb[key] = formatBidBondExpiryForPrint(nb[key], cloned.sheetType);
+        }
+      }
 
       if (nb.values && typeof nb.values === 'object') {
         const nv = { ...nb.values };
         for (const key of CURRENCY_FIELD_KEYS) {
           if (nv[key] !== undefined && nv[key] !== null && nv[key] !== '') {
             nv[key] = formatAmount(nv[key]);
+          }
+        }
+        for (const key of EXPIRY_FIELD_KEYS) {
+          if (nv[key] !== undefined && nv[key] !== null && nv[key] !== '') {
+            nv[key] = formatBidBondExpiryForPrint(nv[key], cloned.sheetType);
           }
         }
         for (const cIdx of currencyColIndices) {

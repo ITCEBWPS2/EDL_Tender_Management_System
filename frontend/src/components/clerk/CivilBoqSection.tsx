@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Plus, Trash2, ArrowUp, ArrowDown, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
 import { buildSheetDescription } from '../../config/categoryOpeningSheetMap';
 import { formatAmount } from '../../utils/amountFormat';
+import { formatBidBondExpiryForPrint } from '../../utils/bidBondExpiry';
 
 export interface CivilBillItem {
   id: string;
@@ -445,7 +446,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
                   <td className="px-1 py-0.5 align-bottom text-left" style={{ border: '1px solid #000' }}>Expire On</td>
                   {pageBidders.map(({ bidder }, i) => (
                     <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
-                      {bidder?.bidBondExpiry || bidder?.values?.bidBondExpiry || ''}
+                      {formatBidBondExpiryForPrint(bidder?.bidBondExpiry || bidder?.values?.bidBondExpiry || '', formData.sheetType)}
                     </td>
                   ))}
                 </tr>

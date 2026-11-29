@@ -39,6 +39,11 @@ import { formatAmount } from '../../utils/amountFormat';
 import { normalizeDuplicateValue } from '../../utils/duplicateValue';
 import { BidSecurityValue } from '../../utils/bidSecurity';
 import {
+  parseBidBondExpiryToIso,
+  formatBidBondExpiryForPrint,
+  isExpiryBeforeOpeningDate
+} from '../../utils/bidBondExpiry';
+import {
   CivilBillItem,
   CIVIL_NUMBERED_DEFAULT_ITEMS,
   CIVIL_NAMED_DEFAULT_ITEMS,
@@ -780,7 +785,7 @@ export function OpeningSheetEditor({
   };
 
   // Helper: Get active columns for bidder entry by template
-  const getBidderFieldsForTemplate = useCallback((): Array<{ key: string; label: string; type: 'text' | 'textarea' | 'number' | 'currency' | 'yes_no' | 'bank_piv'; inForm?: boolean }> => {
+  const getBidderFieldsForTemplate = useCallback((): Array<{ key: string; label: string; type: 'text' | 'textarea' | 'number' | 'currency' | 'yes_no' | 'bank_piv' | 'date'; inForm?: boolean }> => {
     if (!formData) return [];
     const type = formData.sheetType;
 
@@ -809,7 +814,7 @@ export function OpeningSheetEditor({
         { key: 'nameAndAddress', label: 'Bidder Name & Address', type: 'textarea' },
         { key: 'bidBondBank', label: 'Bid Bond - Bank / PIV', type: 'bank_piv' },
         { key: 'bidBondNo', label: 'Bid Bond - Bond No.', type: 'text' },
-        { key: 'bidBondExpiry', label: 'Bid Bond - Expire On', type: 'text' },
+        { key: 'bidBondExpiry', label: 'Bid Bond - Expire On', type: 'date' },
         { key: 'duplicate', label: 'Duplicate', type: 'yes_no' },
         { key: 'remarks', label: 'Remarks', type: 'text' }
       ];
@@ -828,7 +833,7 @@ export function OpeningSheetEditor({
         { key: 'vehicleType', label: 'VEHICLE TYPE', type: 'text' },
         { key: 'bankPiv', label: 'BANK / PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'BOND NO:', type: 'text' },
-        { key: 'bidBondExpierdOn', label: 'BID BOND EXPIERD ON', type: 'text' },
+        { key: 'bidBondExpierdOn', label: 'BID BOND EXPIERD ON', type: 'date' },
         { key: 'noOfPages', label: 'NO OF PAGES', type: 'number' }
       ];
     }
@@ -843,7 +848,7 @@ export function OpeningSheetEditor({
         { key: 'vatComponent', label: 'VAT Component', type: 'currency' },
         { key: 'bankPiv', label: 'Bank / PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'Bond No:', type: 'text' },
-        { key: 'bidBondExpiredOn', label: 'Bid Bond Expired On', type: 'text' },
+        { key: 'bidBondExpiredOn', label: 'Bid Bond Expired On', type: 'date' },
         { key: 'noOfPages', label: 'NO OF PAGES', type: 'number' },
         { key: 'remarks', label: 'Remaks', type: 'text' }
       ];
@@ -860,7 +865,7 @@ export function OpeningSheetEditor({
         { key: 'totalPerYearWithVat', label: 'Total Price per Year with VAT in SL Rupees', type: 'currency' },
         { key: 'bankPiv', label: 'Bank/PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'Bond No.', type: 'text' },
-        { key: 'bidBondExpiredDate', label: 'Bid Bond Expired Date', type: 'text' },
+        { key: 'bidBondExpiredDate', label: 'Bid Bond Expired Date', type: 'date' },
         { key: 'noOfPages', label: 'No of Pages', type: 'number' },
         { key: 'remarks', label: 'REMAKS', type: 'text' }
       ];
@@ -877,7 +882,7 @@ export function OpeningSheetEditor({
         { key: 'totalPriceWithVat', label: 'TOTAL PRICE WITH VAT Rs.', type: 'currency' },
         { key: 'bankPiv', label: 'BANK / PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'BOND NO:', type: 'text' },
-        { key: 'bidBondExpieredOn', label: 'BID BOND EXPIERED ON', type: 'text' },
+        { key: 'bidBondExpieredOn', label: 'BID BOND EXPIERED ON', type: 'date' },
         { key: 'remarks', label: 'REMAKS', type: 'text' }
       ];
     }
@@ -890,7 +895,7 @@ export function OpeningSheetEditor({
         { key: 'priceInclVat', label: 'Price (Including VAT)', type: 'currency' },
         { key: 'bankPiv', label: 'BANK / PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'BOND NO:', type: 'text' },
-        { key: 'bidBondExpieredOn', label: 'BID BOND EXPIERED ON', type: 'text' },
+        { key: 'bidBondExpieredOn', label: 'BID BOND EXPIERED ON', type: 'date' },
         { key: 'noOfPages', label: 'NO OF PAGES', type: 'number' },
         { key: 'remarks', label: 'REMAKS', type: 'text' }
       ];
@@ -907,7 +912,7 @@ export function OpeningSheetEditor({
       { key: 'totalWithVat', label: 'Total Amount with VAT Rs.', type: 'currency' },
       { key: 'bankPiv', label: 'Bank/PIV', type: 'bank_piv' },
       { key: 'bondNo', label: 'Bond No.', type: 'text' },
-      { key: 'bidBondExpiredOn', label: 'Bid Bond Expired on', type: 'text' },
+      { key: 'bidBondExpiredOn', label: 'Bid Bond Expired on', type: 'date' },
       { key: 'noOfPages', label: 'No of Pages', type: 'number' },
       { key: 'remarks', label: 'Remarks', type: 'text' }
     ];
@@ -968,8 +973,8 @@ export function OpeningSheetEditor({
     if (fieldKey === 'remarks') {
       return String(bidder.remarks || bidder.remaks || '');
     }
-    if (fieldKey === 'bidBondExpiredOn' || fieldKey === 'bidBondExpieredOn' || fieldKey === 'bidBondExpiredDate') {
-      return String(bidder.bidBondExpiredOn || bidder.bidBondExpieredOn || bidder.bidBondExpiredDate || '');
+    if (fieldKey === 'bidBondExpiredOn' || fieldKey === 'bidBondExpieredOn' || fieldKey === 'bidBondExpierdOn' || fieldKey === 'bidBondExpiredDate') {
+      return String(bidder.bidBondExpiredOn || bidder.bidBondExpieredOn || bidder.bidBondExpierdOn || bidder.bidBondExpiredDate || '');
     }
 
     if (bidder.values && bidder.values[fieldKey] !== undefined) {
@@ -1956,7 +1961,7 @@ export function OpeningSheetEditor({
                         <td style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="text-center font-normal align-middle">{getBidderFieldValue(bidder, 'bankPiv')}</td>
                         <td style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="text-center font-normal align-middle">{getBidderFieldValue(bidder, 'branch')}</td>
                         <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{getBidderFieldValue(bidder, 'bondNo')}</td>
-                        <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{getBidderFieldValue(bidder, 'bidBondExpiredOn')}</td>
+                        <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredOn'), formData.sheetType)}</td>
                         <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{getBidderFieldValue(bidder, 'noOfPages')}</td>
                         <td style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-1 align-top font-normal text-left">{getBidderFieldValue(bidder, 'remarks')}</td>
                       </tr>
@@ -2128,7 +2133,7 @@ export function OpeningSheetEditor({
                           <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{isFirstLot && bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
                           <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{isFirstLot && bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
                           <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{isFirstLot && bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{isFirstLot && bidder ? getBidderFieldValue(bidder, 'bidBondExpieredOn') : ''}</td>
+                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{isFirstLot && bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpieredOn'), formData.sheetType) : ''}</td>
                           {isFirstLot && (
                             <>
                               <td rowSpan={lotsCount} className="p-1 text-center align-middle font-normal text-[9.5px]" style={{ border: '1px solid #000' }}>{noOfPages}</td>
@@ -2304,7 +2309,7 @@ export function OpeningSheetEditor({
                                 <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
                                 <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
                                 <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
-                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bidBondExpieredOn') : ''}</td>
+                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpieredOn'), formData.sheetType) : ''}</td>
                                 <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-1 text-left align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
                               </>
                             )}
@@ -2500,7 +2505,7 @@ export function OpeningSheetEditor({
                                 <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
                                 <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
                                 <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
-                                <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bidBondExpiredDate') : ''}</td>
+                                <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredDate'), formData.sheetType) : ''}</td>
                                 <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}</td>
                                 <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-1 text-left align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
                               </>
@@ -2670,7 +2675,7 @@ export function OpeningSheetEditor({
                           <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
                           <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
                           <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
-                          <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bidBondExpiredOn') : ''}</td>
+                          <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredOn'), formData.sheetType) : ''}</td>
                           <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}</td>
                           <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-1 text-left align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
                         </tr>
@@ -2832,7 +2837,7 @@ export function OpeningSheetEditor({
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'bidBondExpierdOn') : ''}</td>
+                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpierdOn'), formData.sheetType) : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}</td>
                       </tr>
                     );
@@ -3809,6 +3814,39 @@ export function OpeningSheetEditor({
                                       onChange={(nextBs, printed) => handleBidderBankPivChange(bIdx, field.key, nextBs, printed)}
                                       ariaLabel={field.label}
                                     />
+                                  ) : field.type === 'date' ? (
+                                    (() => {
+                                      const parsedIso = parseBidBondExpiryToIso(val);
+                                      const isUnparsableLegacy = Boolean(val && val.trim() !== '' && parsedIso === null);
+                                      const isBeforeOpening = Boolean(parsedIso && isExpiryBeforeOpeningDate(parsedIso, formData.openingDate));
+                                      return (
+                                        <div className="space-y-1">
+                                          <DatePicker
+                                            value={parsedIso || ''}
+                                            onChange={(e) => handleBidderFieldChange(bIdx, field.key, e.target.value)}
+                                            placeholder="dd/mm/yyyy"
+                                            className="!h-auto !py-1.5 !pl-2.5 !text-xs !bg-slate-50 !border-slate-200 focus:!bg-white focus:!ring-1"
+                                          />
+                                          {isUnparsableLegacy && (
+                                            <div className="flex items-center justify-between text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5">
+                                              <span className="truncate">Old value: {val}</span>
+                                              <button
+                                                type="button"
+                                                onClick={() => handleBidderFieldChange(bIdx, field.key, '')}
+                                                className="font-semibold underline hover:text-amber-950 ml-2 shrink-0"
+                                              >
+                                                Clear
+                                              </button>
+                                            </div>
+                                          )}
+                                          {isBeforeOpening && (
+                                            <p className="text-[11px] text-amber-700 font-medium">
+                                              Expiry is before the opening date
+                                            </p>
+                                          )}
+                                        </div>
+                                      );
+                                    })()
                                   ) : field.type === 'yes_no' ? (
                                     <YesNoSelect
                                       value={val}
