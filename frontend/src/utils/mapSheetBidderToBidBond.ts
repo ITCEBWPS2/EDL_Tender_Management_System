@@ -76,6 +76,8 @@ export const mapSheetBidderToBidBond = (
   }
 
   // 2. Bank / PIV / Branch
+  const lotsArr = Array.isArray(row.lots) ? row.lots : [];
+  const firstLotWithBank = lotsArr.find((l: any) => l && (l.bank || l.branch || l.bondNo));
   const bs = row.bidSecurity && typeof row.bidSecurity === 'object' ? row.bidSecurity : null;
   let bank = '';
   let branch = '';
@@ -92,8 +94,8 @@ export const mapSheetBidderToBidBond = (
       branch = String(bs.branch || '').trim();
     }
   } else {
-    bank = String(row.bank || row.bidBondBank || '').trim();
-    branch = String(row.branch || row.bidBondBranch || '').trim();
+    bank = String(row.bank || row.bidBondBank || firstLotWithBank?.bank || '').trim();
+    branch = String(row.branch || row.bidBondBranch || firstLotWithBank?.branch || '').trim();
   }
 
   // 3. Bond No.
@@ -102,11 +104,12 @@ export const mapSheetBidderToBidBond = (
     row.bidBondNo ||
     row.bidBondNumber ||
     (row.values && row.values.bondNo) ||
+    firstLotWithBank?.bondNo ||
     '';
   const bidBondNumber = String(rawBondNo).trim() || (pivNo ? `PIV: ${pivNo}` : '');
 
-  // 4. Expiry Date
-  const rawExpiry =
+  // 4. Expiry Date (supports top-level, values.*, and lots[] — picks earliest valid ISO date)
+  const topExpiry =
     row.bidBondExpiredOn ||
     row.bidBondExpiredDate ||
     row.bidBondExpireOn ||
@@ -121,7 +124,11 @@ export const mapSheetBidderToBidBond = (
         row.values.bidBondExpiry ||
         row.values.expiryDate)) ||
     '';
-  const expiryDate = normalizeIsoDate(rawExpiry);
+  const lotExpiries = lotsArr
+    .map((l: any) => normalizeIsoDate(l?.bidBondExpiredOn))
+    .filter((d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+  const expiryDate = normalizeIsoDate(topExpiry) || lotExpiries[0] || '';
 
   return {
     bidderId,
