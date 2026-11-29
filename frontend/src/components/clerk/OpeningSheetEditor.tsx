@@ -4199,8 +4199,15 @@ export function OpeningSheetEditor({
             <style>{`
               @media print {
                 @page {
-                  size: 297mm 210mm landscape;
-                  margin: 0;
+                  size: A4 landscape;
+                  margin: 8mm;
+                }
+                html, body {
+                  -webkit-print-color-adjust: exact !important;
+                  print-color-adjust: exact !important;
+                  margin: 0 !important;
+                  padding: 0 !important;
+                  background: #fff !important;
                 }
                 body * {
                   visibility: hidden !important;
@@ -4212,15 +4219,17 @@ export function OpeningSheetEditor({
                   position: absolute !important;
                   left: 0 !important;
                   top: 0 !important;
-                  width: 297mm !important;
+                  width: 100% !important;
+                  max-width: none !important;
                   margin: 0 !important;
                   padding: 0 !important;
                   background: transparent !important;
                   display: block !important;
+                  overflow: visible !important;
                 }
                 .a4-landscape-page-wrapper {
-                  width: 297mm !important;
-                  height: 210mm !important;
+                  width: 100% !important;
+                  height: auto !important;
                   margin: 0 !important;
                   padding: 0 !important;
                   border: none !important;
@@ -4230,15 +4239,38 @@ export function OpeningSheetEditor({
                   break-after: page !important;
                   overflow: visible !important;
                 }
+                .a4-landscape-page-wrapper:last-child {
+                  page-break-after: auto !important;
+                  break-after: auto !important;
+                }
                 .a4-landscape-page-inner {
                   transform: none !important;
-                  width: 297mm !important;
-                  height: 210mm !important;
-                  min-height: 210mm !important;
-                  padding: 12mm 15mm !important;
+                  width: 100% !important;
+                  height: auto !important;
+                  min-height: 0 !important;
+                  padding: 0 !important;
                   box-shadow: none !important;
                   border: none !important;
                   border-radius: 0 !important;
+                  overflow: visible !important;
+                }
+                #opening-sheet-print-container table {
+                  width: 100% !important;
+                  table-layout: fixed !important;
+                  border-collapse: collapse !important;
+                }
+                #opening-sheet-print-container th,
+                #opening-sheet-print-container td {
+                  font-size: 7.5px !important;
+                  word-wrap: break-word !important;
+                  overflow-wrap: break-word !important;
+                }
+                #opening-sheet-print-container thead {
+                  display: table-header-group !important;
+                }
+                #opening-sheet-print-container tr {
+                  page-break-inside: avoid !important;
+                  break-inside: avoid !important;
                 }
                 .no-print {
                   display: none !important;
