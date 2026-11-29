@@ -4228,9 +4228,11 @@ export function OpeningSheetEditor({
                   overflow: visible !important;
                 }
                 .a4-landscape-page-wrapper {
+                  display: flex !important;
+                  justify-content: center !important;
                   width: 100% !important;
                   height: auto !important;
-                  margin: 0 !important;
+                  margin: 0 auto !important;
                   padding: 0 !important;
                   border: none !important;
                   border-radius: 0 !important;
@@ -4245,9 +4247,11 @@ export function OpeningSheetEditor({
                 }
                 .a4-landscape-page-inner {
                   transform: none !important;
+                  transform-origin: top center !important;
                   width: 100% !important;
                   height: auto !important;
                   min-height: 0 !important;
+                  margin: 0 auto !important;
                   padding: 0 !important;
                   box-shadow: none !important;
                   border: none !important;
