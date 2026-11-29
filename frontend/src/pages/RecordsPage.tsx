@@ -1098,7 +1098,7 @@ export function RecordsPage() {
                               String(record.tenderNumber || '').startsWith('DRAFT-') ||
                               (record.workflowStage === 'clerk1_pending' && !(record as any).is_submitted)
                             );
-                            const canDeleteThis = canDelete || (isClerk1 && isDraftRecord);
+                            const canDeleteThis = canDelete;
 
                             if (!canDeleteThis) return null;
 

@@ -1764,14 +1764,16 @@ exports.remove = async (
     const isDraft = record.is_draft === true || String(record.tender_number || '').startsWith('DRAFT-');
     const isSubmitted = record.is_submitted === true || record.workflow_stage === 'submitted' || record.workflow_stage === 'clerk2_pending';
 
+    if (userRole === 'clerk1') {
+      return res.status(403).json({
+        message: 'Clerk 1 is not allowed to delete tender records'
+      });
+    }
+
     if (userRole !== 'super_admin' && userRole !== 'admin') {
-      if (userRole === 'clerk1' && isDraft && !isSubmitted) {
-        // Clerk 1 is allowed to delete unsubmitted drafts
-      } else {
-        return res.status(403).json({
-          message: 'Access denied. You do not have permission to delete this record.'
-        });
-      }
+      return res.status(403).json({
+        message: 'Access denied. You do not have permission to delete this record.'
+      });
     }
 
     const recordFolder =
