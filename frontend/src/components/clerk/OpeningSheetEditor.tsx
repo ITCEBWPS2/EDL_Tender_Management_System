@@ -845,6 +845,11 @@ export function OpeningSheetEditor({
         { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'yes_no' },
         { key: 'ratesShiftWithoutFirearms', label: 'Price per person per 12-hr. shift (with commission)', type: 'currency' },
         { key: 'priceC', label: 'Price Per 12 hour shift (c)', type: 'currency' },
+        { key: 'epfEmployeeD', label: 'EPF (Paid to employee) (d)', type: 'currency' },
+        { key: 'etfEmployeeE', label: 'ETF (Paid to employee) (e)', type: 'currency' },
+        { key: 'epfShiftF', label: 'EPF (Paid from shift) (f)', type: 'currency' },
+        { key: 'priceInclEpfCF', label: 'Price Per 12 hr shift (Including EPF) (c-f)', type: 'currency' },
+        { key: 'commission12Hr', label: 'Commission for 12 hrs shift (per 1 day) (b-(c+d+e))', type: 'currency' },
         { key: 'totalCostExclVat', label: 'Total Cost excluding VAT', type: 'currency' },
         { key: 'vatComponent', label: 'VAT Component', type: 'currency' },
         { key: 'bankPiv', label: 'Bank / PIV', type: 'bank_piv' },
@@ -1168,6 +1173,42 @@ export function OpeningSheetEditor({
       b.monthlyRental = value;
     } else if (fieldKey === 'col_2' && formData.sheetType === 'building_rental') {
       b.sqft = value;
+    }
+
+    // Security Services auto-calculations: (c-f) and b-(c+d+e)
+    if (
+      formData.sheetType === 'security_services' &&
+      ['ratesShiftWithoutFirearms', 'priceC', 'epfEmployeeD', 'etfEmployeeE', 'epfShiftF'].includes(fieldKey)
+    ) {
+      const parseNum = (v: unknown) => {
+        const s = String(v ?? '').replace(/,/g, '').trim();
+        if (!s) return null;
+        const n = Number(s);
+        return Number.isFinite(n) ? n : null;
+      };
+      const bVal = parseNum(b.values?.ratesShiftWithoutFirearms ?? (b as any).ratesShiftWithoutFirearms);
+      const cVal = parseNum(b.values?.priceC ?? (b as any).priceC);
+      const dVal = parseNum(b.values?.epfEmployeeD ?? (b as any).epfEmployeeD);
+      const eVal = parseNum(b.values?.etfEmployeeE ?? (b as any).etfEmployeeE);
+      const fVal = parseNum(b.values?.epfShiftF ?? (b as any).epfShiftF);
+
+      if (cVal !== null || fVal !== null) {
+        const cf = Math.round(((cVal ?? 0) - (fVal ?? 0)) * 100) / 100;
+        b.values.priceInclEpfCF = String(cf);
+        (b as any).priceInclEpfCF = String(cf);
+      } else {
+        b.values.priceInclEpfCF = '';
+        (b as any).priceInclEpfCF = '';
+      }
+
+      if (bVal !== null || cVal !== null || dVal !== null || eVal !== null) {
+        const comm = Math.round(((bVal ?? 0) - ((cVal ?? 0) + (dVal ?? 0) + (eVal ?? 0))) * 100) / 100;
+        b.values.commission12Hr = String(comm);
+        (b as any).commission12Hr = String(comm);
+      } else {
+        b.values.commission12Hr = '';
+        (b as any).commission12Hr = '';
+      }
       b.saft = value;
     } else if (fieldKey === 'col_3' && formData.sheetType === 'building_rental') {
       b.remarks = value;
