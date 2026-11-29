@@ -1504,8 +1504,120 @@ export function OpeningSheetEditor({
     }
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handlePrint = async () => {
+    const container = document.getElementById('opening-sheet-print-container');
+    if (!container) {
+      window.print();
+      return;
+    }
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!doc) {
+      document.body.removeChild(iframe);
+      window.print();
+      return;
+    }
+
+    const headStyles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
+      .map((el) => el.outerHTML)
+      .join('\n');
+
+    doc.open();
+    doc.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Opening Sheet</title>
+  ${headStyles}
+  <style>
+    @page { size: A4 landscape; margin: 10mm; }
+    html, body {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #fff !important;
+      font-family: "Times New Roman", Times, serif !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .a4-landscape-page-wrapper {
+      display: block !important;
+      width: 100% !important;
+      height: auto !important;
+      margin: 0 auto !important;
+      padding: 0 !important;
+      border: none !important;
+      box-shadow: none !important;
+      page-break-after: always !important;
+      break-after: page !important;
+    }
+    .a4-landscape-page-wrapper:last-child {
+      page-break-after: auto !important;
+      break-after: auto !important;
+    }
+    .a4-landscape-page-inner {
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+      transform: none !important;
+      width: 100% !important;
+      min-height: calc(210mm - 20mm) !important;
+      padding: 0 !important;
+      margin: 0 auto !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; }
+    th, td {
+      border: 1px solid #000 !important;
+      padding: 2px 3px !important;
+      font-size: 8pt !important;
+      line-height: 1.15 !important;
+      word-break: normal !important;
+      overflow-wrap: break-word !important;
+      hyphens: none !important;
+      vertical-align: middle !important;
+    }
+    th { font-size: 7.5pt !important; font-weight: bold !important; }
+    thead { display: table-header-group !important; }
+    tr { page-break-inside: avoid !important; break-inside: avoid !important; }
+    .no-print { display: none !important; }
+  </style>
+</head>
+<body>${container.outerHTML}</body>
+</html>`);
+    doc.close();
+
+    try {
+      if (doc.fonts && doc.fonts.ready) {
+        await doc.fonts.ready;
+      }
+    } catch {
+      // ignore font wait errors
+    }
+
+    const cleanup = () => {
+      setTimeout(() => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 200);
+    };
+
+    if (iframe.contentWindow) {
+      iframe.contentWindow.addEventListener('afterprint', cleanup, { once: true });
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    } else {
+      cleanup();
+    }
   };
 
   if (isLoading) {
