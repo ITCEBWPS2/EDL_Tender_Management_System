@@ -324,7 +324,7 @@ function renderVehicleHiringPdf(doc, data, metrics) {
     drawSpanningHeader(2, 'DUPLICATE\nRECEIVED');
     drawSpanningHeader(3, 'CAPITAL\nCOST (CC)');
     drawSpanningHeader(4, 'RUNNING\nCOST (RC)');
-    drawSpanningHeader(5, 'FUEL\nECONOMY\n( e )');
+    drawSpanningHeader(5, 'FUEL\nECONOMY\n(e) (km/L)');
     drawSpanningHeader(6, 'BID PRICES\nPER.(2000KM)');
 
     // Group 1: DETAILS OF THE VEHICLE

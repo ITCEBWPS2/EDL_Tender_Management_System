@@ -75,7 +75,7 @@ function buildVehicleHiringDocx(data) {
     makeSpannedHeader(2, 'DUPLICATE\nRECEIVED'),
     makeSpannedHeader(3, 'CAPITAL\nCOST (CC)'),
     makeSpannedHeader(4, 'RUNNING\nCOST (RC)'),
-    makeSpannedHeader(5, 'FUEL\nECONOMY\n( e )'),
+    makeSpannedHeader(5, 'FUEL\nECONOMY\n(e) (km/L)'),
     makeSpannedHeader(6, 'BID PRICES\nPER.(2000KM)'),
     textCell('DETAILS OF THE VEHICLE', {
       width: colDxa[7] + colDxa[8] + colDxa[9],

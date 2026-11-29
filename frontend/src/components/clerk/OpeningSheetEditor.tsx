@@ -827,7 +827,7 @@ export function OpeningSheetEditor({
         { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'yes_no' },
         { key: 'capitalCost', label: 'CAPITAL COST (CC)', type: 'currency' },
         { key: 'runningCost', label: 'RUNNING COST (RC)', type: 'currency' },
-        { key: 'fuelEconomy', label: 'FUEL ECONOMY ( e )', type: 'text' },
+        { key: 'fuelEconomy', label: 'FUEL ECONOMY (e) (km/L)', type: 'text' },
         { key: 'bidPrices2000km', label: 'BID PRICES PER.(2000KM)', type: 'currency' },
         { key: 'vehicleNo', label: 'VEHICLE NO', type: 'text' },
         { key: 'yearOfRegistra', label: 'YEAR OF REGISTRA.', type: 'text' },
@@ -3998,6 +3998,21 @@ export function OpeningSheetEditor({
                                       placeholder={`Enter ${field.label.toLowerCase()}...`}
                                       className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] resize-none"
                                     />
+                                  ) : field.key === 'fuelEconomy' ? (
+                                    <div className="relative flex items-center">
+                                      <input
+                                        type="number"
+                                        step="0.1"
+                                        min="0"
+                                        value={val}
+                                        onChange={(e) => handleBidderFieldChange(bIdx, field.key, e.target.value)}
+                                        placeholder="e.g. 12.5"
+                                        className="w-full pl-2.5 pr-12 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                      />
+                                      <span className="absolute right-2.5 text-[11px] font-medium text-slate-400 pointer-events-none select-none">
+                                        km/L
+                                      </span>
+                                    </div>
                                   ) : field.type === 'bank_piv' ? (
                                     <BankPivInput
                                       legacyText={val}
