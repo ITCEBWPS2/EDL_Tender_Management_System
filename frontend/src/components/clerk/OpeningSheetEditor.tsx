@@ -3868,7 +3868,7 @@ export function OpeningSheetEditor({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#8B0A2B] hover:bg-[#6b0720] text-white rounded-lg text-xs font-semibold shadow-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  + Add Bidder
+                  Add Bidder
                 </button>
               </div>
 
