@@ -1,5 +1,12 @@
 const mongoose = require('mongoose');
 
+function buildBidderSearchKey(name, address) {
+  return `${String(name || '')} ${String(address || '')}`
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 const bidderSchema = new mongoose.Schema(
   {
     name: {
@@ -19,10 +26,43 @@ const bidderSchema = new mongoose.Schema(
       default: ''
     },
 
+    phone: {
+      type: String,
+      default: '',
+      trim: true
+    },
+
     contact: {
       type: String,
       default: '',
       trim: true
+    },
+
+    searchKey: {
+      type: String,
+      default: '',
+      index: true
+    },
+
+    isActive: {
+      type: Boolean,
+      default: true
+    },
+
+    isImported: {
+      type: Boolean,
+      default: false
+    },
+
+    lastUsedAt: {
+      type: Date,
+      default: null
+    },
+
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
     }
   },
   {
@@ -33,5 +73,14 @@ const bidderSchema = new mongoose.Schema(
     versionKey: false
   }
 );
+
+bidderSchema.pre('save', function (next) {
+  this.searchKey = buildBidderSearchKey(this.name, this.address);
+  if (this.phone && !this.contact) this.contact = this.phone;
+  if (this.contact && !this.phone) this.phone = this.contact;
+  next();
+});
+
+bidderSchema.statics.buildSearchKey = buildBidderSearchKey;
 
 module.exports = mongoose.model('Bidder', bidderSchema);

@@ -35,6 +35,7 @@ import {
 import { AmountInput } from '../common/AmountInput';
 import { YesNoSelect } from '../common/YesNoSelect';
 import { BankPivInput } from '../common/BankPivInput';
+import { BidderSelect, BidderSelectionValue } from '../common/BidderSelect';
 import { formatAmount } from '../../utils/amountFormat';
 import { normalizeDuplicateValue } from '../../utils/duplicateValue';
 import { BidSecurityValue } from '../../utils/bidSecurity';
@@ -3784,7 +3785,11 @@ export function OpeningSheetEditor({
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             {templateFields.filter((f) => f.inForm !== false).map((field) => {
                               const val = getBidderFieldValue(bidder, field.key);
-                              const isFullWidth = field.type === 'textarea' || field.type === 'bank_piv';
+                              const isBidderNameField =
+                                field.key === 'col_0' ||
+                                field.key === 'bidderNameAddress' ||
+                                field.key === 'nameAndAddress';
+                              const isFullWidth = field.type === 'textarea' || field.type === 'bank_piv' || isBidderNameField;
 
                               return (
                                 <div
@@ -3798,7 +3803,39 @@ export function OpeningSheetEditor({
                                     )}
                                   </label>
 
-                                  {field.type === 'textarea' ? (
+                                  {isBidderNameField ? (
+                                    <BidderSelect
+                                      value={{
+                                        bidderId: bidder.bidderId || null,
+                                        name: bidder.name || '',
+                                        address: bidder.address || '',
+                                        nameAddressText: val,
+                                        isEditedSnapshot: Boolean(bidder.isEditedSnapshot)
+                                      }}
+                                      alreadySelectedIds={formData.bidders
+                                        .map((b: any) => b?.bidderId)
+                                        .filter(Boolean)}
+                                      onChange={(next: BidderSelectionValue) => {
+                                        setFormData((prev: any) => {
+                                          const nextBidders = [...prev.bidders];
+                                          const current = { ...(nextBidders[bIdx] || {}) };
+                                          current.bidderId = next.bidderId || null;
+                                          current.name = next.name || '';
+                                          current.address = next.address || '';
+                                          current.nameAddressText = next.nameAddressText;
+                                          current.isEditedSnapshot = Boolean(next.isEditedSnapshot);
+                                          if (field.key === 'col_0') {
+                                            current.values = { ...(current.values || {}), col_0: next.nameAddressText };
+                                          } else {
+                                            current[field.key] = next.nameAddressText;
+                                          }
+                                          nextBidders[bIdx] = current;
+                                          return { ...prev, bidders: nextBidders };
+                                        });
+                                        setHasUnsavedChanges(true);
+                                      }}
+                                    />
+                                  ) : field.type === 'textarea' ? (
                                     <textarea
                                       rows={2}
                                       value={val}
