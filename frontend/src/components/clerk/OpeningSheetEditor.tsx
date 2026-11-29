@@ -869,6 +869,9 @@ export function OpeningSheetEditor({
         { key: 'rateWithoutComm', label: 'Rate per day (Without commission)', type: 'currency' },
         { key: 'daysPerMonth', label: 'No of Days per month', type: 'number' },
         { key: 'pricePerMonthExclVat', label: 'Total Price per month (Excluding VAT)', type: 'currency' },
+        { key: 'materialsPricePerMonth', label: 'Materials & Equipment Price per Month (Excl. VAT) (e)', type: 'currency' },
+        { key: 'janitorialServicesPricePerMonth', label: 'Total Price for Janitorial Services per Month (Excl. VAT) (f=d+e)', type: 'currency' },
+        { key: 'vatPerMonth', label: 'VAT Component per Month (g)', type: 'currency' },
         { key: 'totalPerYearWithVat', label: 'Total Price per Year with VAT in SL Rupees', type: 'currency' },
         { key: 'bankPiv', label: 'Bank/PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'Bond No.', type: 'text' },
@@ -1174,6 +1177,40 @@ export function OpeningSheetEditor({
       b.monthlyRental = value;
     } else if (fieldKey === 'col_2' && formData.sheetType === 'building_rental') {
       b.sqft = value;
+    }
+
+    // Janitorial Services auto-calculations: f = d + e, I = (f + g) * 12
+    if (
+      formData.sheetType === 'janitorial_services' &&
+      ['pricePerMonthExclVat', 'materialsPricePerMonth', 'vatPerMonth'].includes(fieldKey)
+    ) {
+      const parseNum = (v: unknown) => {
+        const s = String(v ?? '').replace(/,/g, '').trim();
+        if (!s) return null;
+        const n = Number(s);
+        return Number.isFinite(n) ? n : null;
+      };
+      const dVal = parseNum(b.values?.pricePerMonthExclVat ?? (b as any).pricePerMonthExclVat);
+      const eVal = parseNum(b.values?.materialsPricePerMonth ?? (b as any).materialsPricePerMonth);
+      const gVal = parseNum(b.values?.vatPerMonth ?? (b as any).vatPerMonth);
+
+      if (dVal !== null || eVal !== null) {
+        const f = Math.round(((dVal ?? 0) + (eVal ?? 0)) * 100) / 100;
+        b.values.janitorialServicesPricePerMonth = String(f);
+        (b as any).janitorialServicesPricePerMonth = String(f);
+        if (eVal !== null || gVal !== null) {
+          const iVal = Math.round(((f + (gVal ?? 0)) * 12) * 100) / 100;
+          b.values.totalPerYearWithVat = String(iVal);
+          (b as any).totalPerYearWithVat = String(iVal);
+        }
+      } else {
+        b.values.janitorialServicesPricePerMonth = '';
+        (b as any).janitorialServicesPricePerMonth = '';
+        if (gVal === null) {
+          b.values.totalPerYearWithVat = '';
+          (b as any).totalPerYearWithVat = '';
+        }
+      }
     }
 
     // Security Services auto-calculations: (c-f) and b-(c+d+e)
@@ -2653,10 +2690,10 @@ export function OpeningSheetEditor({
                             <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'rateWithoutComm')) : ''}</td>
                             <td className="p-0.5 align-middle text-center font-normal text-[7.5px]" style={{ border: '1px solid #000' }}>{loc.daysPerMonth || '26'}</td>
                             <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'pricePerMonthExclVat')) : ''}</td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]"></td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]"></td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]"></td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]"></td>
+                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'materialsPricePerMonth')) : ''}</td>
+                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'janitorialServicesPricePerMonth')) : ''}</td>
+                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'vatPerMonth')) : ''}</td>
+                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'totalPerYearWithVat')) : ''}</td>
                             {lIdx === 0 && (
                               <>
                                 <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
