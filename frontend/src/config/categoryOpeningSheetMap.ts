@@ -55,8 +55,7 @@ export const OPENING_SHEET_OPTIONS: OpeningSheetOption[] = [
   { key: 'materials_supply', slug: 'material-supply', label: 'Material Supply', sidebarPath: '/clerk/clerk1/opening-sheets/material-supply' },
   { key: 'poles_supply', slug: 'poles-supply', label: 'Poles Supply', sidebarPath: '/clerk/clerk1/opening-sheets/poles-supply' },
   { key: 'lot_wise_bids', slug: 'unserviceable-items', label: 'Unserviceable Items', sidebarPath: '/clerk/clerk1/opening-sheets/unserviceable-items' },
-  { key: 'civil_boq_numbered', slug: 'civil', label: 'Civil - BOQ (Bidder No.)', sidebarPath: '/clerk/clerk1/opening-sheets/civil' },
-  { key: 'civil_boq_named', slug: 'civil-named', label: "Civil - BOQ (Bidder's Name & Address)", sidebarPath: '/clerk/clerk1/opening-sheets/civil' }
+  { key: 'civil_boq_numbered', slug: 'civil', label: 'Civil - BOQ (Bidder No.)', sidebarPath: '/clerk/clerk1/opening-sheets/civil' }
 ];
 
 export const SHEET_TYPE_KEY_TO_SLUG: Record<string, string> = {
@@ -68,7 +67,7 @@ export const SHEET_TYPE_KEY_TO_SLUG: Record<string, string> = {
   poles_supply: 'poles-supply',
   lot_wise_bids: 'unserviceable-items',
   civil_boq_numbered: 'civil',
-  civil_boq_named: 'civil-named'
+  civil_boq_named: 'civil'
 };
 
 export const SHEET_SLUG_TO_TYPE_KEY: Record<string, string> = {
@@ -80,7 +79,8 @@ export const SHEET_SLUG_TO_TYPE_KEY: Record<string, string> = {
   'poles-supply': 'poles_supply',
   'unserviceable-items': 'lot_wise_bids',
   'civil': 'civil_boq_numbered',
-  'civil-named': 'civil_boq_named'
+  'civil-named': 'civil_boq_numbered',
+  'civil_boq_named': 'civil_boq_numbered'
 };
 
 export function getOpeningSheetSidebarUrl(typeKeyOrSlug: string, tenderId?: string): string {

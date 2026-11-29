@@ -304,6 +304,11 @@ export function OpeningSheetEditor({
       }
       const data: OpeningSheetData = await res.json();
 
+      // Normalize legacy aliases (e.g. civil / civil_boq_named -> civil_boq_numbered)
+      if (data.sheetType && SHEET_SLUG_TO_TYPE_KEY[data.sheetType]) {
+        data.sheetType = SHEET_SLUG_TO_TYPE_KEY[data.sheetType] as any;
+      }
+
       // If a template is specified in URL query, normalize and switch to it
       const targetTemplate = templateParam
         ? (SHEET_SLUG_TO_TYPE_KEY[templateParam] || templateParam)
@@ -387,9 +392,16 @@ export function OpeningSheetEditor({
     loadData();
   }, [loadData]);
 
-  // Apply template query parameter if provided
+  // Apply template query parameter if provided (and redirect legacy aliases)
   useEffect(() => {
-    if (!formData || !templateParam) return;
+    if (!templateParam) return;
+    if (templateParam === 'civil_boq_named' || templateParam === 'civil-named' || templateParam === 'civil') {
+      const next = new URLSearchParams(searchParams);
+      next.set('template', 'civil_boq_numbered');
+      setSearchParams(next, { replace: true });
+      return;
+    }
+    if (!formData) return;
     const resolvedType = (SHEET_SLUG_TO_TYPE_KEY[templateParam] || templateParam) as any;
     const validTypes = [
       'building_rental',
@@ -3235,7 +3247,6 @@ export function OpeningSheetEditor({
                 <option value="lot_wise_bids">Lot-wise Bids (Unserviceable Items) (12 Columns, Lot Rows & BOC Officials)</option>
                 <option value="poles_supply">Poles Supply (14 Columns, Bidder Rows & BOC Officials)</option>
                 <option value="civil_boq_numbered">Civil - Bill of Quantities (Bidder No. columns)</option>
-                <option value="civil_boq_named">Civil - Bill of Quantities (Bidder&apos;s Name &amp; Address)</option>
               </select>
               <p className="text-[11.5px] text-amber-800/80">
                 {isCivilNumbered
