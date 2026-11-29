@@ -2711,8 +2711,10 @@ export function OpeningSheetEditor({
                           </td>
                           <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'ratesShiftWithoutFirearms')) : ''}</td>
                           <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'priceC')) : ''}</td>
-                          {Array.from({ length: 7 }).map((__, c) => (
-                            <td key={c} style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]"></td>
+                          {(['epfEmployeeD', 'etfEmployeeE', 'epfShiftF', 'priceInclEpfCF', 'commission12Hr', 'totalCostExclVat', 'vatComponent'] as const).map((colKey) => (
+                            <td key={colKey} style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]">
+                              {bidder ? formatAmount(getBidderFieldValue(bidder, colKey)) : ''}
+                            </td>
                           ))}
                           <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
                           <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
