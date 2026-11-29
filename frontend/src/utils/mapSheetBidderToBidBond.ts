@@ -1,0 +1,125 @@
+export interface MappedSheetBidBond {
+  bidderId: string;
+  bidderName: string;
+  bidderAddress: string;
+  bidBondNumber: string;
+  bank: string;
+  branch: string;
+  expiryDate: string;
+  bidBondAmount?: string;
+  pivNo?: string;
+  hasRealName: boolean;
+}
+
+const splitCombinedNameAddress = (raw: string): { name: string; address: string } => {
+  const text = String(raw || '').trim();
+  if (!text) return { name: '', address: '' };
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return { name: '', address: '' };
+  return {
+    name: lines[0],
+    address: text
+  };
+};
+
+const normalizeIsoDate = (val: unknown): string => {
+  if (!val) return '';
+  const s = String(val).trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  return s;
+};
+
+/**
+ * Maps an opening sheet bidder row to a Bid Bond row.
+ * Works across all 9 opening sheet templates (Poles Supply, Material Supply,
+ * Civil BOQ, Building Rental, Vehicle Hiring, Security, Janitorial, Unserviceable).
+ */
+export const mapSheetBidderToBidBond = (
+  sb: any,
+  idx: number,
+  sheetBidSecurityAmount?: string
+): MappedSheetBidBond => {
+  const row = sb && typeof sb === 'object' ? sb : {};
+  const bidderId = String(
+    row.bidderId || row._id || row.id || `sheet_row_${idx}`
+  );
+
+  // 1. Name & Address
+  let bidderName = typeof row.name === 'string' ? row.name.trim() : '';
+  let bidderAddress = typeof row.address === 'string' ? row.address.trim() : '';
+
+  if (!bidderName) {
+    const combined =
+      row.nameAddressText ||
+      row.bidderNameAddress ||
+      row.nameAndAddress ||
+      (row.values && row.values.col_0) ||
+      '';
+    const split = splitCombinedNameAddress(combined);
+    bidderName = split.name;
+    if (!bidderAddress) {
+      bidderAddress = split.address;
+    }
+  }
+
+  const hasRealName = Boolean(bidderName);
+  if (!bidderName) {
+    bidderName = `Bidder ${idx + 1}`;
+  }
+
+  // 2. Bank / PIV / Branch
+  const bs = row.bidSecurity && typeof row.bidSecurity === 'object' ? row.bidSecurity : null;
+  let bank = '';
+  let branch = '';
+  let pivNo = '';
+
+  if (bs) {
+    if (bs.type === 'PIV') {
+      bank = '';
+      branch = '';
+      pivNo = String(bs.pivNo || '').trim();
+    } else if (bs.type === 'Bank' || bs.bank) {
+      const rawBank = String(bs.bank || '').trim();
+      bank = rawBank === 'Other' ? String(bs.customBank || 'Other').trim() : rawBank;
+      branch = String(bs.branch || '').trim();
+    }
+  } else {
+    bank = String(row.bank || row.bidBondBank || '').trim();
+    branch = String(row.branch || row.bidBondBranch || '').trim();
+  }
+
+  // 3. Bond No.
+  const rawBondNo =
+    row.bondNo ||
+    row.bidBondNo ||
+    row.bidBondNumber ||
+    (row.values && row.values.bondNo) ||
+    '';
+  const bidBondNumber = String(rawBondNo).trim() || (pivNo ? `PIV: ${pivNo}` : '');
+
+  // 4. Expiry Date
+  const rawExpiry =
+    row.bidBondExpireOn ||
+    row.expireOn ||
+    row.bidBondExpiry ||
+    row.expiryDate ||
+    '';
+  const expiryDate = normalizeIsoDate(rawExpiry);
+
+  return {
+    bidderId,
+    bidderName,
+    bidderAddress,
+    bidBondNumber,
+    bank,
+    branch,
+    expiryDate,
+    bidBondAmount: sheetBidSecurityAmount ? String(sheetBidSecurityAmount).trim() : '',
+    pivNo,
+    hasRealName
+  };
+};

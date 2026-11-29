@@ -23,6 +23,7 @@ import { FormActionBar } from '../../components/shared/FormBottomArea';
 import { BecEmailLogCard } from '../../components/records/BecEmailLogCard';
 import { BecMemberPicker, MemberSlot } from '../../components/ui/BecMemberPicker';
 import { buildEdlEmail, validateEdlEmail, getEdlDomain } from '../../utils/edlEmailHelper';
+import { mapSheetBidderToBidBond } from '../../utils/mapSheetBidderToBidBond';
 import {
   getOpeningSheetForCategory,
   getOpeningSheetSidebarUrl,
@@ -729,58 +730,123 @@ export function Clerk1TenderFormPage() {
     }
   };
 
+  const mergeSheetBiddersIntoBidBonds = useCallback(
+    (rawBidders: any[], sheetBidSecurityAmount?: string) => {
+      setBidBonds((prevBonds) => {
+        const existingMap = new Map<string, BidBondItem>();
+        const manualBonds: BidBondItem[] = [];
+
+        prevBonds.forEach((bond) => {
+          if (bond.source === 'manual') {
+            manualBonds.push(bond);
+          } else if (bond.bidderId) {
+            existingMap.set(bond.bidderId, bond);
+          }
+        });
+
+        const seenIds = new Set<string>();
+        const syncedSheetBonds: BidBondItem[] = rawBidders.map((sb, idx) => {
+          const mapped = mapSheetBidderToBidBond(sb, idx, sheetBidSecurityAmount);
+          seenIds.add(mapped.bidderId);
+          const existing = existingMap.get(mapped.bidderId);
+
+          if (existing) {
+            const edits = (existing as any).manualEdits || {};
+            return {
+              ...existing,
+              bidderName: edits.bidderName ? existing.bidderName : mapped.bidderName,
+              bidderAddress: edits.bidderAddress ? existing.bidderAddress : mapped.bidderAddress,
+              bidBondNumber: edits.bidBondNumber ? existing.bidBondNumber : mapped.bidBondNumber,
+              bank: edits.bank ? existing.bank : mapped.bank,
+              branch: edits.branch ? existing.branch : mapped.branch,
+              expiryDate: edits.expiryDate ? existing.expiryDate : mapped.expiryDate,
+              source: 'opening-sheet',
+              removedFromSheet: false
+            } as BidBondItem;
+          }
+
+          return {
+            bidderId: mapped.bidderId,
+            bidderName: mapped.bidderName,
+            bidderAddress: mapped.bidderAddress,
+            bidBondNumber: mapped.bidBondNumber,
+            bank: mapped.bank,
+            branch: mapped.branch,
+            expiryDate: mapped.expiryDate,
+            source: 'opening-sheet',
+            verification: {
+              status: 'pending',
+              remark: ''
+            }
+          };
+        });
+
+        // Keep removed sheet rows only if they have manual data
+        const removedWithData: BidBondItem[] = [];
+        existingMap.forEach((bond, bId) => {
+          if (!seenIds.has(bId)) {
+            const hasManual =
+              Boolean((bond as any).manualEdits && Object.values((bond as any).manualEdits).some(Boolean)) ||
+              Boolean(bond.bidBondNumber || bond.bank || bond.branch || bond.expiryDate);
+            if (hasManual) {
+              removedWithData.push({ ...bond, removedFromSheet: true } as BidBondItem);
+            }
+          }
+        });
+
+        return [...syncedSheetBonds, ...removedWithData, ...manualBonds];
+      });
+    },
+    []
+  );
+
+  const [syncingSheet, setSyncingSheet] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+
+  const syncFromOpeningSheet = useCallback(
+    async (showToast = false) => {
+      if (!id) return;
+      setSyncingSheet(true);
+      try {
+        const res = await apiFetch(`/api/opening-sheets/tender/${id}`);
+        if (res.ok) {
+          const sheet = await res.json();
+          const bidders = Array.isArray(sheet?.bidders) ? sheet.bidders : [];
+          if (bidders.length > 0) {
+            mergeSheetBiddersIntoBidBonds(bidders, sheet?.bidSecurityAmount || '');
+            if (showToast) {
+              setSyncMessage(`Updated ${bidders.length} bidder${bidders.length === 1 ? '' : 's'} from the opening sheet`);
+              setTimeout(() => setSyncMessage(null), 4000);
+            }
+          } else if (showToast) {
+            setSyncMessage('No bidders found in the saved opening sheet');
+            setTimeout(() => setSyncMessage(null), 4000);
+          }
+        }
+      } catch {
+        // ignore network errors during background sync
+      } finally {
+        setSyncingSheet(false);
+      }
+    },
+    [id, mergeSheetBiddersIntoBidBonds]
+  );
+
+  useEffect(() => {
+    if (!isEdit || !id) return;
+    syncFromOpeningSheet(false);
+    const onFocus = () => syncFromOpeningSheet(false);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [isEdit, id, syncFromOpeningSheet]);
+
   // Sync bid bonds array with opening sheet bidders
   // Stable ID linking: opening sheet bidderId <-> bidBonds bidderId
   useEffect(() => {
     if (isLoading) return;
-
-    setBidBonds(prevBonds => {
-      // Index existing bonds by bidderId
-      const existingMap = new Map<string, BidBondItem>();
-      const manualBonds: BidBondItem[] = [];
-
-      prevBonds.forEach(bond => {
-        if (bond.source === 'manual') {
-          manualBonds.push(bond);
-        } else if (bond.bidderId) {
-          existingMap.set(bond.bidderId, bond);
-        }
-      });
-
-      // Construct synced bonds for current opening sheet bidders
-      const syncedSheetBonds: BidBondItem[] = sheetBidders.map((sb, idx) => {
-        const id = sb.bidderId || `bidder_${Date.now()}_${idx}`;
-        const existing = existingMap.get(id);
-
-        if (existing) {
-          return {
-            ...existing,
-            bidderName: sb.name || `Bidder ${idx + 1}`,
-            bidderAddress: sb.address || '',
-            source: 'opening-sheet'
-          };
-        }
-
-        // New bidder added to opening sheet
-        return {
-          bidderId: id,
-          bidderName: sb.name || `Bidder ${idx + 1}`,
-          bidderAddress: sb.address || '',
-          bidBondNumber: '',
-          bank: '',
-          branch: '',
-          expiryDate: '',
-          source: 'opening-sheet',
-          verification: {
-            status: 'pending',
-            remark: ''
-          }
-        };
-      });
-
-      return [...syncedSheetBonds, ...manualBonds];
-    });
-  }, [sheetBidders, isLoading]);
+    if (sheetBidders.length === 0) return;
+    mergeSheetBiddersIntoBidBonds(sheetBidders);
+  }, [sheetBidders, isLoading, mergeSheetBiddersIntoBidBonds]);
 
   // Serialize form state for reliable dirty detection without false positives on load
   const getFormStateSnapshot = useCallback(() => {
@@ -2310,6 +2376,24 @@ export function Clerk1TenderFormPage() {
         {/* ═══════════════════════════════════════════════════════════
             SECTION 4: BID BOND (One per bidder, synced with opening sheet)
             ═══════════════════════════════════════════════════════════ */}
+        {isEdit && id && !isReadOnlyStage && (
+          <div className="flex items-center justify-end gap-2 mb-2">
+            {syncMessage && (
+              <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">
+                {syncMessage}
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={syncingSheet}
+              onClick={() => syncFromOpeningSheet(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncingSheet ? 'animate-spin' : ''}`} />
+              {syncingSheet ? 'Syncing...' : 'Sync from opening sheet'}
+            </button>
+          </div>
+        )}
         <BidBondTabs
           bidBonds={bidBonds}
           onChange={setBidBonds}
