@@ -71,23 +71,9 @@ function buildPolesSupplyDocx(data) {
 
   paragraphs.push(new Paragraph({ spacing: { before: 60, after: 60 } }));
 
-  // 3. 13-Column Table Setup (Total = 15138 DXA)
-  // Col 0: Offer No (680 dxa ~4.5%)
-  // Col 1: NAME & ADDRESS OF THE BIDDER (2878 dxa ~19%)
-  // Col 2: Duplicate (755 dxa ~5%)
-  // Col 3: Unit Price in Figures (1440 dxa ~9.5%)
-  // Col 4: Unit Price in words (1440 dxa ~9.5%)
-  // Col 5: Total Amount Without VAT (1440 dxa ~9.5%)
-  // Col 6: Total VAT Component (1360 dxa ~9%)
-  // Col 7: Total Amount with VAT (1440 dxa ~9.5%)
-  // Col 8: Bank/PIV (755 dxa ~5%)
-  // Col 9: Bond No. (835 dxa ~5.5%)
-  // Col 10: Bid Bond Expired on (835 dxa ~5.5%)
-  // Col 11: No of Pages (605 dxa ~4%)
-  // Col 12: Remarks (1475 dxa ~9%)
-  // Sum = 680 + 2878 + 755 + 1440 + 1440 + 1440 + 1360 + 1440 + 755 + 835 + 835 + 605 + 1475 = 15138 DXA
+  // 3. 14-Column Table Setup (Total = 15138 DXA)
   const colDxa = [
-    680, 2878, 755, 1440, 1440, 1440, 1360, 1440, 755, 835, 835, 605, 1475
+    680, 2498, 755, 1365, 1365, 1365, 1360, 1365, 680, 755, 835, 835, 605, 1475
   ];
 
   const bidSecurityAmt = data.bidSecurityAmount || 'Rs.815,000.00';
@@ -115,22 +101,23 @@ function buildPolesSupplyDocx(data) {
     makeSpannedHeader(6, 'Total VAT Component Rs.'),
     makeSpannedHeader(7, 'Total Amount with VAT Rs. (with transport, loading & unloading cost)'),
     textCell(`Value of the Bid Security ${bidSecurityAmt}`, {
-      width: colDxa[8] + colDxa[9] + colDxa[10],
-      columnSpan: 3,
+      width: colDxa[8] + colDxa[9] + colDxa[10] + colDxa[11],
+      columnSpan: 4,
       bold: true,
       font: fontName,
       size: headerSize,
       alignment: AlignmentType.CENTER,
       spacing: { before: 30, after: 30 }
     }),
-    makeSpannedHeader(11, 'No of Pages'),
-    makeSpannedHeader(12, 'Remarks')
+    makeSpannedHeader(12, 'No of Pages'),
+    makeSpannedHeader(13, 'Remarks')
   ];
 
   const headerRow2 = [
     textCell('Bank/PIV', { width: colDxa[8], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }),
-    textCell('Bond No.', { width: colDxa[9], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }),
-    textCell('Bid Bond Expired on', { width: colDxa[10], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } })
+    textCell('Branch', { width: colDxa[9], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }),
+    textCell('Bond No.', { width: colDxa[10], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }),
+    textCell('Bid Bond Expired on', { width: colDxa[11], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } })
   ];
 
   const tableRows = [
@@ -187,29 +174,36 @@ function buildPolesSupplyDocx(data) {
         alignment: AlignmentType.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
-      textCell(bData?.bondNo || '', {
+      textCell(bData?.bidSecurity?.type === 'piv' ? '' : (bData?.bidSecurity?.branch || bData?.branch || ''), {
         width: colDxa[9],
         font: fontName,
         size: 14,
         alignment: AlignmentType.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
-      textCell(bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || '', {
+      textCell(bData?.bondNo || '', {
         width: colDxa[10],
         font: fontName,
         size: 14,
         alignment: AlignmentType.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
-      textCell(bData?.noOfPages !== undefined ? String(bData.noOfPages) : '', {
+      textCell(bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || '', {
         width: colDxa[11],
         font: fontName,
         size: 14,
         alignment: AlignmentType.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
-      textCell(bData?.remarks || '', {
+      textCell(bData?.noOfPages !== undefined ? String(bData.noOfPages) : '', {
         width: colDxa[12],
+        font: fontName,
+        size: 14,
+        alignment: AlignmentType.CENTER,
+        spacing: { before: rowPad, after: rowPad }
+      }),
+      textCell(bData?.remarks || '', {
+        width: colDxa[13],
         font: fontName,
         size: 14,
         spacing: { before: rowPad, after: rowPad }

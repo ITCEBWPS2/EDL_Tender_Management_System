@@ -961,6 +961,10 @@ export function OpeningSheetEditor({
       const v = bidder.duplicateReceived ?? bidder.duplicate;
       return normalizeDuplicateValue(v);
     }
+    if (fieldKey === 'branch') {
+      if (bidder.bidSecurity?.type === 'piv') return '';
+      return String(bidder.bidSecurity?.branch || bidder.branch || bidder.values?.branch || '');
+    }
     if (fieldKey === 'remarks') {
       return String(bidder.remarks || bidder.remaks || '');
     }
@@ -1178,6 +1182,9 @@ export function OpeningSheetEditor({
     const b = { ...(updated[index] || {}) };
     if (!b.values) b.values = {};
     b.bidSecurity = nextBidSecurity;
+    const branchVal = nextBidSecurity.type === 'bank' ? nextBidSecurity.branch : '';
+    b.branch = branchVal;
+    b.values.branch = branchVal;
     b.values[fieldKey] = printedText;
     (b as any)[fieldKey] = printedText;
     b.bankPiv = printedText;
@@ -1908,19 +1915,20 @@ export function OpeningSheetEditor({
                 <thead>
                   <tr style={{ height: '30px' }}>
                     <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Offer No</th>
-                    <th rowSpan={2} style={{ width: '19.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">NAME & ADDRESS OF THE BIDDER</th>
+                    <th rowSpan={2} style={{ width: '16.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">NAME & ADDRESS OF THE BIDDER</th>
                     <th rowSpan={2} style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Duplicate</th>
-                    <th rowSpan={2} style={{ width: '9.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost)</th>
-                    <th rowSpan={2} style={{ width: '9.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Unit Price per Pole in words (with transport, loading & unloading cost)</th>
-                    <th rowSpan={2} style={{ width: '9.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Amount Without VAT Rs. (with transport, loading & unloading cost)</th>
+                    <th rowSpan={2} style={{ width: '9.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost)</th>
+                    <th rowSpan={2} style={{ width: '9.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Unit Price per Pole in words (with transport, loading & unloading cost)</th>
+                    <th rowSpan={2} style={{ width: '9.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Amount Without VAT Rs. (with transport, loading & unloading cost)</th>
                     <th rowSpan={2} style={{ width: '9.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total VAT Component Rs.</th>
-                    <th rowSpan={2} style={{ width: '9.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Amount with VAT Rs. (with transport, loading & unloading cost)</th>
-                    <th colSpan={3} style={{ width: '16.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Value of the Bid Security {formatAmount(formData.bidSecurityAmount || 'Rs.815,000.00')}</th>
+                    <th rowSpan={2} style={{ width: '9.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Amount with VAT Rs. (with transport, loading & unloading cost)</th>
+                    <th colSpan={4} style={{ width: '20.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Value of the Bid Security {formatAmount(formData.bidSecurityAmount || 'Rs.815,000.00')}</th>
                     <th rowSpan={2} style={{ width: '4.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">No of Pages</th>
-                    <th rowSpan={2} style={{ width: '9.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Remarks</th>
+                    <th rowSpan={2} style={{ width: '9.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Remarks</th>
                   </tr>
                   <tr style={{ height: '22px' }}>
-                    <th style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bank/PIV</th>
+                    <th style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bank/PIV</th>
+                    <th style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Branch</th>
                     <th style={{ width: '5.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bond No.</th>
                     <th style={{ width: '5.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bid Bond Expired on</th>
                   </tr>
@@ -1946,6 +1954,7 @@ export function OpeningSheetEditor({
                         <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{formatAmount(getBidderFieldValue(bidder, 'totalVat'))}</td>
                         <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{formatAmount(getBidderFieldValue(bidder, 'totalWithVat'))}</td>
                         <td style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="text-center font-normal align-middle">{getBidderFieldValue(bidder, 'bankPiv')}</td>
+                        <td style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="text-center font-normal align-middle">{getBidderFieldValue(bidder, 'branch')}</td>
                         <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{getBidderFieldValue(bidder, 'bondNo')}</td>
                         <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{getBidderFieldValue(bidder, 'bidBondExpiredOn')}</td>
                         <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{getBidderFieldValue(bidder, 'noOfPages')}</td>
@@ -2063,10 +2072,10 @@ export function OpeningSheetEditor({
                 <thead>
                   <tr style={{ height: '22px' }}>
                     <th rowSpan={2} style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">OFFER<br/>NO</th>
-                    <th rowSpan={2} style={{ width: '20.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">NAME & ADDRESS OF THE BIDDER</th>
+                    <th rowSpan={2} style={{ width: '18.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">NAME & ADDRESS OF THE BIDDER</th>
                     <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">DUPLICATE<br/>RECEIVED</th>
-                    <th colSpan={3} style={{ width: '25.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">BID PRICES</th>
-                    <th colSpan={3} style={{ width: '27.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                    <th colSpan={3} style={{ width: '23.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">BID PRICES</th>
+                    <th colSpan={4} style={{ width: '31.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">
                       {formData.bidSecurityAmount && formData.bidSecurityAmount.trim()
                         ? `VALUE OF THE BID SECURITY ${formatAmount(formData.bidSecurityAmount.trim())}`
                         : 'VALUE OF THE BID SECURITY'}
@@ -2076,11 +2085,12 @@ export function OpeningSheetEditor({
                   </tr>
                   <tr style={{ height: '22px' }}>
                     <th style={{ width: '3.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Lot<br/>No.</th>
-                    <th style={{ width: '11.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price<br/>(Excluding VAT)</th>
-                    <th style={{ width: '11.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price<br/>(Including VAT)</th>
-                    <th style={{ width: '8.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">BANK / PIV</th>
-                    <th style={{ width: '10.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">BOND NO:</th>
-                    <th style={{ width: '9.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">BID BOND<br/>EXPIERED ON</th>
+                    <th style={{ width: '10.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price<br/>(Excluding VAT)</th>
+                    <th style={{ width: '10.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price<br/>(Including VAT)</th>
+                    <th style={{ width: '6.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">BANK / PIV</th>
+                    <th style={{ width: '8.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Branch</th>
+                    <th style={{ width: '8.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">BOND NO:</th>
+                    <th style={{ width: '8.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">BID BOND<br/>EXPIERED ON</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2116,6 +2126,7 @@ export function OpeningSheetEditor({
                           <td className="p-0.5 text-right align-middle text-[9px]" style={{ border: '1px solid #000' }}>{isFirstLot && bidder ? formatAmount(getBidderFieldValue(bidder, 'priceExclVat')) : ''}</td>
                           <td className="p-0.5 text-right align-middle text-[9px]" style={{ border: '1px solid #000' }}>{isFirstLot && bidder ? formatAmount(getBidderFieldValue(bidder, 'priceInclVat')) : ''}</td>
                           <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{isFirstLot && bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{isFirstLot && bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
                           <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{isFirstLot && bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
                           <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{isFirstLot && bidder ? getBidderFieldValue(bidder, 'bidBondExpieredOn') : ''}</td>
                           {isFirstLot && (
@@ -2241,18 +2252,19 @@ export function OpeningSheetEditor({
                 <thead>
                   <tr style={{ height: '22px' }}>
                     <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">OFFER<br/>NO</th>
-                    <th rowSpan={2} style={{ width: '18.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">NAME & ADDRESS OF<br/>THE BIDDER</th>
-                    <th rowSpan={2} style={{ width: '15.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Item Description</th>
+                    <th rowSpan={2} style={{ width: '16.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">NAME & ADDRESS OF<br/>THE BIDDER</th>
+                    <th rowSpan={2} style={{ width: '13.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Item Description</th>
                     <th rowSpan={2} style={{ width: '5.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Qty</th>
-                    <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">UNIT PRICE<br/>WITHOUT<br/>VAT Rs.</th>
-                    <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">TOTAL PRICE<br/>WITHOUT<br/>VAT Rs.</th>
-                    <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">TOTAL VAT<br/>Rs.</th>
-                    <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">TOTAL PRICE<br/>WITH VAT<br/>Rs.</th>
-                    <th colSpan={3} style={{ width: '20.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">VALUE OF THE BID SECURITY {formatAmount(formData.bidSecurityAmount || '20,000/-')}</th>
+                    <th rowSpan={2} style={{ width: '7.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">UNIT PRICE<br/>WITHOUT<br/>VAT Rs.</th>
+                    <th rowSpan={2} style={{ width: '7.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">TOTAL PRICE<br/>WITHOUT<br/>VAT Rs.</th>
+                    <th rowSpan={2} style={{ width: '6.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">TOTAL VAT<br/>Rs.</th>
+                    <th rowSpan={2} style={{ width: '7.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">TOTAL PRICE<br/>WITH VAT<br/>Rs.</th>
+                    <th colSpan={4} style={{ width: '25.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">VALUE OF THE BID SECURITY {formatAmount(formData.bidSecurityAmount || '20,000/-')}</th>
                     <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">REMAKS</th>
                   </tr>
                   <tr style={{ height: '22px' }}>
                     <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">BANK /<br/>PIV</th>
+                    <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Branch</th>
                     <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">BOND<br/>NO:</th>
                     <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">BID BOND<br/>EXPIERED ON</th>
                   </tr>
@@ -2290,6 +2302,7 @@ export function OpeningSheetEditor({
                             {iIdx === 0 && (
                               <>
                                 <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
                                 <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
                                 <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bidBondExpieredOn') : ''}</td>
                                 <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-1 text-left align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
@@ -2422,20 +2435,20 @@ export function OpeningSheetEditor({
               >
                 <thead>
                   <tr style={{ height: '20px' }}>
-                    <th rowSpan={2} style={{ width: '13.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">NAME & ADDRESS OF<br/>THE BIDDER</th>
-                    <th rowSpan={2} style={{ width: '4.8%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">DUPLICATE<br/>RECEIVED</th>
-                    <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold"></th>
-                    <th colSpan={2} style={{ width: '7.8%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">No. of employees to be employed</th>
-                    <th colSpan={2} style={{ width: '10.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">Rate per day per 1 employee</th>
+                    <th rowSpan={2} style={{ width: '12.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">NAME & ADDRESS OF<br/>THE BIDDER</th>
+                    <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">DUPLICATE<br/>RECEIVED</th>
+                    <th rowSpan={2} style={{ width: '7.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold"></th>
+                    <th colSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">No. of employees to be employed</th>
+                    <th colSpan={2} style={{ width: '10.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">Rate per day per 1 employee</th>
                     <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">No of Days<br/>per month</th>
-                    <th rowSpan={2} style={{ width: '6.8%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Price per month<br/>(Excluding VAT)<br/>(d)=a x c</th>
-                    <th rowSpan={2} style={{ width: '7.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Price for Materials<br/>and equipment per month<br/>(Excluding VAT) ( e )</th>
-                    <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Price for Janitorial<br/>Services (including expenses<br/>of materials & employees)<br/>per month (Excluding<br/>VAT) (f) = d+e</th>
-                    <th rowSpan={2} style={{ width: '5.2%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total VAT<br/>Component<br/>per month (g)</th>
-                    <th rowSpan={2} style={{ width: '7.2%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Price per Year<br/>with VAT in SL Rupees<br/>I=(f+g)x12</th>
-                    <th colSpan={3} style={{ width: '14.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">Value of Bid Security {formatAmount(formData.bidSecurityAmount || 'Rs.50,000.00')}</th>
-                    <th rowSpan={2} style={{ width: '4.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">No of Pages</th>
-                    <th rowSpan={2} style={{ width: '4.7%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">REMAKS</th>
+                    <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Price per month<br/>(Excluding VAT)<br/>(d)=a x c</th>
+                    <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Price for Materials<br/>and equipment per month<br/>(Excluding VAT) ( e )</th>
+                    <th rowSpan={2} style={{ width: '7.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Price for Janitorial<br/>Services (including expenses<br/>of materials & employees)<br/>per month (Excluding<br/>VAT) (f) = d+e</th>
+                    <th rowSpan={2} style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total VAT<br/>Component<br/>per month (g)</th>
+                    <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Price per Year<br/>with VAT in SL Rupees<br/>I=(f+g)x12</th>
+                    <th colSpan={4} style={{ width: '15.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">Value of Bid Security {formatAmount(formData.bidSecurityAmount || 'Rs.50,000.00')}</th>
+                    <th rowSpan={2} style={{ width: '3.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">No of Pages</th>
+                    <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">REMAKS</th>
                   </tr>
                   <tr style={{ height: '22px' }}>
                     <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Janitors</th>
@@ -2443,6 +2456,7 @@ export function OpeningSheetEditor({
                     <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">With<br/>commission</th>
                     <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Without<br/>commission</th>
                     <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bank/PIV</th>
+                    <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Branch</th>
                     <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bond No.</th>
                     <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bid Bond<br/>Expired Date</th>
                   </tr>
@@ -2484,6 +2498,7 @@ export function OpeningSheetEditor({
                             {lIdx === 0 && (
                               <>
                                 <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                                <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
                                 <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
                                 <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bidBondExpiredDate') : ''}</td>
                                 <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}</td>
@@ -2603,24 +2618,25 @@ export function OpeningSheetEditor({
                 <thead>
                   <tr style={{ height: '20px' }}>
                     <th rowSpan={2} style={{ width: '3.4%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">OFFER<br/>NO</th>
-                    <th rowSpan={2} style={{ width: '12.6%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">NAME & ADDRESS OF<br/>THE BIDDER</th>
-                    <th rowSpan={2} style={{ width: '4.8%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">DUPLICATE<br/>RECEIVED</th>
-                    <th rowSpan={2} style={{ width: '11.6%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Description</th>
-                    <th rowSpan={2} style={{ width: '5.2%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price Per 12 hr<br/>shift (with<br/>commission)(b)</th>
-                    <th rowSpan={2} style={{ width: '5.2%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price Per<br/>12 hr<br/>shift (c)</th>
-                    <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">EPF<br/>(Paid to<br/>employee)(d)</th>
-                    <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">ETF<br/>(Paid to<br/>employee)(e)</th>
-                    <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">EPF<br/>(Paid from<br/>shift)(f)</th>
-                    <th rowSpan={2} style={{ width: '5.2%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price Per 12 hr<br/>shift (Including<br/>EPF)(c-f)</th>
-                    <th rowSpan={2} style={{ width: '6.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Commission for<br/>12 hrs shift<br/>(per 1 day)<br/>(b-(c+d+e))</th>
-                    <th rowSpan={2} style={{ width: '5.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Cost<br/>excluding<br/>VAT</th>
-                    <th rowSpan={2} style={{ width: '4.7%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">VAT<br/>Component</th>
-                    <th colSpan={3} style={{ width: '15.8%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">VALUE OF THE BID SECURITY {formatAmount(formData.bidSecurityAmount || 'RS.70,000.00')}</th>
+                    <th rowSpan={2} style={{ width: '11.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">NAME & ADDRESS OF<br/>THE BIDDER</th>
+                    <th rowSpan={2} style={{ width: '4.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">DUPLICATE<br/>RECEIVED</th>
+                    <th rowSpan={2} style={{ width: '10.6%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Description</th>
+                    <th rowSpan={2} style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price Per 12 hr<br/>shift (with<br/>commission)(b)</th>
+                    <th rowSpan={2} style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price Per<br/>12 hr<br/>shift (c)</th>
+                    <th rowSpan={2} style={{ width: '4.4%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">EPF<br/>(Paid to<br/>employee)(d)</th>
+                    <th rowSpan={2} style={{ width: '4.4%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">ETF<br/>(Paid to<br/>employee)(e)</th>
+                    <th rowSpan={2} style={{ width: '4.4%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">EPF<br/>(Paid from<br/>shift)(f)</th>
+                    <th rowSpan={2} style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Price Per 12 hr<br/>shift (Including<br/>EPF)(c-f)</th>
+                    <th rowSpan={2} style={{ width: '5.6%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Commission for<br/>12 hrs shift<br/>(per 1 day)<br/>(b-(c+d+e))</th>
+                    <th rowSpan={2} style={{ width: '5.3%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Total Cost<br/>excluding<br/>VAT</th>
+                    <th rowSpan={2} style={{ width: '4.6%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">VAT<br/>Component</th>
+                    <th colSpan={4} style={{ width: '18.3%', border: '1px solid #000' }} className="p-0.5 text-center font-bold bg-slate-50/50">VALUE OF THE BID SECURITY {formatAmount(formData.bidSecurityAmount || 'RS.70,000.00')}</th>
                     <th rowSpan={2} style={{ width: '3.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold uppercase">NO OF<br/>PAGES</th>
                     <th rowSpan={2} style={{ width: '5.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Remaks</th>
                   </tr>
                   <tr style={{ height: '22px' }}>
                     <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bank /<br/>PIV</th>
+                    <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Branch</th>
                     <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bond<br/>No:</th>
                     <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bid Bond<br/>Expired On</th>
                   </tr>
@@ -2652,6 +2668,7 @@ export function OpeningSheetEditor({
                             <td key={c} style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]"></td>
                           ))}
                           <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                          <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
                           <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
                           <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bidBondExpiredOn') : ''}</td>
                           <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}</td>
@@ -2770,14 +2787,14 @@ export function OpeningSheetEditor({
                 <thead>
                   <tr style={{ height: '22px' }}>
                     <th rowSpan={2} style={{ width: '4.2%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">OFFER<br/>NO</th>
-                    <th rowSpan={2} style={{ width: '15%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">NAME & ADDRESS OF<br/>THE BIDDER</th>
-                    <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">DUPLICATE<br/>RECEIVED</th>
-                    <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">CAPITAL<br/>COST (CC)</th>
-                    <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">RUNNING<br/>COST (RC)</th>
-                    <th rowSpan={2} style={{ width: '6.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">FUEL<br/>ECONOMY<br/>( e )</th>
-                    <th rowSpan={2} style={{ width: '7.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BID PRICES<br/>PER.(2000KM)</th>
-                    <th colSpan={3} style={{ width: '20.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase bg-slate-50/50">DETAILS OF THE VEHICLE</th>
-                    <th colSpan={3} style={{ width: '21.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase bg-slate-50/50">VALUE OF THE BID SECURITY {formatAmount(formData.bidSecurityAmount || '5,000/-')}</th>
+                    <th rowSpan={2} style={{ width: '13.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">NAME & ADDRESS OF<br/>THE BIDDER</th>
+                    <th rowSpan={2} style={{ width: '6.0%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">DUPLICATE<br/>RECEIVED</th>
+                    <th rowSpan={2} style={{ width: '6.0%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">CAPITAL<br/>COST (CC)</th>
+                    <th rowSpan={2} style={{ width: '6.0%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">RUNNING<br/>COST (RC)</th>
+                    <th rowSpan={2} style={{ width: '6.0%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">FUEL<br/>ECONOMY<br/>( e )</th>
+                    <th rowSpan={2} style={{ width: '7.0%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BID PRICES<br/>PER.(2000KM)</th>
+                    <th colSpan={3} style={{ width: '19.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase bg-slate-50/50">DETAILS OF THE VEHICLE</th>
+                    <th colSpan={4} style={{ width: '26.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase bg-slate-50/50">VALUE OF THE BID SECURITY {formatAmount(formData.bidSecurityAmount || '5,000/-')}</th>
                     <th rowSpan={2} style={{ width: '5.3%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">NO OF<br/>PAGES</th>
                   </tr>
                   <tr style={{ height: '24px' }}>
@@ -2785,6 +2802,7 @@ export function OpeningSheetEditor({
                     <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">YEAR OF<br/>REGISTRA.</th>
                     <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">VEHICLE<br/>TYPE</th>
                     <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BANK /<br/>PIV</th>
+                    <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">Branch</th>
                     <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BOND<br/>NO:</th>
                     <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BID BOND<br/>EXPIERD ON</th>
                   </tr>
@@ -2812,6 +2830,7 @@ export function OpeningSheetEditor({
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'yearOfRegistra') : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'vehicleType') : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'bidBondExpierdOn') : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}</td>
@@ -3004,12 +3023,12 @@ export function OpeningSheetEditor({
                 className="w-full px-3 py-2 text-sm bg-white border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] font-medium text-slate-800 disabled:bg-slate-100 disabled:cursor-not-allowed"
               >
                 <option value="building_rental">Building Rental (4 Columns, Standard Top Block)</option>
-                <option value="vehicle_hiring">Vehicle Hiring (14 Columns Grouped, BOC Officials & Receipt Block)</option>
-                <option value="security_services">Security Services (18 Columns, 2-Row Bidder Blocks & BOC Officials)</option>
-                <option value="janitorial_services">Janitorial Services (17 Columns, 7-Row Bidder Blocks & BOC Officials)</option>
-                <option value="materials_supply">Materials Supply (12 Columns, Item Rows & BOC Officials)</option>
-                <option value="lot_wise_bids">Lot-wise Bids (Unserviceable Items) (11 Columns, Lot Rows & BOC Officials)</option>
-                <option value="poles_supply">Poles Supply (13 Columns, Bidder Rows & BOC Officials)</option>
+                <option value="vehicle_hiring">Vehicle Hiring (15 Columns Grouped, BOC Officials & Receipt Block)</option>
+                <option value="security_services">Security Services (19 Columns, 2-Row Bidder Blocks & BOC Officials)</option>
+                <option value="janitorial_services">Janitorial Services (18 Columns, 7-Row Bidder Blocks & BOC Officials)</option>
+                <option value="materials_supply">Materials Supply (13 Columns, Item Rows & BOC Officials)</option>
+                <option value="lot_wise_bids">Lot-wise Bids (Unserviceable Items) (12 Columns, Lot Rows & BOC Officials)</option>
+                <option value="poles_supply">Poles Supply (14 Columns, Bidder Rows & BOC Officials)</option>
                 <option value="civil_boq_numbered">Civil - Bill of Quantities (Bidder No. columns)</option>
                 <option value="civil_boq_named">Civil - Bill of Quantities (Bidder&apos;s Name &amp; Address)</option>
               </select>
@@ -3019,15 +3038,15 @@ export function OpeningSheetEditor({
                   : (isCivilNamed
                     ? 'Civil BOQ (Named): Landscape schedule with Bidder Name & Address columns, Contingencies, VAT & tall Remarks.'
                     : (isPoles
-                  ? 'Poles supply template with 13 columns (Offer No, Name & Address, Duplicate, Unit Price in figures & words, Total without VAT, Total VAT, Total with VAT, Value of Bid Security with 3 sub-columns, No of Pages, Remarks), tall bidder rows, BOC officials, and receipt block.'
+                  ? 'Poles supply template with 14 columns (Offer No, Name & Address, Duplicate, Unit Price in figures & words, Total without VAT, Total VAT, Total with VAT, Value of Bid Security with 4 sub-columns, No of Pages, Remarks), tall bidder rows, BOC officials, and receipt block.'
                   : (isLotWise
-                    ? 'Lot-wise bids template with 11 columns, multi-lot bidder blocks (each lot 1..N has separate prices and bid security), BOC officials, and receipt block.'
+                    ? 'Lot-wise bids template with 12 columns, multi-lot bidder blocks (each lot 1..N has separate prices and bid security), BOC officials, and receipt block.'
                     : (isMaterials
-                      ? 'Materials supply template with 12 columns, material item rows, bid security group header, BOC officials, and receipt block.'
+                      ? 'Materials supply template with 13 columns, material item rows, bid security group header, BOC officials, and receipt block.'
                       : (isJanitorial
-                        ? 'Janitorial services template with 17 columns, 7-row bidder blocks (locations + total), BOC officials, and receipt block.'
+                        ? 'Janitorial services template with 18 columns, 7-row bidder blocks (locations + total), BOC officials, and receipt block.'
                         : (isSecurity
-                          ? 'Security services template with 18 columns, two-row bidder blocks, BOC officials, and receipt block.'
+                          ? 'Security services template with 19 columns, two-row bidder blocks, BOC officials, and receipt block.'
                           : (isVehicle
                             ? 'Vehicle hiring template with two-level grouped headers, BOC officials, and receipt block.'
                             : 'Standard building rental template with customizable columns and committee block.')))))))}
@@ -3281,7 +3300,7 @@ export function OpeningSheetEditor({
                     placeholder="Rs.815,000.00"
                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
                   />
-                  <p className="text-[10.5px] text-slate-500">Group header columns 9–11</p>
+                  <p className="text-[10.5px] text-slate-500">Group header columns 9–12</p>
                 </div>
               </div>
             )}
@@ -3296,7 +3315,7 @@ export function OpeningSheetEditor({
                     placeholder="20,000/-"
                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
                   />
-                  <p className="text-[10.5px] text-slate-500">Group header columns 9–11</p>
+                  <p className="text-[10.5px] text-slate-500">Group header columns 9–12</p>
                 </div>
 
                 {/* Items List Editor */}
@@ -3385,7 +3404,7 @@ export function OpeningSheetEditor({
                     placeholder="e.g. Rs. 50,000/- (leave blank if none)"
                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
                   />
-                  <p className="text-[10.5px] text-slate-500">Group header columns 7–9</p>
+                  <p className="text-[10.5px] text-slate-500">Group header columns 7–10</p>
                 </div>
 
                 {/* Number of Lots per Bidder Block */}
@@ -3450,7 +3469,7 @@ export function OpeningSheetEditor({
                     placeholder="Rs.50,000.00"
                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
                   />
-                  <p className="text-[10.5px] text-slate-500">Displayed in group header columns 13–15</p>
+                  <p className="text-[10.5px] text-slate-500">Displayed in group header columns 13–16</p>
                 </div>
 
                 <div className="space-y-1">
@@ -3547,7 +3566,7 @@ export function OpeningSheetEditor({
                     placeholder="RS.70,000.00"
                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
                   />
-                  <p className="text-[10.5px] text-slate-500">Displayed in group header columns 14–16</p>
+                  <p className="text-[10.5px] text-slate-500">Displayed in group header columns 14–17</p>
                 </div>
 
                 <div className="space-y-1">
@@ -3584,7 +3603,7 @@ export function OpeningSheetEditor({
                     placeholder="5,000/-"
                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
                   />
-                  <p className="text-[10.5px] text-slate-500">Displayed in group header #11-13</p>
+                  <p className="text-[10.5px] text-slate-500">Displayed in group header #11-14</p>
                 </div>
               </div>
             )}
@@ -3786,6 +3805,7 @@ export function OpeningSheetEditor({
                                     <BankPivInput
                                       legacyText={val}
                                       bidSecurity={bidder.bidSecurity}
+                                      includeBranchInText={isCivil}
                                       onChange={(nextBs, printed) => handleBidderBankPivChange(bIdx, field.key, nextBs, printed)}
                                       ariaLabel={field.label}
                                     />

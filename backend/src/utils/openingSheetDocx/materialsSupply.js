@@ -36,9 +36,9 @@ function buildMaterialsSupplyDocx(data) {
   paragraphs.push(buildTopBlock(data, { boldValues: true }));
   paragraphs.push(new Paragraph({ spacing: { before: 60, after: 60 } }));
 
-  // 12 Columns Setup (Sum = 15138 DXA)
+  // 13 Columns Setup (Sum = 15138 DXA)
   const colDxa = [
-    900, 2700, 2300, 800, 1100, 1150, 950, 1150, 950, 950, 1050, 1138
+    850, 2450, 2100, 750, 1050, 1100, 900, 1100, 850, 880, 880, 1050, 1178
   ];
 
   const bidSecurityAmt = data.bidSecurityAmount || '20,000/-';
@@ -65,21 +65,22 @@ function buildMaterialsSupplyDocx(data) {
     makeSpannedHeader(6, 'TOTAL VAT\nRs.'),
     makeSpannedHeader(7, 'TOTAL PRICE\nWITH VAT\nRs.'),
     textCell(`VALUE OF THE BID SECURITY ${bidSecurityAmt}`, {
-      width: colDxa[8] + colDxa[9] + colDxa[10],
-      columnSpan: 3,
+      width: colDxa[8] + colDxa[9] + colDxa[10] + colDxa[11],
+      columnSpan: 4,
       bold: true,
       font: fontName,
       size: 14,
       alignment: AlignmentType.CENTER,
       spacing: { before: 40, after: 40 }
     }),
-    makeSpannedHeader(11, 'REMAKS')
+    makeSpannedHeader(12, 'REMAKS')
   ];
 
   const headerRow2 = [
     textCell('BANK /\nPIV', { width: colDxa[8], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
-    textCell('BOND\nNO:', { width: colDxa[9], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
-    textCell('BID BOND\nEXPIERED ON', { width: colDxa[10], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER })
+    textCell('Branch', { width: colDxa[9], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
+    textCell('BOND\nNO:', { width: colDxa[10], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
+    textCell('BID BOND\nEXPIERED ON', { width: colDxa[11], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER })
   ];
 
   const tableRows = [
@@ -122,17 +123,19 @@ function buildMaterialsSupplyDocx(data) {
       }
 
       if (isFirst) {
+        const branchStr = bData?.bidSecurity?.type === 'piv' ? '' : (bData?.bidSecurity?.branch || bData?.branch || '');
         const trailingVals = [
           bData?.bankPiv || '',
+          branchStr,
           bData?.bondNo || '',
           bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || bData?.bidBondExpieredOn || '',
           bData?.remarks || bData?.remaks || ''
         ];
-        for (let s = 0; s < 4; s++) {
+        for (let s = 0; s < 5; s++) {
           rowCells.push(textCell(trailingVals[s], {
             width: colDxa[8 + s],
             rowSpan: itemsPerBlock,
-            alignment: s === 3 ? AlignmentType.LEFT : AlignmentType.CENTER,
+            alignment: s === 4 ? AlignmentType.LEFT : AlignmentType.CENTER,
             font: fontName,
             size: 15
           }));

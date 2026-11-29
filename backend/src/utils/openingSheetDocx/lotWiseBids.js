@@ -45,15 +45,15 @@ function buildLotWiseBidsDocx(data) {
   }));
   paragraphs.push(new Paragraph({ spacing: { before: 60, after: 60 } }));
 
-  // 11 Columns Setup (Total: 15138 DXA)
-  const colWidths = [750, 3038, 950, 550, 1650, 1650, 1200, 1500, 1350, 750, 1750];
+  // 12 Columns Setup (Total: 15138 DXA)
+  const colWidths = [750, 2738, 950, 550, 1500, 1500, 1000, 1100, 1300, 1250, 750, 1750];
 
   const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
   const lotsPerBlock = Math.max(1, Math.min(20, parseInt(data.lotCount, 10) || 6));
   const tableRows = [];
 
   const bidPricesGroupW = colWidths[3] + colWidths[4] + colWidths[5];
-  const secGroupW = colWidths[6] + colWidths[7] + colWidths[8];
+  const secGroupW = colWidths[6] + colWidths[7] + colWidths[8] + colWidths[9];
   const secLabel = data.bidSecurityAmount && data.bidSecurityAmount.trim()
     ? `VALUE OF THE BID SECURITY ${data.bidSecurityAmount.trim()}`
     : 'VALUE OF THE BID SECURITY';
@@ -85,15 +85,15 @@ function buildLotWiseBidsDocx(data) {
     }),
     textCell(secLabel, {
       width: secGroupW,
-      columnSpan: 3,
+      columnSpan: 4,
       bold: true,
       font: fontName,
       size: headerSize,
       alignment: AlignmentType.CENTER,
       spacing: { before: 40, after: 40 }
     }),
-    makeSpannedHeader(9, 'NO OF\nPAGES', 60),
-    makeSpannedHeader(10, 'REMAKS')
+    makeSpannedHeader(10, 'NO OF\nPAGES', 60),
+    makeSpannedHeader(11, 'REMAKS')
   ];
 
   const headerRow2 = [
@@ -101,8 +101,9 @@ function buildLotWiseBidsDocx(data) {
     textCell('Price\n(Excluding VAT)', { width: colWidths[4], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 30, after: 30 } }),
     textCell('Price\n(Including VAT)', { width: colWidths[5], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 30, after: 30 } }),
     textCell('BANK / PIV', { width: colWidths[6], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 40, after: 40 } }),
-    textCell('BOND NO:', { width: colWidths[7], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 40, after: 40 } }),
-    textCell('BID BOND\nEXPIERED ON', { width: colWidths[8], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 30, after: 30 } })
+    textCell('Branch', { width: colWidths[7], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 40, after: 40 } }),
+    textCell('BOND NO:', { width: colWidths[8], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 40, after: 40 } }),
+    textCell('BID BOND\nEXPIERED ON', { width: colWidths[9], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 30, after: 30 } })
   ];
 
   tableRows.push(
@@ -136,10 +137,11 @@ function buildLotWiseBidsDocx(data) {
       rowCells.push(textCell('', { width: colWidths[6], spacing: { before: 20, after: 20 } }));
       rowCells.push(textCell('', { width: colWidths[7], spacing: { before: 20, after: 20 } }));
       rowCells.push(textCell('', { width: colWidths[8], spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell('', { width: colWidths[9], spacing: { before: 20, after: 20 } }));
 
       if (l === 0) {
-        rowCells.push(textCell(pagesStr, { width: colWidths[9], rowSpan: lotsPerBlock, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
-        rowCells.push(textCell(remarksStr, { width: colWidths[10], rowSpan: lotsPerBlock, font: fontName, size: bodySize }));
+        rowCells.push(textCell(pagesStr, { width: colWidths[10], rowSpan: lotsPerBlock, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
+        rowCells.push(textCell(remarksStr, { width: colWidths[11], rowSpan: lotsPerBlock, font: fontName, size: bodySize }));
       }
 
       tableRows.push(new TableRow({ children: rowCells }));

@@ -37,9 +37,9 @@ function buildJanitorialServicesDocx(data) {
   paragraphs.push(buildTopBlock(data, { boldValues: true }));
   paragraphs.push(new Paragraph({ spacing: { before: 60, after: 60 } }));
 
-  // 18 columns scaled to 15138 DXA (ratio 15138 / 16200 = ~0.9344)
+  // 19 columns scaled to 15138 DXA
   const colDxa = [
-    1868, 654, 1028, 514, 607, 748, 794, 607, 981, 981, 1075, 748, 1028, 654, 654, 748, 514, 936
+    1618, 654, 1028, 514, 607, 748, 794, 607, 981, 981, 950, 748, 928, 580, 623, 580, 748, 514, 936
   ]; // Sum = 15138
 
   const bidSecurityAmt = data.bidSecurityAmount || 'Rs.50,000.00';
@@ -84,15 +84,15 @@ function buildJanitorialServicesDocx(data) {
     makeSpannedHeader(11, 'Total VAT\nComponent\nper month (g)'),
     makeSpannedHeader(12, 'Total Price per Year\nwith VAT in SL Rupees\nI=(f+g)x12'),
     textCell(`Value of Bid Security ${bidSecurityAmt}`, {
-      width: colDxa[13] + colDxa[14] + colDxa[15],
-      columnSpan: 3,
+      width: colDxa[13] + colDxa[14] + colDxa[15] + colDxa[16],
+      columnSpan: 4,
       bold: true,
       font: fontName,
       size: 13,
       alignment: AlignmentType.CENTER
     }),
-    makeSpannedHeader(16, 'No of\nPages'),
-    makeSpannedHeader(17, 'REMAKS')
+    makeSpannedHeader(17, 'No of\nPages'),
+    makeSpannedHeader(18, 'REMAKS')
   ];
 
   const headerRow2 = [
@@ -101,8 +101,9 @@ function buildJanitorialServicesDocx(data) {
     textCell('With\ncommission', { width: colDxa[5], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
     textCell('Without\ncommission', { width: colDxa[6], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
     textCell('Bank/PIV', { width: colDxa[13], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
-    textCell('Bond No.', { width: colDxa[14], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
-    textCell('Bid Bond\nExpired Date', { width: colDxa[15], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER })
+    textCell('Branch', { width: colDxa[14], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
+    textCell('Bond No.', { width: colDxa[15], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
+    textCell('Bid Bond\nExpired Date', { width: colDxa[16], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER })
   ];
 
   const tableRows = [
@@ -159,18 +160,20 @@ function buildJanitorialServicesDocx(data) {
       }
 
       if (isFirst) {
+        const branchStr = bData?.bidSecurity?.type === 'piv' ? '' : (bData?.bidSecurity?.branch || bData?.branch || '');
         const bidSecVals = [
           bData?.bankPiv || '',
+          branchStr,
           bData?.bondNo || '',
           bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || '',
           bData?.noOfPages || '',
           bData?.remarks || bData?.remaks || ''
         ];
-        for (let s = 0; s < 5; s++) {
+        for (let s = 0; s < 6; s++) {
           rowCells.push(textCell(bidSecVals[s], {
             width: colDxa[13 + s],
             rowSpan: rowsPerBlock,
-            alignment: s === 4 ? AlignmentType.LEFT : AlignmentType.CENTER,
+            alignment: s === 5 ? AlignmentType.LEFT : AlignmentType.CENTER,
             font: fontName,
             size: 15
           }));

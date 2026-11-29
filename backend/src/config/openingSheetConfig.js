@@ -64,19 +64,20 @@ const TEMPLATES = {
     hasFooterText: true,
     columns: [
       { key: 'offer_no', label: 'OFFER NO', widthPct: 5.0, colSpan: 1, rowSpan: 2 },
-      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 18.0, colSpan: 1, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 15.5, colSpan: 1, rowSpan: 2 },
       { key: 'duplicate_received', label: 'DUPLICATE RECEIVED', widthPct: 6.5, colSpan: 1, rowSpan: 2 },
       { key: 'capital_cost', label: 'CAPITAL COST (CC)', widthPct: 6.5, colSpan: 1, rowSpan: 2 },
       { key: 'running_cost', label: 'RUNNING COST (RC)', widthPct: 6.5, colSpan: 1, rowSpan: 2 },
       { key: 'fuel_economy', label: 'FUEL ECONOMY ( e )', widthPct: 6.5, colSpan: 1, rowSpan: 2 },
       { key: 'bid_prices_2000km', label: 'BID PRICES PER.(2000KM)', widthPct: 7.0, colSpan: 1, rowSpan: 2 },
       // Group: DETAILS OF THE VEHICLE (spans 3 cols: 8, 9, 10)
-      { key: 'vehicle_no', group: 'DETAILS OF THE VEHICLE', label: 'VEHICLE NO', widthPct: 7.0, colSpan: 1, rowSpan: 1 },
-      { key: 'year_of_registra', group: 'DETAILS OF THE VEHICLE', label: 'YEAR OF REGISTRA.', widthPct: 6.5, colSpan: 1, rowSpan: 1 }, // exact spelling
-      { key: 'vehicle_type', group: 'DETAILS OF THE VEHICLE', label: 'VEHICLE TYPE', widthPct: 6.5, colSpan: 1, rowSpan: 1 },
-      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (spans 3 cols: 11, 12, 13)
-      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'BANK / PIV', widthPct: 6.0, colSpan: 1, rowSpan: 1 },
-      { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'BOND NO:', widthPct: 6.0, colSpan: 1, rowSpan: 1 },
+      { key: 'vehicle_no', group: 'DETAILS OF THE VEHICLE', label: 'VEHICLE NO', widthPct: 6.5, colSpan: 1, rowSpan: 1 },
+      { key: 'year_of_registra', group: 'DETAILS OF THE VEHICLE', label: 'YEAR OF REGISTRA.', widthPct: 6.0, colSpan: 1, rowSpan: 1 }, // exact spelling
+      { key: 'vehicle_type', group: 'DETAILS OF THE VEHICLE', label: 'VEHICLE TYPE', widthPct: 6.0, colSpan: 1, rowSpan: 1 },
+      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (spans 4 cols: 11, 12, 13, 14)
+      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'BANK / PIV', widthPct: 5.0, colSpan: 1, rowSpan: 1 },
+      { key: 'branch', group: 'VALUE OF THE BID SECURITY', label: 'Branch', widthPct: 6.0, colSpan: 1, rowSpan: 1 },
+      { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'BOND NO:', widthPct: 5.0, colSpan: 1, rowSpan: 1 },
       { key: 'bid_bond_expierd_on', group: 'VALUE OF THE BID SECURITY', label: 'BID BOND EXPIERD ON', widthPct: 6.0, colSpan: 1, rowSpan: 1 }, // exact spelling
       { key: 'no_of_pages', label: 'NO OF PAGES', widthPct: 5.0, colSpan: 1, rowSpan: 2 }
     ]
@@ -98,22 +99,23 @@ const TEMPLATES = {
     hasFooterText: false,
     columns: [
       { key: 'offer_no', label: 'OFFER NO', widthPct: 4.0, rowSpan: 2 },
-      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 15.0, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 13.5, rowSpan: 2 },
       { key: 'duplicate_received', label: 'DUPLICATE RECEIVED', widthPct: 5.0, rowSpan: 2 },
-      { key: 'description', label: 'Description', widthPct: 13.0, rowSpan: 1 },
+      { key: 'description', label: 'Description', widthPct: 11.5, rowSpan: 1 },
       { key: 'price_with_commission', label: 'Price Per 12 hour shift (with commission)(b)', widthPct: 5.5, rowSpan: 1 },
       { key: 'price_c', label: 'Price Per 12 hour shift (c)', widthPct: 5.5, rowSpan: 1 },
       { key: 'epf_employee', label: 'EPF (Paid to employee) (d)', widthPct: 4.8, rowSpan: 1 },
       { key: 'etf_employee', label: 'ETF (Paid to employee) (e)', widthPct: 4.8, rowSpan: 1 },
       { key: 'epf_shift', label: 'EPF (Paid from shift) (f)', widthPct: 4.8, rowSpan: 1 },
       { key: 'price_including_epf', label: 'Price Per 12 hour shift (Including EPF) (c-f)', widthPct: 5.5, rowSpan: 1 },
-      { key: 'commission_shift', label: 'Commission for 12 hrs shift (per 1 day)(b-(c+d+e))', widthPct: 6.0, rowSpan: 1 },
+      { key: 'commission_shift', label: 'Commission for 12 hrs shift (per 1 day)(b-(c+d+e))', widthPct: 5.5, rowSpan: 1 },
       { key: 'total_cost_excl_vat', label: 'Total Cost excluding VAT', widthPct: 5.5, rowSpan: 1 },
       { key: 'vat_component', label: 'VAT Component', widthPct: 4.8, rowSpan: 1 },
-      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (cols 14, 15, 16)
-      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'Bank / PIV', widthPct: 4.6, rowSpan: 1 },
-      { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'Bond No:', widthPct: 4.6, rowSpan: 1 },
-      { key: 'bid_bond_expired_on', group: 'VALUE OF THE BID SECURITY', label: 'Bid Bond Expired On', widthPct: 5.0, rowSpan: 1 },
+      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (cols 14, 15, 16, 17)
+      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'Bank / PIV', widthPct: 4.3, rowSpan: 1 },
+      { key: 'branch', group: 'VALUE OF THE BID SECURITY', label: 'Branch', widthPct: 4.3, rowSpan: 1 },
+      { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'Bond No:', widthPct: 4.3, rowSpan: 1 },
+      { key: 'bid_bond_expired_on', group: 'VALUE OF THE BID SECURITY', label: 'Bid Bond Expired On', widthPct: 4.8, rowSpan: 1 },
       { key: 'no_of_pages', label: 'NO OF PAGES', widthPct: 4.0, rowSpan: 2 },
       { key: 'remarks', label: 'Remaks', widthPct: 4.7, rowSpan: 2 } // exact spelling "Remaks"
     ]
@@ -143,7 +145,7 @@ const TEMPLATES = {
     ],
     defaultTotalRowLabel: 'Total price for janitorial service per year including cost of materials, janitors and Supervisors (including VAT)',
     columns: [
-      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 15.0, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 13.0, rowSpan: 2 },
       { key: 'duplicate_received', label: 'DUPLICATE RECEIVED', widthPct: 5.5, rowSpan: 2 },
       // Group 1: No. of employees to be employed (cols 3, 4)
       { key: 'janitors', group: 'No. of employees to be employed', label: 'Janitors', widthPct: 4.5, rowSpan: 1 },
@@ -154,12 +156,13 @@ const TEMPLATES = {
       { key: 'days_per_month', label: 'No of Days per month', widthPct: 4.8, rowSpan: 2 },
       { key: 'price_per_month_excl_vat', label: 'Total Price per month (Excluding VAT) (d)=a x c', widthPct: 6.8, rowSpan: 2 },
       { key: 'materials_per_month', label: 'Total Price for Materials and equipment per month (Excluding VAT) ( e )', widthPct: 7.2, rowSpan: 2 },
-      { key: 'total_janitorial_per_month', label: 'Total Price for Janitorial Services (including expenses of materials & employees) per month (Excluding VAT) (f) = d+e', widthPct: 7.8, rowSpan: 2 },
+      { key: 'total_janitorial_per_month', label: 'Total Price for Janitorial Services (including expenses of materials & employees) per month (Excluding VAT) (f) = d+e', widthPct: 7.0, rowSpan: 2 },
       { key: 'vat_per_month', label: 'Total VAT Component per month (g)', widthPct: 5.5, rowSpan: 2 },
-      { key: 'total_per_year_with_vat', label: 'Total Price per Year with VAT in SL Rupees I=(f+g)x12', widthPct: 7.5, rowSpan: 2 },
-      // Group 3: Value of Bid Security Rs.{bidSecurityAmount} (cols 13, 14, 15)
-      { key: 'bank_piv', group: 'Value of Bid Security', label: 'Bank/PIV', widthPct: 4.8, rowSpan: 1 },
-      { key: 'bond_no', group: 'Value of Bid Security', label: 'Bond No.', widthPct: 4.8, rowSpan: 1 },
+      { key: 'total_per_year_with_vat', label: 'Total Price per Year with VAT in SL Rupees I=(f+g)x12', widthPct: 6.8, rowSpan: 2 },
+      // Group 3: Value of Bid Security Rs.{bidSecurityAmount} (cols 13, 14, 15, 16)
+      { key: 'bank_piv', group: 'Value of Bid Security', label: 'Bank/PIV', widthPct: 4.3, rowSpan: 1 },
+      { key: 'branch', group: 'Value of Bid Security', label: 'Branch', widthPct: 4.5, rowSpan: 1 },
+      { key: 'bond_no', group: 'Value of Bid Security', label: 'Bond No.', widthPct: 4.3, rowSpan: 1 },
       { key: 'bid_bond_expired_date', group: 'Value of Bid Security', label: 'Bid Bond Expired Date', widthPct: 5.2, rowSpan: 1 },
       { key: 'no_of_pages', label: 'No of Pages', widthPct: 4.0, rowSpan: 2 },
       { key: 'remaks', label: 'REMAKS', widthPct: 4.6, rowSpan: 2 } // exact spelling "REMAKS"
@@ -185,15 +188,16 @@ const TEMPLATES = {
     ],
     columns: [
       { key: 'offer_no', label: 'OFFER NO', widthPct: 5.5, rowSpan: 2 },
-      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 22.0, rowSpan: 2 },
-      { key: 'item_description', label: 'Item Description', widthPct: 18.0, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 19.5, rowSpan: 2 },
+      { key: 'item_description', label: 'Item Description', widthPct: 16.0, rowSpan: 2 },
       { key: 'qty', label: 'Qty', widthPct: 6.5, rowSpan: 2 },
       { key: 'unit_price_without_vat', label: 'UNIT PRICE WITHOUT VAT Rs.', widthPct: 7.5, rowSpan: 2 },
       { key: 'total_price_without_vat', label: 'TOTAL PRICE WITHOUT VAT Rs.', widthPct: 7.5, rowSpan: 2 },
       { key: 'total_vat', label: 'TOTAL VAT Rs.', widthPct: 6.0, rowSpan: 2 },
       { key: 'total_price_with_vat', label: 'TOTAL PRICE WITH VAT Rs.', widthPct: 7.5, rowSpan: 2 },
-      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (cols 9, 10, 11)
-      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'BANK / PIV', widthPct: 4.8, rowSpan: 1 },
+      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (cols 9, 10, 11, 12)
+      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'BANK / PIV', widthPct: 4.5, rowSpan: 1 },
+      { key: 'branch', group: 'VALUE OF THE BID SECURITY', label: 'Branch', widthPct: 4.8, rowSpan: 1 },
       { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'BOND NO:', widthPct: 4.8, rowSpan: 1 },
       { key: 'bid_bond_expiered_on', group: 'VALUE OF THE BID SECURITY', label: 'BID BOND EXPIERED ON', widthPct: 5.4, rowSpan: 1 }, // exact spelling
       { key: 'remaks', label: 'REMAKS', widthPct: 4.5, rowSpan: 2 } // exact spelling "REMAKS"
@@ -219,16 +223,17 @@ const TEMPLATES = {
     hasFooterText: true,
     columns: [
       { key: 'offer_no', label: 'OFFER NO', widthPct: 5.0, rowSpan: 2 },
-      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 20.0, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 18.0, rowSpan: 2 },
       { key: 'duplicate_received', label: 'DUPLICATE RECEIVED', widthPct: 6.5, rowSpan: 2 },
       // Group: BID PRICES (cols 4, 5, 6)
       { key: 'lot_no', group: 'BID PRICES', label: 'Lot No.', widthPct: 3.5, rowSpan: 1 },
-      { key: 'price_excl_vat', group: 'BID PRICES', label: 'Price (Excluding VAT)', widthPct: 11.0, rowSpan: 1 },
-      { key: 'price_incl_vat', group: 'BID PRICES', label: 'Price (Including VAT)', widthPct: 11.0, rowSpan: 1 },
-      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (cols 7, 8, 9)
-      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'BANK / PIV', widthPct: 8.0, rowSpan: 1 },
-      { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'BOND NO:', widthPct: 10.0, rowSpan: 1 },
-      { key: 'bid_bond_expiered_on', group: 'VALUE OF THE BID SECURITY', label: 'BID BOND EXPIERED ON', widthPct: 9.0, rowSpan: 1 }, // exact spelling
+      { key: 'price_excl_vat', group: 'BID PRICES', label: 'Price (Excluding VAT)', widthPct: 10.0, rowSpan: 1 },
+      { key: 'price_incl_vat', group: 'BID PRICES', label: 'Price (Including VAT)', widthPct: 10.0, rowSpan: 1 },
+      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (cols 7, 8, 9, 10)
+      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'BANK / PIV', widthPct: 6.5, rowSpan: 1 },
+      { key: 'branch', group: 'VALUE OF THE BID SECURITY', label: 'Branch', widthPct: 8.5, rowSpan: 1 },
+      { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'BOND NO:', widthPct: 8.0, rowSpan: 1 },
+      { key: 'bid_bond_expiered_on', group: 'VALUE OF THE BID SECURITY', label: 'BID BOND EXPIERED ON', widthPct: 8.0, rowSpan: 1 }, // exact spelling
       { key: 'no_of_pages', label: 'NO OF PAGES', widthPct: 5.0, rowSpan: 2 },
       { key: 'remaks', label: 'REMAKS', widthPct: 11.0, rowSpan: 2 } // exact spelling "REMAKS"
     ]
@@ -251,15 +256,16 @@ const TEMPLATES = {
     hasFooterText: true,
     columns: [
       { key: 'offer_no', label: 'Offer No', widthPct: 4.5, rowSpan: 2 },
-      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 19.0, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 16.5, rowSpan: 2 },
       { key: 'duplicate', label: 'Duplicate', widthPct: 5.0, rowSpan: 2 },
-      { key: 'unit_price_figures', label: 'Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2 },
-      { key: 'unit_price_words', label: 'Unit Price per Pole in words (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2, inForm: false },
-      { key: 'total_amount_without_vat', label: 'Total Amount Without VAT Rs. (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2 },
+      { key: 'unit_price_figures', label: 'Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost)', widthPct: 9.0, rowSpan: 2 },
+      { key: 'unit_price_words', label: 'Unit Price per Pole in words (with transport, loading & unloading cost)', widthPct: 9.0, rowSpan: 2, inForm: false },
+      { key: 'total_amount_without_vat', label: 'Total Amount Without VAT Rs. (with transport, loading & unloading cost)', widthPct: 9.0, rowSpan: 2 },
       { key: 'total_vat_component', label: 'Total VAT Component Rs.', widthPct: 9.0, rowSpan: 2 },
-      { key: 'total_amount_with_vat', label: 'Total Amount with VAT Rs. (with transport, loading & unloading cost)', widthPct: 9.5, rowSpan: 2 },
-      // Group: Value of the Bid Security Rs.{bidSecurityAmount} (cols 9, 10, 11)
-      { key: 'bank_piv', group: 'Value of the Bid Security', label: 'Bank/PIV', widthPct: 5.0, rowSpan: 1 },
+      { key: 'total_amount_with_vat', label: 'Total Amount with VAT Rs. (with transport, loading & unloading cost)', widthPct: 9.0, rowSpan: 2 },
+      // Group: Value of the Bid Security Rs.{bidSecurityAmount} (cols 9, 10, 11, 12)
+      { key: 'bank_piv', group: 'Value of the Bid Security', label: 'Bank/PIV', widthPct: 4.5, rowSpan: 1 },
+      { key: 'branch', group: 'Value of the Bid Security', label: 'Branch', widthPct: 5.0, rowSpan: 1 },
       { key: 'bond_no', group: 'Value of the Bid Security', label: 'Bond No.', widthPct: 5.5, rowSpan: 1 },
       { key: 'bid_bond_expired_on', group: 'Value of the Bid Security', label: 'Bid Bond Expired on', widthPct: 5.5, rowSpan: 1 },
       { key: 'no_of_pages', label: 'No of Pages', widthPct: 4.0, rowSpan: 2 },

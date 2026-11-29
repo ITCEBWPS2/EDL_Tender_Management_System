@@ -39,23 +39,24 @@ function buildSecurityServicesDocx(data) {
   // 18-Column Table setup (Total = 15138 DXA)
   const colDxa = [
     495,  // 0. OFFER NO
-    1828, // 1. NAME & ADDRESS OF THE BIDDER
+    1600, // 1. NAME & ADDRESS OF THE BIDDER
     685,  // 2. DUPLICATE RECEIVED
-    1676, // 3. DISCRIPTION
+    1476, // 3. DISCRIPTION
     762,  // 4. With Commission
     762,  // 5. Without Commission
     647,  // 6. EPF (Paid to employee)
     647,  // 7. ETF (Paid to employee)
     647,  // 8. EPF (Paid from shift)
     762,  // 9. Price Per 12 hr. Including EPF & ETF
-    876,  // 10. Commission for 12 hrs
+    800,  // 10. Commission for 12 hrs
     800,  // 11. Total Cost excluding VAT
     685,  // 12. VAT Component
-    724,  // 13. Bank / PIV
-    724,  // 14. Bond No:
-    838,  // 15. Bid Bond Expired On
-    514,  // 16. NO OF PAGES
-    1066  // 17. Remaks
+    650,  // 13. Bank / PIV
+    652,  // 14. Branch
+    650,  // 15. Bond No:
+    838,  // 16. Bid Bond Expired On
+    514,  // 17. NO OF PAGES
+    1066  // 18. Remaks
   ];
 
   const bidSecurityAmt = data.bidSecurityAmount || 'RS.70,000.00';
@@ -100,15 +101,15 @@ function buildSecurityServicesDocx(data) {
     makeSpannedHeader(11, 'Total Cost\nexcluding\nVAT'),
     makeSpannedHeader(12, 'VAT\nComponent'),
     textCell(`VALUE OF THE BID SECURITY ${bidSecurityAmt}`, {
-      width: colDxa[13] + colDxa[14] + colDxa[15],
-      columnSpan: 3,
+      width: colDxa[13] + colDxa[14] + colDxa[15] + colDxa[16],
+      columnSpan: 4,
       bold: true,
       font: fontName,
       size: 14,
       alignment: AlignmentType.CENTER
     }),
-    makeSpannedHeader(16, 'NO OF\nPAGES'),
-    makeSpannedHeader(17, 'Remaks')
+    makeSpannedHeader(17, 'NO OF\nPAGES'),
+    makeSpannedHeader(18, 'Remaks')
   ];
 
   const headerRow2 = [
@@ -118,8 +119,9 @@ function buildSecurityServicesDocx(data) {
     textCell('ETF\n(Paid to\nemployee)', { width: colDxa[7], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
     textCell('EPF\n(Paid from\nshift)', { width: colDxa[8], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
     textCell('Bank/PIV', { width: colDxa[13], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
-    textCell('Bond No:', { width: colDxa[14], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
-    textCell('Bid Bond\nExpired On', { width: colDxa[15], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER })
+    textCell('Branch', { width: colDxa[14], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
+    textCell('Bond No:', { width: colDxa[15], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
+    textCell('Bid Bond\nExpired On', { width: colDxa[16], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER })
   ];
 
   const tableRows = [
@@ -151,11 +153,13 @@ function buildSecurityServicesDocx(data) {
       }
 
       if (isFirst) {
+        const branchStr = bData?.bidSecurity?.type === 'piv' ? '' : (bData?.bidSecurity?.branch || bData?.branch || '');
         rowCells.push(textCell(bData?.bankPiv || '', { width: colDxa[13], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
-        rowCells.push(textCell(bData?.bondNo || '', { width: colDxa[14], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
-        rowCells.push(textCell(bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || '', { width: colDxa[15], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
-        rowCells.push(textCell(bData?.noOfPages !== undefined ? String(bData.noOfPages) : '', { width: colDxa[16], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
-        rowCells.push(textCell(bData?.remarks || bData?.remaks || '', { width: colDxa[17], rowSpan: 2, font: fontName, size: 15 }));
+        rowCells.push(textCell(branchStr, { width: colDxa[14], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
+        rowCells.push(textCell(bData?.bondNo || '', { width: colDxa[15], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
+        rowCells.push(textCell(bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || '', { width: colDxa[16], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
+        rowCells.push(textCell(bData?.noOfPages !== undefined ? String(bData.noOfPages) : '', { width: colDxa[17], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
+        rowCells.push(textCell(bData?.remarks || bData?.remaks || '', { width: colDxa[18], rowSpan: 2, font: fontName, size: 15 }));
       }
 
       tableRows.push(new TableRow({ children: rowCells }));

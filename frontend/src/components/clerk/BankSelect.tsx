@@ -5,7 +5,6 @@ import { BID_SECURITY_BANKS } from '../../utils/bidSecurity';
 
 export const SRI_LANKAN_BANKS = [
   ...BID_SECURITY_BANKS.map((bank) => ({ value: bank, label: bank })),
-  { value: 'EDL', label: 'EDL' },
   { value: 'Other', label: 'Other' }
 ];
 

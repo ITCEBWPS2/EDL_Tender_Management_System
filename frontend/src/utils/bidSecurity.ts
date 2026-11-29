@@ -10,14 +10,7 @@ export const BID_SECURITY_BANKS = [
   'Sampath Bank',
   'Seylan Bank',
   'National Development Bank',
-  'DFCC Bank',
-  'Nations Trust Bank',
-  'Pan Asia Banking Corporation',
-  'Union Bank of Colombo',
-  'Amana Bank',
-  'Cargills Bank',
-  'National Savings Bank',
-  'Regional Development Bank'
+  'EDL'
 ] as const;
 
 export type BidSecurityType = 'bank' | 'piv' | null;
@@ -30,13 +23,23 @@ export interface BidSecurityValue {
   isOtherBank?: boolean;
 }
 
-export function formatBidSecurityText(bs?: Partial<BidSecurityValue> | null): string {
+/**
+ * Formats the Bank/PIV cell text.
+ * - For templates with a dedicated Branch column (includeBranchInText = false):
+ *   returns only the bank name (or "PIV <no>").
+ * - For Civil templates (includeBranchInText = true):
+ *   returns "<Bank>, <Branch>" when branch is present.
+ */
+export function formatBidSecurityText(
+  bs?: Partial<BidSecurityValue> | null,
+  includeBranchInText = false
+): string {
   if (!bs || !bs.type) return '';
   if (bs.type === 'bank') {
     const bank = String(bs.bank || '').trim();
     const branch = String(bs.branch || '').trim();
     if (!bank) return '';
-    return branch ? `${bank}, ${branch}` : bank;
+    return includeBranchInText && branch ? `${bank}, ${branch}` : bank;
   }
   if (bs.type === 'piv') {
     const pivNo = String(bs.pivNo || '').trim();
@@ -54,7 +57,8 @@ function matchPredefinedBank(candidate: string): string | null {
 
 /**
  * Parses either an existing structured bidSecurity object or a legacy free-text Bank/PIV string.
- * Unrecognized legacy text is placed into the "Other / custom bank" mode so it prints unchanged.
+ * Old free text (including "Bank, Branch" or removed bank names) is loaded under "Other"
+ * so nothing is split or lost and it prints unchanged in the Bank/PIV cell.
  */
 export function resolveBidSecurityValue(
   legacyText?: string | null,
@@ -62,13 +66,13 @@ export function resolveBidSecurityValue(
 ): BidSecurityValue {
   if (existing && (existing.type === 'bank' || existing.type === 'piv' || existing.type === null)) {
     const bank = String(existing.bank || '');
-    const isMatched = Boolean(matchPredefinedBank(bank));
+    const matched = matchPredefinedBank(bank);
     return {
       type: existing.type,
-      bank,
+      bank: matched || bank,
       branch: String(existing.branch || ''),
       pivNo: String(existing.pivNo || ''),
-      isOtherBank: existing.isOtherBank !== undefined ? Boolean(existing.isOtherBank) : (existing.type === 'bank' && Boolean(bank) && !isMatched)
+      isOtherBank: existing.type === 'bank' && (Boolean(existing.isOtherBank) || (Boolean(bank) && !matched))
     };
   }
 
@@ -87,23 +91,13 @@ export function resolveBidSecurityValue(
     };
   }
 
-  // Check exact bank match or "Bank Name, Branch"
   const exact = matchPredefinedBank(raw);
   if (exact) {
     return { type: 'bank', bank: exact, branch: '', pivNo: '', isOtherBank: false };
   }
 
-  const commaIdx = raw.indexOf(',');
-  if (commaIdx !== -1) {
-    const maybeBank = raw.slice(0, commaIdx).trim();
-    const maybeBranch = raw.slice(commaIdx + 1).trim();
-    const matched = matchPredefinedBank(maybeBank);
-    if (matched) {
-      return { type: 'bank', bank: matched, branch: maybeBranch, pivNo: '', isOtherBank: false };
-    }
-  }
-
-  // Fallback for legacy free text: preserve unchanged as custom bank
+  // Fallback for legacy free text (including "Bank, Branch" or removed banks):
+  // keep untouched under "Other" so it prints unchanged in Bank/PIV.
   return {
     type: 'bank',
     bank: raw,
