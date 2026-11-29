@@ -21,6 +21,7 @@ import { useSelectedTender } from '../../context/SelectedTenderContext';
 import { WorkflowStageBadgeComponent, WorkflowStageBanner } from '../../components/shared/WorkflowStepper';
 import { WorkflowConfirmModal } from '../../components/shared/WorkflowConfirmModal';
 import { BidBondTabs } from '../../components/clerk/BidBondTabs';
+import { normalizeBidBondsFromTender } from '../../utils/mapSheetBidderToBidBond';
 import { BidBondItem } from '../../types/bidBond';
 
 export function Clerk3TenderManagePage() {
@@ -101,59 +102,8 @@ export function Clerk3TenderManagePage() {
       return;
     }
 
-    // Bid bonds list
-    let loadedBonds: BidBondItem[] = [];
-    if (Array.isArray((tender as any).bidBonds) && (tender as any).bidBonds.length > 0) {
-      loadedBonds = (tender as any).bidBonds.map((b: any) => ({
-        bidderId: b.bidderId || '',
-        bidderName: b.bidderName || '',
-        bidderAddress: b.bidderAddress || '',
-        bidBondNumber: b.bidBondNumber || b.reference || '',
-        bank: b.bank || b.issuer || '',
-        branch: b.branch || '',
-        expiryDate: b.expiryDate ? String(b.expiryDate).slice(0, 10) : '',
-        source: b.source || 'opening-sheet',
-        verification: b.verification || {
-          status: b.bidBondVerificationStatus || 'pending',
-          verifiedBy: b.bidBondVerifiedBy || '',
-          verifiedAt: b.bidBondVerifiedAt || null,
-          remark: b.bidBondVerificationNote || ''
-        }
-      }));
-    } else if (Array.isArray((tender as any).bid_bonds) && (tender as any).bid_bonds.length > 0) {
-      loadedBonds = (tender as any).bid_bonds.map((b: any) => ({
-        bidderId: b.bidderId || '',
-        bidderName: b.bidderName || '',
-        bidderAddress: b.bidderAddress || '',
-        bidBondNumber: b.bidBondNumber || b.reference || '',
-        bank: b.bank || b.issuer || '',
-        branch: b.branch || '',
-        expiryDate: b.expiryDate ? String(b.expiryDate).slice(0, 10) : '',
-        source: b.source || 'opening-sheet',
-        verification: b.verification || {
-          status: 'pending',
-          remark: ''
-        }
-      }));
-    } else if (tender.bidBondNumber) {
-      // Legacy single bid bond fallback
-      loadedBonds = [{
-        bidderId: 'bidder_legacy_0',
-        bidderName: 'Bidder 1',
-        bidderAddress: '',
-        bidBondNumber: tender.bidBondNumber,
-        bank: tender.bidBondBank || '',
-        branch: tender.bidBondBranch || '',
-        expiryDate: (tender as any).bidValidityDate || tender.bidValidityPeriod ? String((tender as any).bidValidityDate || tender.bidValidityPeriod).slice(0, 10) : '',
-        source: 'opening-sheet',
-        verification: {
-          status: tender.bidBondVerificationStatus || 'pending',
-          verifiedBy: tender.bidBondVerifiedBy || '',
-          verifiedAt: tender.bidBondVerifiedAt ? String(tender.bidBondVerifiedAt) : null,
-          remark: tender.bidBondVerificationNote || ''
-        }
-      }];
-    }
+    // Bid bonds list (single source of truth from tender.bidBonds)
+    const loadedBonds: BidBondItem[] = normalizeBidBondsFromTender(tender);
     setBidBonds(loadedBonds);
 
     setBidBondNumber(tender.bidBondNumber || '');

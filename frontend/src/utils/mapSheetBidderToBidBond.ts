@@ -123,3 +123,59 @@ export const mapSheetBidderToBidBond = (
     hasRealName
   };
 };
+
+/**
+ * Normalizes bidBonds / bid_bonds / legacy single bid bond fields from a tender record
+ * into a consistent BidBondItem[] array for Clerk 3 and detail views.
+ */
+export const normalizeBidBondsFromTender = (tender: any): any[] => {
+  if (!tender || typeof tender !== 'object') return [];
+  const rawList =
+    Array.isArray(tender.bidBonds) && tender.bidBonds.length > 0
+      ? tender.bidBonds
+      : Array.isArray(tender.bid_bonds) && tender.bid_bonds.length > 0
+        ? tender.bid_bonds
+        : null;
+
+  if (rawList) {
+    return rawList.map((b: any) => ({
+      bidderId: b.bidderId || '',
+      bidderName: b.bidderName || '',
+      bidderAddress: b.bidderAddress || '',
+      bidBondNumber: b.bidBondNumber || b.reference || '',
+      bank: b.bank || b.issuer || '',
+      branch: b.branch || '',
+      expiryDate: normalizeIsoDate(b.expiryDate),
+      source: b.source || 'opening-sheet',
+      verification: b.verification || {
+        status: b.bidBondVerificationStatus || 'pending',
+        verifiedBy: b.bidBondVerifiedBy || '',
+        verifiedAt: b.bidBondVerifiedAt || null,
+        remark: b.bidBondVerificationNote || ''
+      }
+    }));
+  }
+
+  if (tender.bidBondNumber) {
+    return [
+      {
+        bidderId: 'bidder_legacy_0',
+        bidderName: 'Bidder 1',
+        bidderAddress: '',
+        bidBondNumber: tender.bidBondNumber,
+        bank: tender.bidBondBank || '',
+        branch: tender.bidBondBranch || '',
+        expiryDate: normalizeIsoDate(tender.bidValidityDate || tender.bidValidityPeriod),
+        source: 'opening-sheet',
+        verification: {
+          status: tender.bidBondVerificationStatus || 'pending',
+          verifiedBy: tender.bidBondVerifiedBy || '',
+          verifiedAt: tender.bidBondVerifiedAt ? String(tender.bidBondVerifiedAt) : null,
+          remark: tender.bidBondVerificationNote || ''
+        }
+      }
+    ];
+  }
+
+  return [];
+};
