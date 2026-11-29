@@ -4200,7 +4200,7 @@ export function OpeningSheetEditor({
               @media print {
                 @page {
                   size: A4 landscape;
-                  margin: 8mm;
+                  margin: 10mm;
                 }
                 html, body {
                   -webkit-print-color-adjust: exact !important;
@@ -4228,8 +4228,7 @@ export function OpeningSheetEditor({
                   overflow: visible !important;
                 }
                 .a4-landscape-page-wrapper {
-                  display: flex !important;
-                  justify-content: center !important;
+                  display: block !important;
                   width: 100% !important;
                   height: auto !important;
                   margin: 0 auto !important;
@@ -4246,11 +4245,14 @@ export function OpeningSheetEditor({
                   break-after: auto !important;
                 }
                 .a4-landscape-page-inner {
+                  display: flex !important;
+                  flex-direction: column !important;
+                  justify-content: space-between !important;
                   transform: none !important;
                   transform-origin: top center !important;
                   width: 100% !important;
                   height: auto !important;
-                  min-height: 0 !important;
+                  min-height: calc(210mm - 20mm) !important;
                   margin: 0 auto !important;
                   padding: 0 !important;
                   box-shadow: none !important;
@@ -4263,9 +4265,15 @@ export function OpeningSheetEditor({
                   table-layout: fixed !important;
                   border-collapse: collapse !important;
                 }
-                #opening-sheet-print-container th,
+                #opening-sheet-print-container th {
+                  font-size: 8.5pt !important;
+                  padding: 4px 4px !important;
+                  word-wrap: break-word !important;
+                  overflow-wrap: break-word !important;
+                }
                 #opening-sheet-print-container td {
-                  font-size: 7.5px !important;
+                  font-size: 9pt !important;
+                  padding: 5px 4px !important;
                   word-wrap: break-word !important;
                   overflow-wrap: break-word !important;
                 }
