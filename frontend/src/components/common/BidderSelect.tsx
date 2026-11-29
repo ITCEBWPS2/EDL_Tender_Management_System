@@ -61,6 +61,7 @@ export const BidderSelect: React.FC<BidderSelectProps> = ({
   const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [isEditingText, setIsEditingText] = useState(false);
+  const [forceManual, setForceManual] = useState(false);
   const [updatingDir, setUpdatingDir] = useState(false);
 
   // Add new bidder modal/inline state
@@ -86,8 +87,10 @@ export const BidderSelect: React.FC<BidderSelectProps> = ({
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
 
   const selectedSet = new Set(alreadySelectedIds.filter(Boolean));
-  const hasLinkedBidder = Boolean(value?.bidderId);
-  const hasText = Boolean((value?.nameAddressText || '').trim());
+  const trimmedName = (value?.name || '').trim();
+  const trimmedText = (value?.nameAddressText || '').trim();
+  const hasLinkedBidder = Boolean(value?.bidderId && (trimmedName || trimmedText));
+  const hasText = Boolean(!hasLinkedBidder && (trimmedText || forceManual));
 
   const fetchBidders = useCallback(async (q: string) => {
     setLoading(true);
@@ -177,6 +180,7 @@ export const BidderSelect: React.FC<BidderSelectProps> = ({
   };
 
   const handleClear = () => {
+    setForceManual(false);
     onChange({
       bidderId: null,
       name: '',
@@ -458,7 +462,15 @@ export const BidderSelect: React.FC<BidderSelectProps> = ({
                   }}
                   className="px-2 py-0.5 rounded border border-slate-200 text-slate-700 hover:bg-slate-50 text-[11px] font-medium"
                 >
-                  Select from directory
+                  Search directory
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="p-0.5 rounded border border-slate-200 text-slate-500 hover:text-red-600 hover:bg-red-50"
+                  title="Clear"
+                >
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
@@ -481,43 +493,59 @@ export const BidderSelect: React.FC<BidderSelectProps> = ({
 
       {/* Searchable combobox trigger */}
       {(isOpen || (!hasLinkedBidder && !hasText)) && (
-        <div className="flex items-center gap-1.5">
-          <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              ref={inputRef}
-              type="text"
-              disabled={disabled}
-              value={searchTerm}
-              onFocus={() => setIsOpen(true)}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setActiveIndex(-1);
-                if (!isOpen) setIsOpen(true);
-              }}
-              onKeyDown={handleKeyDown}
-              placeholder={placeholder}
-              className="w-full pl-8 pr-7 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
-            />
-            {isOpen && (
+        <div className="space-y-1">
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={inputRef}
+                type="text"
+                disabled={disabled}
+                value={searchTerm}
+                onFocus={() => setIsOpen(true)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setActiveIndex(-1);
+                  if (!isOpen) setIsOpen(true);
+                }}
+                onKeyDown={handleKeyDown}
+                placeholder={placeholder === 'Search or add bidder...' ? 'Search or type bidder name & address...' : placeholder}
+                className="w-full pl-8 pr-7 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
+              />
+              {isOpen && (
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            {!disabled && (
               <button
                 type="button"
-                onClick={() => setIsOpen(false)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                onClick={() => setShowManageModal(true)}
+                title="Manage bidders"
+                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
               >
-                <X className="w-3.5 h-3.5" />
+                <Settings className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
           {!disabled && (
-            <button
-              type="button"
-              onClick={() => setShowManageModal(true)}
-              title="Manage bidders"
-              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-            >
-              <Settings className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false);
+                  setForceManual(true);
+                }}
+                className="text-[11px] text-slate-500 hover:text-blue-600 hover:underline"
+              >
+                Type manually (this sheet only)
+              </button>
+            </div>
           )}
         </div>
       )}
