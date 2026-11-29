@@ -701,8 +701,26 @@ function renderSecurityServicesPdf(doc, data, metrics) {
     doc.text(descRowA, curSubX + 1.5, y + 2, { width: colWidths[3] - 3, align: 'left', lineGap: 0.3 });
     curSubX += colWidths[3];
 
+    const rowAKeys = [
+      'ratesShiftWithoutFirearms',
+      'priceC',
+      'epfEmployeeD',
+      'etfEmployeeE',
+      'epfShiftF',
+      'priceInclEpfCF',
+      'commission12Hr',
+      'totalCostExclVat',
+      'vatComponent'
+    ];
     for (let c = 4; c <= 12; c++) {
       doc.rect(curSubX, y, colWidths[c], rowSubH).stroke();
+      const key = rowAKeys[c - 4];
+      const rawVal = bidderData ? (bidderData?.values?.[key] ?? bidderData?.[key] ?? '') : '';
+      const strVal = rawVal !== undefined && rawVal !== null ? String(rawVal) : '';
+      if (strVal) {
+        doc.fontSize(6.5).font(fontRegular);
+        doc.text(strVal, curSubX + 1, y + (rowSubH / 2) - 4, { width: colWidths[c] - 2, align: 'center' });
+      }
       curSubX += colWidths[c];
     }
 

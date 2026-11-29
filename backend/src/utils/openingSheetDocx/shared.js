@@ -15,8 +15,15 @@ const { formatDotDate, formatTenderNumberForSheet } = require('../openingSheetPd
 const PRINTABLE_WIDTH_DXA = 15138;
 const thinBorder = { style: BorderStyle.SINGLE, size: 4, color: '000000' };
 const allBorders = { top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder };
-const noBorder = { style: BorderStyle.NONE };
-const noneBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+const noneBorders = {
+  top: noBorder,
+  bottom: noBorder,
+  left: noBorder,
+  right: noBorder,
+  insideHorizontal: noBorder,
+  insideVertical: noBorder
+};
 
 function getA4LandscapeSectionProperties() {
   return {
