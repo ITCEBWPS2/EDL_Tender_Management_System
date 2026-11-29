@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarIcon, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import {
   isoToDisplayDate,
@@ -51,6 +52,26 @@ export function DatePicker({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const [popupStyle, setPopupStyle] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+
+  const updatePosition = useCallback(() => {
+    const anchor = inputRef.current || containerRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const popupW = 288; // w-72
+    const popupH = popupRef.current?.offsetHeight || 320;
+
+    let top = rect.bottom + 4;
+    if (rect.bottom + popupH + 8 > window.innerHeight && rect.top > popupH + 8) {
+      top = Math.max(8, rect.top - popupH - 4);
+    } else if (top + popupH + 8 > window.innerHeight) {
+      top = Math.max(8, window.innerHeight - popupH - 8);
+    }
+
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - popupW - 8));
+    setPopupStyle({ top, left });
+  }, []);
 
   // Synchronize when value prop updates from outside
   useEffect(() => {
@@ -66,20 +87,39 @@ export function DatePicker({
     setLocalInputError(null);
   }, [value]);
 
-  // Click outside to close calendar popup
+  // Click outside & Escape to close calendar popup, plus scroll/resize repositioning
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    updatePosition();
+  }, [isOpen, updatePosition, viewMonth, viewYear]);
+
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const inContainer = containerRef.current && containerRef.current.contains(target);
+      const inPopup = popupRef.current && popupRef.current.contains(target);
+      if (!inContainer && !inPopup) {
+        setIsOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
         setIsOpen(false);
       }
     }
     if (isOpen) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
+      window.addEventListener('scroll', updatePosition, true);
+      window.addEventListener('resize', updatePosition);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
     };
-  }, [isOpen]);
+  }, [isOpen, updatePosition]);
 
   // Notify parent of ISO string change
   const triggerChange = (newIso: string) => {
@@ -300,9 +340,13 @@ export function DatePicker({
           </button>
         </div>
 
-        {/* Calendar Popup Dropdown */}
-        {isOpen && !disabled && (
-          <div className="absolute z-50 left-0 mt-1 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 p-3.5 animate-in fade-in duration-100">
+        {/* Calendar Popup Dropdown (portaled to document.body to avoid overflow clipping) */}
+        {isOpen && !disabled && typeof document !== 'undefined' && createPortal(
+          <div
+            ref={popupRef}
+            style={{ position: 'fixed', top: popupStyle.top, left: popupStyle.left, zIndex: 9999 }}
+            className="w-72 bg-white rounded-xl shadow-2xl border border-slate-200 p-3.5 animate-in fade-in duration-100"
+          >
             {/* Calendar Header */}
             <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
               <button
@@ -387,7 +431,8 @@ export function DatePicker({
                 Close
               </button>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
 

@@ -834,7 +834,7 @@ export function OpeningSheetEditor({
         { key: 'bankPiv', label: 'BANK / PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'BOND NO:', type: 'text' },
         { key: 'bidBondExpierdOn', label: 'BID BOND EXPIERD ON', type: 'date' },
-        { key: 'noOfPages', label: 'NO OF PAGES', type: 'number' }
+        { key: 'noOfPages', label: 'NO OF PAGES', type: 'number', inForm: false }
       ];
     }
 
@@ -849,7 +849,7 @@ export function OpeningSheetEditor({
         { key: 'bankPiv', label: 'Bank / PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'Bond No:', type: 'text' },
         { key: 'bidBondExpiredOn', label: 'Bid Bond Expired On', type: 'date' },
-        { key: 'noOfPages', label: 'NO OF PAGES', type: 'number' },
+        { key: 'noOfPages', label: 'NO OF PAGES', type: 'number', inForm: false },
         { key: 'remarks', label: 'Remaks', type: 'text' }
       ];
     }
@@ -866,7 +866,7 @@ export function OpeningSheetEditor({
         { key: 'bankPiv', label: 'Bank/PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'Bond No.', type: 'text' },
         { key: 'bidBondExpiredDate', label: 'Bid Bond Expired Date', type: 'date' },
-        { key: 'noOfPages', label: 'No of Pages', type: 'number' },
+        { key: 'noOfPages', label: 'No of Pages', type: 'number', inForm: false },
         { key: 'remarks', label: 'REMAKS', type: 'text' }
       ];
     }
@@ -896,7 +896,7 @@ export function OpeningSheetEditor({
         { key: 'bankPiv', label: 'BANK / PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'BOND NO:', type: 'text' },
         { key: 'bidBondExpieredOn', label: 'BID BOND EXPIERED ON', type: 'date' },
-        { key: 'noOfPages', label: 'NO OF PAGES', type: 'number' },
+        { key: 'noOfPages', label: 'NO OF PAGES', type: 'number', inForm: false },
         { key: 'remarks', label: 'REMAKS', type: 'text' }
       ];
     }
@@ -913,7 +913,7 @@ export function OpeningSheetEditor({
       { key: 'bankPiv', label: 'Bank/PIV', type: 'bank_piv' },
       { key: 'bondNo', label: 'Bond No.', type: 'text' },
       { key: 'bidBondExpiredOn', label: 'Bid Bond Expired on', type: 'date' },
-      { key: 'noOfPages', label: 'No of Pages', type: 'number' },
+      { key: 'noOfPages', label: 'No of Pages', type: 'number', inForm: false },
       { key: 'remarks', label: 'Remarks', type: 'text' }
     ];
   }, [formData]);
@@ -3717,7 +3717,7 @@ export function OpeningSheetEditor({
               </div>
 
               {/* Bidder Cards List */}
-              <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+              <div className="space-y-2.5">
                 {(formData.bidders || []).map((bidder: any, bIdx: number) => {
                   const bId = bidder.id || bidder.bidderId || `bidder_${bIdx}`;
                   const isExpanded = expandedBidders[bId] !== false; // default open
@@ -3916,7 +3916,7 @@ export function OpeningSheetEditor({
             </div>
 
             {/* Column Titles Editor (Building Rental only) */}
-            {!isVehicle && !isSecurity && !isJanitorial && !isMaterials && !isLotWise && !isPoles && !isCivil ? (
+            {!isVehicle && !isSecurity && !isJanitorial && !isMaterials && !isLotWise && !isPoles && !isCivil && (
               <div className="space-y-2 pt-2 border-t border-slate-100">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -3957,78 +3957,6 @@ export function OpeningSheetEditor({
                     </div>
                   ))}
                 </div>
-              </div>
-            ) : isPoles ? (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
-                <div className="font-bold text-slate-700 flex items-center justify-between">
-                  <span>13 Table Columns (Poles Supply Layout)</span>
-                  <span className="text-[11px] text-[#8B0A2B] font-normal">Sheet 8.jpg Spec</span>
-                </div>
-                <p className="text-[11.5px] text-slate-500 leading-relaxed">
-                  Offer No, Name & Address of Bidder, Duplicate, Unit Price in figures & words, Total without VAT, Total VAT, Total with VAT, Value of Bid Security (Bank/PIV, Bond No., Bid Bond Expired on), No of Pages, Remarks.
-                </p>
-              </div>
-            ) : isLotWise ? (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
-                <div className="font-bold text-slate-700 flex items-center justify-between">
-                  <span>11 Table Columns (Multi-Lot Bidder Blocks)</span>
-                  <span className="text-[11px] text-[#8B0A2B] font-normal">Sheet 7.jpg Spec</span>
-                </div>
-                <p className="text-[11.5px] text-slate-500 leading-relaxed">
-                  Offer No, Name & Address of Bidder, Duplicate Received, Bid Prices (Lot No., Price Excl VAT, Price Incl VAT), Value of Bid Security (Bank/PIV, Bond No:, Bid Bond Expiered On), No of Pages, REMAKS.
-                </p>
-              </div>
-            ) : isMaterials ? (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
-                <div className="font-bold text-slate-700 flex items-center justify-between">
-                  <span>12 Table Columns (Multi-Item Bidder Blocks)</span>
-                  <span className="text-[11px] text-[#8B0A2B] font-normal">Sheet 6.jpg Spec</span>
-                </div>
-                <p className="text-[11.5px] text-slate-500 leading-relaxed">
-                  Offer No, Bidder Name & Address, Item Description, Qty, Prices (cols 5–8), Bid Security (3 cols), REMAKS.
-                </p>
-              </div>
-            ) : isCivil ? (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
-                <div className="font-bold text-slate-700 flex items-center justify-between">
-                  <span>{isCivilNumbered ? 'Civil BOQ (Bidder No. columns)' : "Civil BOQ (Bidder's Name & Address)"}</span>
-                  <span className="text-[11px] text-[#8B0A2B] font-normal">
-                    {isCivilNumbered ? 'Template 1' : 'Template 2'}
-                  </span>
-                </div>
-                <p className="text-[11.5px] text-slate-500 leading-relaxed">
-                  Landscape Bill of Quantities schedule with customizable Bill / Summary rows, {getBiddersPerPage()} bidders per page, Bid Bond block, Duplicate, Remarks, and BOC Committee.
-                </p>
-              </div>
-            ) : isJanitorial ? (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
-                <div className="font-bold text-slate-700 flex items-center justify-between">
-                  <span>17 Table Columns (7-Row Bidder Blocks)</span>
-                  <span className="text-[11px] text-[#8B0A2B] font-normal">Sheet 5.jpg Spec</span>
-                </div>
-                <p className="text-[11.5px] text-slate-500 leading-relaxed">
-                  Name & Address, Duplicate Received, Employees (Janitors | Supervisors), Rate per day (With | Without commission), Days per month, Monthly & VAT components, Total Price per Year, Bid Security (3 cols), No of Pages, REMAKS.
-                </p>
-              </div>
-            ) : isSecurity ? (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
-                <div className="font-bold text-slate-700 flex items-center justify-between">
-                  <span>18 Table Columns (2-Row Bidder Blocks)</span>
-                  <span className="text-[11px] text-[#8B0A2B] font-normal">Sheet 4.jpg Spec</span>
-                </div>
-                <p className="text-[11.5px] text-slate-500 leading-relaxed">
-                  Offer No, Bidder Name & Address, Duplicate Received, Description, Prices & Shift breakdown (cols 5–13), Bid Security (3 cols), No of Pages, Remaks.
-                </p>
-              </div>
-            ) : (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
-                <div className="font-bold text-slate-700 flex items-center justify-between">
-                  <span>14 Table Columns (Fixed Grouped Layout)</span>
-                  <span className="text-[11px] text-[#8B0A2B] font-normal">Sheet 2.jpg Spec</span>
-                </div>
-                <p className="text-[11.5px] text-slate-500 leading-relaxed">
-                  Offer No, Bidder Name & Address, Duplicate Received, Capital Cost, Running Cost, Fuel Economy, Bid Prices, Details of Vehicle (3 cols), Bid Security (3 cols), No of Pages.
-                </p>
               </div>
             )}
             {/* Committee Members Editor */}

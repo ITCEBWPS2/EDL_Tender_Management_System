@@ -79,7 +79,7 @@ const TEMPLATES = {
       { key: 'branch', group: 'VALUE OF THE BID SECURITY', label: 'Branch', widthPct: 6.0, colSpan: 1, rowSpan: 1 },
       { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'BOND NO:', widthPct: 5.0, colSpan: 1, rowSpan: 1 },
       { key: 'bid_bond_expierd_on', group: 'VALUE OF THE BID SECURITY', label: 'BID BOND EXPIERD ON', widthPct: 6.0, colSpan: 1, rowSpan: 1 }, // exact spelling
-      { key: 'no_of_pages', label: 'NO OF PAGES', widthPct: 5.0, colSpan: 1, rowSpan: 2 }
+      { key: 'no_of_pages', label: 'NO OF PAGES', widthPct: 5.0, colSpan: 1, rowSpan: 2, inForm: false }
     ]
   },
   security_services: {
@@ -116,7 +116,7 @@ const TEMPLATES = {
       { key: 'branch', group: 'VALUE OF THE BID SECURITY', label: 'Branch', widthPct: 4.3, rowSpan: 1 },
       { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'Bond No:', widthPct: 4.3, rowSpan: 1 },
       { key: 'bid_bond_expired_on', group: 'VALUE OF THE BID SECURITY', label: 'Bid Bond Expired On', widthPct: 4.8, rowSpan: 1 },
-      { key: 'no_of_pages', label: 'NO OF PAGES', widthPct: 4.0, rowSpan: 2 },
+      { key: 'no_of_pages', label: 'NO OF PAGES', widthPct: 4.0, rowSpan: 2, inForm: false },
       { key: 'remarks', label: 'Remaks', widthPct: 4.7, rowSpan: 2 } // exact spelling "Remaks"
     ]
   },
@@ -164,7 +164,7 @@ const TEMPLATES = {
       { key: 'branch', group: 'Value of Bid Security', label: 'Branch', widthPct: 4.5, rowSpan: 1 },
       { key: 'bond_no', group: 'Value of Bid Security', label: 'Bond No.', widthPct: 4.3, rowSpan: 1 },
       { key: 'bid_bond_expired_date', group: 'Value of Bid Security', label: 'Bid Bond Expired Date', widthPct: 5.2, rowSpan: 1 },
-      { key: 'no_of_pages', label: 'No of Pages', widthPct: 4.0, rowSpan: 2 },
+      { key: 'no_of_pages', label: 'No of Pages', widthPct: 4.0, rowSpan: 2, inForm: false },
       { key: 'remaks', label: 'REMAKS', widthPct: 4.6, rowSpan: 2 } // exact spelling "REMAKS"
     ]
   },
@@ -234,7 +234,7 @@ const TEMPLATES = {
       { key: 'branch', group: 'VALUE OF THE BID SECURITY', label: 'Branch', widthPct: 8.5, rowSpan: 1 },
       { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'BOND NO:', widthPct: 8.0, rowSpan: 1 },
       { key: 'bid_bond_expiered_on', group: 'VALUE OF THE BID SECURITY', label: 'BID BOND EXPIERED ON', widthPct: 8.0, rowSpan: 1 }, // exact spelling
-      { key: 'no_of_pages', label: 'NO OF PAGES', widthPct: 5.0, rowSpan: 2 },
+      { key: 'no_of_pages', label: 'NO OF PAGES', widthPct: 5.0, rowSpan: 2, inForm: false },
       { key: 'remaks', label: 'REMAKS', widthPct: 11.0, rowSpan: 2 } // exact spelling "REMAKS"
     ]
   },
@@ -268,7 +268,7 @@ const TEMPLATES = {
       { key: 'branch', group: 'Value of the Bid Security', label: 'Branch', widthPct: 5.0, rowSpan: 1 },
       { key: 'bond_no', group: 'Value of the Bid Security', label: 'Bond No.', widthPct: 5.5, rowSpan: 1 },
       { key: 'bid_bond_expired_on', group: 'Value of the Bid Security', label: 'Bid Bond Expired on', widthPct: 5.5, rowSpan: 1 },
-      { key: 'no_of_pages', label: 'No of Pages', widthPct: 4.0, rowSpan: 2 },
+      { key: 'no_of_pages', label: 'No of Pages', widthPct: 4.0, rowSpan: 2, inForm: false },
       { key: 'remarks', label: 'Remarks', widthPct: 9.0, rowSpan: 2 }
     ]
   },
