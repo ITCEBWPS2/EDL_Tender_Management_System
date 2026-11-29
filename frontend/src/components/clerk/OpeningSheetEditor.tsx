@@ -1583,10 +1583,12 @@ export function OpeningSheetEditor({
       padding: 2px 3px !important;
       font-size: 8pt !important;
       line-height: 1.15 !important;
+      text-align: center !important;
+      vertical-align: middle !important;
+      white-space: normal !important;
       word-break: normal !important;
       overflow-wrap: break-word !important;
       hyphens: none !important;
-      vertical-align: middle !important;
     }
     th { font-size: 7.5pt !important; font-weight: bold !important; }
     thead { display: table-header-group !important; }
@@ -4339,6 +4341,13 @@ export function OpeningSheetEditor({
           >
             {/* Scoped print style for true 100% A4 landscape printing */}
             <style>{`
+              #opening-sheet-print-container table th,
+              #opening-sheet-print-container table td {
+                text-align: center !important;
+                vertical-align: middle !important;
+                white-space: normal !important;
+                overflow-wrap: break-word !important;
+              }
               @media print {
                 @page {
                   size: A4 landscape;
