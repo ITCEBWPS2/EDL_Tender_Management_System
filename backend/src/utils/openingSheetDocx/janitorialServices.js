@@ -1,3 +1,4 @@
+const { calcJanitorialTotals } = require('../janitorialCalc');
 const {
   PRINTABLE_WIDTH_DXA,
   thinBorder,
@@ -144,19 +145,25 @@ function buildJanitorialServicesDocx(data) {
 
       if (!isTotal) {
         const loc = locationRows[r];
+        const jTotals = bData ? calcJanitorialTotals(bData) : { d: '', e: '', f: '', g: '', totalPerYear: '' };
         rowCells.push(textCell(loc.name || '', { width: colDxa[2], font: fontName, size: 12 }));
         rowCells.push(textCell(loc.janitors || '', { width: colDxa[3], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
         rowCells.push(textCell(loc.supervisors || '', { width: colDxa[4], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
-        rowCells.push(textCell('', { width: colDxa[5] }));
-        rowCells.push(textCell('', { width: colDxa[6] }));
+        rowCells.push(textCell(isFirst && bData?.rateWithComm ? String(bData.rateWithComm) : '', { width: colDxa[5], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
+        rowCells.push(textCell(isFirst && bData?.rateWithoutComm ? String(bData.rateWithoutComm) : '', { width: colDxa[6], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
         rowCells.push(textCell(loc.daysPerMonth || '26', { width: colDxa[7], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
-        for (let c = 8; c <= 12; c++) {
-          rowCells.push(textCell('', { width: colDxa[c] }));
+        rowCells.push(textCell(isFirst ? jTotals.d : '', { width: colDxa[8], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
+        if (isFirst) {
+          const spanVals = [jTotals.e, jTotals.f, jTotals.g, jTotals.totalPerYear];
+          for (let c = 9; c <= 12; c++) {
+            rowCells.push(textCell(spanVals[c - 9], { width: colDxa[c], rowSpan: numLocRows, alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
+          }
         }
       } else {
+        const jTotals = bData ? calcJanitorialTotals(bData) : { totalPerYear: '' };
         const totalSpanDxa = colDxa.slice(2, 12).reduce((a, b) => a + b, 0);
         rowCells.push(textCell(totalRowLabelText, { width: totalSpanDxa, columnSpan: 10, bold: true, font: fontName, size: 13 }));
-        rowCells.push(textCell('', { width: colDxa[12] }));
+        rowCells.push(textCell(jTotals.totalPerYear, { width: colDxa[12], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
       }
 
       if (isFirst) {

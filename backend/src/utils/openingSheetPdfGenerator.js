@@ -1136,10 +1136,27 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
       }
       subX += colWidths[7];
 
-      // Cols 8–11: Price/VAT columns (blank for hand writing)
-      for (let c = 8; c <= 11; c++) {
-        doc.rect(subX, rowY, colWidths[c], rowH).stroke();
-        subX += colWidths[c];
+      // Cols 8–12: Price/VAT columns
+      const jTotals = bidderData ? require('./janitorialCalc').calcJanitorialTotals(bidderData) : { d: '', e: '', f: '', g: '', totalPerYear: '' };
+      doc.rect(subX, rowY, colWidths[8], rowH).stroke();
+      if (r === 0 && jTotals.d) {
+        doc.fontSize(6.5).font(fontRegular);
+        doc.text(jTotals.d, subX + 1, rowY + (rowH / 2) - 4, { width: colWidths[8] - 2, align: 'center' });
+      }
+      subX += colWidths[8];
+
+      if (r === 0) {
+        const spanVals = [jTotals.e, jTotals.f, jTotals.g, jTotals.totalPerYear];
+        const spanH = numLocRows * rowH;
+        for (let c = 9; c <= 12; c++) {
+          doc.rect(subX, rowY, colWidths[c], spanH).stroke();
+          const valStr = spanVals[c - 9];
+          if (valStr) {
+            doc.fontSize(6.5).font(fontRegular);
+            doc.text(valStr, subX + 1, rowY + (spanH / 2) - 4, { width: colWidths[c] - 2, align: 'center' });
+          }
+          subX += colWidths[c];
+        }
       }
     }
 
@@ -1160,8 +1177,13 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
     });
     subX += labelSpanW;
 
-    // Col 12: Blank amount cell (Total Price per Year)
+    // Col 12: Total Price per Year
     doc.rect(subX, totalRowY, colWidths[12], rowH).stroke();
+    const jTotalRow = bidderData ? require('./janitorialCalc').calcJanitorialTotals(bidderData) : { totalPerYear: '' };
+    if (jTotalRow.totalPerYear) {
+      doc.fontSize(6.5).font(fontRegular);
+      doc.text(jTotalRow.totalPerYear, subX + 1, totalRowY + (rowH / 2) - 4, { width: colWidths[12] - 2, align: 'center' });
+    }
     subX += colWidths[12];
 
     // x must now be at col 13 position for the merged trailing cells

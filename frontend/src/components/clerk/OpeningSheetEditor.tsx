@@ -39,6 +39,7 @@ import { BidderSelect, BidderSelectionValue } from '../common/BidderSelect';
 import { formatAmount } from '../../utils/amountFormat';
 import { normalizeDuplicateValue } from '../../utils/duplicateValue';
 import { BidSecurityValue } from '../../utils/bidSecurity';
+import { calcJanitorialTotals } from '../../utils/janitorialCalc';
 import {
   parseBidBondExpiryToIso,
   formatBidBondExpiryForPrint,
@@ -868,11 +869,11 @@ export function OpeningSheetEditor({
         { key: 'rateWithComm', label: 'Rate per day (With commission)', type: 'currency' },
         { key: 'rateWithoutComm', label: 'Rate per day (Without commission)', type: 'currency' },
         { key: 'daysPerMonth', label: 'No of Days per month', type: 'number' },
-        { key: 'pricePerMonthExclVat', label: 'Total Price per month (Excluding VAT)', type: 'currency' },
+        { key: 'pricePerMonthExclVat', label: 'Total Price per month (Excluding VAT) (d)', type: 'currency' },
         { key: 'materialsPricePerMonth', label: 'Materials & Equipment Price per Month (Excl. VAT) (e)', type: 'currency' },
-        { key: 'janitorialServicesPricePerMonth', label: 'Total Price for Janitorial Services per Month (Excl. VAT) (f=d+e)', type: 'currency' },
+        { key: 'janitorialServicesPricePerMonth', label: 'Janitorial Services Price per Month (Excl. VAT) (f) = d+e', type: 'currency' },
         { key: 'vatPerMonth', label: 'VAT Component per Month (g)', type: 'currency' },
-        { key: 'totalPerYearWithVat', label: 'Total Price per Year with VAT in SL Rupees', type: 'currency' },
+        { key: 'totalPerYearWithVat', label: 'Total Price per Year with VAT I=(f+g)x12', type: 'currency' },
         { key: 'bankPiv', label: 'Bank/PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'Bond No.', type: 'text' },
         { key: 'bidBondExpiredDate', label: 'Bid Bond Expired Date', type: 'date' },
@@ -1177,40 +1178,6 @@ export function OpeningSheetEditor({
       b.monthlyRental = value;
     } else if (fieldKey === 'col_2' && formData.sheetType === 'building_rental') {
       b.sqft = value;
-    }
-
-    // Janitorial Services auto-calculations: f = d + e, I = (f + g) * 12
-    if (
-      formData.sheetType === 'janitorial_services' &&
-      ['pricePerMonthExclVat', 'materialsPricePerMonth', 'vatPerMonth'].includes(fieldKey)
-    ) {
-      const parseNum = (v: unknown) => {
-        const s = String(v ?? '').replace(/,/g, '').trim();
-        if (!s) return null;
-        const n = Number(s);
-        return Number.isFinite(n) ? n : null;
-      };
-      const dVal = parseNum(b.values?.pricePerMonthExclVat ?? (b as any).pricePerMonthExclVat);
-      const eVal = parseNum(b.values?.materialsPricePerMonth ?? (b as any).materialsPricePerMonth);
-      const gVal = parseNum(b.values?.vatPerMonth ?? (b as any).vatPerMonth);
-
-      if (dVal !== null || eVal !== null) {
-        const f = Math.round(((dVal ?? 0) + (eVal ?? 0)) * 100) / 100;
-        b.values.janitorialServicesPricePerMonth = String(f);
-        (b as any).janitorialServicesPricePerMonth = String(f);
-        if (eVal !== null || gVal !== null) {
-          const iVal = Math.round(((f + (gVal ?? 0)) * 12) * 100) / 100;
-          b.values.totalPerYearWithVat = String(iVal);
-          (b as any).totalPerYearWithVat = String(iVal);
-        }
-      } else {
-        b.values.janitorialServicesPricePerMonth = '';
-        (b as any).janitorialServicesPricePerMonth = '';
-        if (gVal === null) {
-          b.values.totalPerYearWithVat = '';
-          (b as any).totalPerYearWithVat = '';
-        }
-      }
     }
 
     // Security Services auto-calculations: (c-f) and b-(c+d+e)
@@ -2690,10 +2657,17 @@ export function OpeningSheetEditor({
                             <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'rateWithoutComm')) : ''}</td>
                             <td className="p-0.5 align-middle text-center font-normal text-[7.5px]" style={{ border: '1px solid #000' }}>{loc.daysPerMonth || '26'}</td>
                             <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'pricePerMonthExclVat')) : ''}</td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'materialsPricePerMonth')) : ''}</td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'janitorialServicesPricePerMonth')) : ''}</td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'vatPerMonth')) : ''}</td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">{lIdx === 0 && bidder ? formatAmount(getBidderFieldValue(bidder, 'totalPerYearWithVat')) : ''}</td>
+                            {lIdx === 0 && (() => {
+                              const jTotals = bidder ? calcJanitorialTotals(bidder) : { e: '', f: '', g: '', totalPerYear: '' };
+                              return (
+                                <>
+                                  <td rowSpan={numLocs} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[7.5px]">{jTotals.e ? formatAmount(jTotals.e) : ''}</td>
+                                  <td rowSpan={numLocs} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[7.5px]">{jTotals.f ? formatAmount(jTotals.f) : ''}</td>
+                                  <td rowSpan={numLocs} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[7.5px]">{jTotals.g ? formatAmount(jTotals.g) : ''}</td>
+                                  <td rowSpan={numLocs} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[7.5px]">{jTotals.totalPerYear ? formatAmount(jTotals.totalPerYear) : ''}</td>
+                                </>
+                              );
+                            })()}
                             {lIdx === 0 && (
                               <>
                                 <td rowSpan={totalRowsInBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
@@ -2711,7 +2685,7 @@ export function OpeningSheetEditor({
                             {formData.totalRowLabel || 'Total price for janitorial service per year including cost of materials, janitors and Supervisors (including VAT)'}
                           </td>
                           <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[7.5px]">
-                            {bidder ? formatAmount(getBidderFieldValue(bidder, 'totalPerYearWithVat')) : ''}
+                            {bidder ? formatAmount(calcJanitorialTotals(bidder).totalPerYear) : ''}
                           </td>
                         </tr>
                       </React.Fragment>
@@ -4039,6 +4013,51 @@ export function OpeningSheetEditor({
                                       placeholder={`Enter ${field.label.toLowerCase()}...`}
                                       className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] resize-none"
                                     />
+                                  ) : field.key === 'materialsPricePerMonth' || field.key === 'vatPerMonth' ? (
+                                    <div className="relative flex items-center">
+                                      <span className="absolute left-2.5 text-[11px] font-medium text-slate-400 pointer-events-none select-none">
+                                        Rs.
+                                      </span>
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        inputMode="decimal"
+                                        value={val}
+                                        onChange={(e) => {
+                                          const raw = e.target.value;
+                                          if (raw === '' || Number(raw) >= 0) {
+                                            handleBidderFieldChange(bIdx, field.key, raw);
+                                          }
+                                        }}
+                                        placeholder="0.00"
+                                        className="w-full pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                      />
+                                    </div>
+                                  ) : formData.sheetType === 'janitorial_services' &&
+                                    (field.key === 'janitorialServicesPricePerMonth' || field.key === 'totalPerYearWithVat') ? (
+                                    (() => {
+                                      const totals = calcJanitorialTotals(bidder);
+                                      const computedVal =
+                                        field.key === 'janitorialServicesPricePerMonth' ? totals.f : totals.totalPerYear;
+                                      return (
+                                        <div className="relative flex items-center">
+                                          <span className="absolute left-2.5 text-[11px] font-medium text-slate-400 pointer-events-none select-none">
+                                            Rs.
+                                          </span>
+                                          <input
+                                            type="text"
+                                            readOnly
+                                            value={computedVal ? formatAmount(computedVal) : ''}
+                                            placeholder="0.00"
+                                            className="w-full pl-8 pr-12 py-1.5 bg-slate-100 border border-slate-200 rounded-md text-xs text-slate-800 cursor-default"
+                                          />
+                                          <span className="absolute right-2 px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-semibold">
+                                            Auto
+                                          </span>
+                                        </div>
+                                      );
+                                    })()
                                   ) : field.key === 'noOfShifts' ? (
                                     <input
                                       type="number"
