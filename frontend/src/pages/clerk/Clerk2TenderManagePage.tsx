@@ -27,6 +27,7 @@ import { useAuth } from '../../context/AuthContext';
 import { PoleRecord, MaterialRecord, ServiceRecord, Record as TmsRecord } from '../../utils/types';
 import { apiFetch } from '../../utils/api';
 import { useSelectedTender } from '../../context/SelectedTenderContext';
+import { mapTenderToClerk2Defaults } from '../../utils/mapTenderToClerk2Defaults';
 
 export function Clerk2TenderManagePage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -115,6 +116,20 @@ export function Clerk2TenderManagePage() {
   const [isSavingPole, setIsSavingPole] = useState(false);
   const [isSavingMaterial, setIsSavingMaterial] = useState(false);
   const [isSavingService, setIsSavingService] = useState(false);
+
+  // Auto-fill matching Clerk 2 fields from Clerk 1 tender data when a tender is selected
+  useEffect(() => {
+    if (!selectedTender) return;
+    const defaults = mapTenderToClerk2Defaults(selectedTender);
+    if (!editingMaterialId) {
+      setMatItemCode((prev) => prev || defaults.matItemCode);
+      setMatDescription((prev) => prev || defaults.matDescription);
+    }
+    if (!editingServiceId) {
+      setSrvDescription((prev) => prev || defaults.srvDescription);
+      setSrvServiceType((prev) => prev || defaults.srvServiceType);
+    }
+  }, [selectedTender, editingMaterialId, editingServiceId]);
 
   const resetPoleForm = () => {
     setEditingPoleId(null);
