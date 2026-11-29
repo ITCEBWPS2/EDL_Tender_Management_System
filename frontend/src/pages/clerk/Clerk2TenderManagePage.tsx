@@ -15,7 +15,8 @@ import {
   Download,
   FileSpreadsheet,
   Plus,
-  Boxes
+  Boxes,
+  ArrowLeft
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -703,6 +704,15 @@ export function Clerk2TenderManagePage() {
       {/* Page Title Block - Scrolls with page, white text with subtle shadow */}
       <div className="mb-6">
         <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            aria-label="Go back"
+            title="Back"
+            onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/clerk/clerk2/dashboard'))}
+            className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-sm transition-colors"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
           <h1
             className="text-2xl font-bold text-white tracking-tight"
             style={{ textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}
