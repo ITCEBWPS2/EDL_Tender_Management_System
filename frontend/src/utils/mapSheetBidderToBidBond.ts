@@ -103,6 +103,8 @@ export const mapSheetBidderToBidBond = (
 
   // 4. Expiry Date
   const rawExpiry =
+    row.bidBondExpiredOn ||
+    row.bidBondExpiredDate ||
     row.bidBondExpireOn ||
     row.expireOn ||
     row.bidBondExpiry ||
