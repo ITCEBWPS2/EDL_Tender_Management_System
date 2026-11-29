@@ -30,6 +30,10 @@ const normalizeIsoDate = (val: unknown): string => {
   const s = String(val).trim();
   if (!s) return '';
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const dmyMatch = s.match(/^(\d{2})[./-](\d{2})[./-](\d{4})$/);
+  if (dmyMatch) {
+    return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+  }
   return s;
 };
 
@@ -109,6 +113,13 @@ export const mapSheetBidderToBidBond = (
     row.expireOn ||
     row.bidBondExpiry ||
     row.expiryDate ||
+    (row.values &&
+      (row.values.bidBondExpiredOn ||
+        row.values.bidBondExpiredDate ||
+        row.values.bidBondExpireOn ||
+        row.values.expireOn ||
+        row.values.bidBondExpiry ||
+        row.values.expiryDate)) ||
     '';
   const expiryDate = normalizeIsoDate(rawExpiry);
 
