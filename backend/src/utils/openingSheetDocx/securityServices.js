@@ -148,8 +148,22 @@ function buildSecurityServicesDocx(data) {
       }
 
       rowCells.push(textCell(descLabels[r], { width: colDxa[3], font: fontName, size: 13 }));
+      const rowAKeys = [
+        'ratesShiftWithoutFirearms',
+        'priceC',
+        'epfEmployeeD',
+        'etfEmployeeE',
+        'epfShiftF',
+        'priceInclEpfCF',
+        'commission12Hr',
+        'totalCostExclVat',
+        'vatComponent'
+      ];
       for (let c = 4; c <= 12; c++) {
-        rowCells.push(textCell('', { width: colDxa[c] }));
+        const key = rowAKeys[c - 4];
+        const rawVal = isFirst && bData ? (bData?.values?.[key] ?? bData?.[key] ?? '') : '';
+        const strVal = rawVal !== undefined && rawVal !== null ? String(rawVal) : '';
+        rowCells.push(textCell(strVal, { width: colDxa[c], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
       }
 
       if (isFirst) {
