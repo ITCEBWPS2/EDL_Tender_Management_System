@@ -11,6 +11,7 @@ const AuditLog = require('../utils/auditLogger');
 const openingConfig = require('../config/openingSheetConfig');
 const { generateOpeningSheetPdf, formatDotDate, formatSpacedTenderNumber, formatTenderNumberForSheet } = require('../utils/openingSheetPdfGenerator');
 const { generateOpeningSheetDocx } = require('../utils/openingSheetDocx');
+const { normalizeDuplicateValue, isStandardDuplicateValue } = require('../utils/duplicateValue');
 
 const UPLOAD_ROOT = path.resolve(__dirname, '../../uploads/tender-documents');
 
@@ -332,6 +333,29 @@ async function getMergedOpeningSheetData(tenderId) {
   );
   const effectiveSheetDescription = isSheetDescOverridden ? storedSheetDesc : defaultSheetDescription;
 
+  const normalizedBidders = Array.isArray(bidders)
+    ? bidders.map((b) => {
+        if (!b || typeof b !== 'object' || Array.isArray(b)) return b;
+        const rawDup = b.duplicateReceived ?? b.duplicate ?? b.values?.duplicateReceived ?? b.values?.duplicate;
+        if (rawDup === undefined) return b;
+        const normDup = normalizeDuplicateValue(rawDup);
+        return {
+          ...b,
+          duplicateReceived: normDup,
+          duplicate: normDup,
+          ...(b.values && typeof b.values === 'object'
+            ? {
+                values: {
+                  ...b.values,
+                  ...(b.values.duplicateReceived !== undefined ? { duplicateReceived: normDup } : {}),
+                  ...(b.values.duplicate !== undefined ? { duplicate: normDup } : {})
+                }
+              }
+            : {})
+        };
+      })
+    : [];
+
   return {
     tenderId: tender._id.toString(),
     tenderNumber: savedTenderNumber,
@@ -357,7 +381,7 @@ async function getMergedOpeningSheetData(tenderId) {
     orientation: orientation,
     committee: committee,
     tecCommitteeFallback: tecCommitteeFallback,
-    bidders: bidders,
+    bidders: normalizedBidders,
     civilBillItems: (saved?.civil_bill_items && saved.civil_bill_items.length > 0)
       ? saved.civil_bill_items
       : (templateConfig.defaultBillItems || []),
@@ -590,6 +614,51 @@ exports.saveOpeningSheet = async (req, res, next) => {
       ? tender.description.trim()
       : (rawTenderDescription || existingSheet?.tender_description || tender.description || '');
 
+    const existingBidders = Array.isArray(existingSheet?.bidders) ? existingSheet.bidders : [];
+    const validatedBidders = [];
+    if (Array.isArray(bidders)) {
+      for (let i = 0; i < bidders.length; i++) {
+        const b = bidders[i];
+        if (!b || typeof b !== 'object' || Array.isArray(b)) {
+          validatedBidders.push(b);
+          continue;
+        }
+        const rawDup = b.duplicateReceived ?? b.duplicate ?? b.values?.duplicateReceived ?? b.values?.duplicate;
+        if (rawDup === undefined) {
+          validatedBidders.push(b);
+          continue;
+        }
+        const normDup = normalizeDuplicateValue(rawDup);
+        if (!isStandardDuplicateValue(normDup)) {
+          const prevMatch = existingBidders.find((eb, idx) =>
+            (b.id && (eb?.id === b.id || eb?.bidderId === b.id)) || idx === i
+          );
+          const prevDup = prevMatch
+            ? normalizeDuplicateValue(prevMatch.duplicateReceived ?? prevMatch.duplicate ?? prevMatch.values?.duplicateReceived ?? prevMatch.values?.duplicate)
+            : '';
+          if (prevDup !== normDup) {
+            return res.status(400).json({
+              message: `Bidder #${i + 1}: Duplicate / Duplicate Received must be "Yes", "No", or empty.`
+            });
+          }
+        }
+        validatedBidders.push({
+          ...b,
+          duplicateReceived: normDup,
+          duplicate: normDup,
+          ...(b.values && typeof b.values === 'object'
+            ? {
+                values: {
+                  ...b.values,
+                  ...(b.values.duplicateReceived !== undefined ? { duplicateReceived: normDup } : {}),
+                  ...(b.values.duplicate !== undefined ? { duplicate: normDup } : {})
+                }
+              }
+            : {})
+        });
+      }
+    }
+
     const updateDoc = {
       tender_id: tender._id,
       tender_number: validTenderNumber,
@@ -611,7 +680,7 @@ exports.saveOpeningSheet = async (req, res, next) => {
       lot_count: parsedLotCount,
       orientation: 'landscape',
       committee: cleanedCommittee,
-      bidders: Array.isArray(bidders) ? bidders : [],
+      bidders: validatedBidders,
       overridden_fields: Array.isArray(overriddenFields) ? overriddenFields : [],
       ...(Array.isArray(civilBillItems) ? { civil_bill_items: civilBillItems } : {}),
       ...(civilBiddersPerPage !== undefined ? { civil_bidders_per_page: Math.max(1, Math.min(8, parseInt(civilBiddersPerPage, 10) || (tplConfig.defaultBiddersPerPage || 6))) } : {}),

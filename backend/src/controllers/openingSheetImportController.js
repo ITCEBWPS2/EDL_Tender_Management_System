@@ -3,6 +3,7 @@ const XLSX = require('xlsx');
 const Record = require('../models/Record');
 const TenderOpeningSheet = require('../models/TenderOpeningSheet');
 const AuditLog = require('../utils/auditLogger');
+const { normalizeDuplicateValue } = require('../utils/duplicateValue');
 
 const MAX_IMPORT_ROWS = 200;
 
@@ -221,7 +222,10 @@ function validateAndMapRows(rawRows, mapping, targetFields) {
       const fieldDef = fieldByKey[fieldKey];
       // Lookup either from raw[header] or directly from raw[fieldKey] if already mapped
       const rawVal = raw[header] !== undefined ? raw[header] : raw[fieldKey];
-      const cellVal = sanitizeCellText(rawVal, fieldDef.maxLen || 200);
+      let cellVal = sanitizeCellText(rawVal, fieldDef.maxLen || 200);
+      if (fieldKey === 'duplicate' || fieldKey === 'duplicateReceived') {
+        cellVal = normalizeDuplicateValue(cellVal);
+      }
       mappedValues[fieldKey] = cellVal;
 
       if (cellVal) {
@@ -414,8 +418,8 @@ exports.confirmImport = async (req, res, next) => {
           name: v.nameAndAddress || '',
           nameAndAddress: v.nameAndAddress || '',
           bidderNameAddress: v.nameAndAddress || '',
-          duplicateReceived: v.duplicateReceived || v.duplicate || '',
-          duplicate: v.duplicate || v.duplicateReceived || '',
+          duplicateReceived: normalizeDuplicateValue(v.duplicateReceived || v.duplicate || ''),
+          duplicate: normalizeDuplicateValue(v.duplicate || v.duplicateReceived || ''),
           bankPiv: v.bankPiv || '',
           bondNo: v.bondNo || '',
           bidBondExpiredOn: v.bidBondExpiredOn || v.bidBondExpieredOn || v.bidBondExpiredDate || '',

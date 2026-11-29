@@ -33,7 +33,9 @@ import {
   buildSheetDescription
 } from '../../config/categoryOpeningSheetMap';
 import { AmountInput } from '../common/AmountInput';
+import { YesNoSelect } from '../common/YesNoSelect';
 import { formatAmount } from '../../utils/amountFormat';
+import { normalizeDuplicateValue } from '../../utils/duplicateValue';
 import {
   CivilBillItem,
   CIVIL_NUMBERED_DEFAULT_ITEMS,
@@ -310,10 +312,29 @@ export function OpeningSheetEditor({
         });
         initialBidders = [...initialBidders, ...placeholders];
       }
-      data.bidders = initialBidders.map((b, idx) => ({
-        ...b,
-        id: b.id || b.bidderId || b._id || `b_${Date.now()}_${idx}`
-      }));
+      data.bidders = initialBidders.map((b, idx) => {
+        const rawDup = b.duplicateReceived ?? b.duplicate ?? b.values?.duplicateReceived ?? b.values?.duplicate;
+        const normDup = rawDup !== undefined ? normalizeDuplicateValue(rawDup) : undefined;
+        return {
+          ...b,
+          id: b.id || b.bidderId || b._id || `b_${Date.now()}_${idx}`,
+          ...(normDup !== undefined
+            ? {
+                duplicateReceived: normDup,
+                duplicate: normDup,
+                ...(b.values && typeof b.values === 'object'
+                  ? {
+                      values: {
+                        ...b.values,
+                        ...(b.values.duplicateReceived !== undefined ? { duplicateReceived: normDup } : {}),
+                        ...(b.values.duplicate !== undefined ? { duplicate: normDup } : {})
+                      }
+                    }
+                  : {})
+              }
+            : {})
+        };
+      });
       data.rowCount = data.bidders.length;
       setFormData(data);
 
@@ -757,7 +778,7 @@ export function OpeningSheetEditor({
   };
 
   // Helper: Get active columns for bidder entry by template
-  const getBidderFieldsForTemplate = useCallback((): Array<{ key: string; label: string; type: 'text' | 'textarea' | 'number' | 'currency' }> => {
+  const getBidderFieldsForTemplate = useCallback((): Array<{ key: string; label: string; type: 'text' | 'textarea' | 'number' | 'currency' | 'yes_no' }> => {
     if (!formData) return [];
     const type = formData.sheetType;
 
@@ -787,7 +808,7 @@ export function OpeningSheetEditor({
         { key: 'bidBondBank', label: 'Bid Bond - Bank / PIV', type: 'text' },
         { key: 'bidBondNo', label: 'Bid Bond - Bond No.', type: 'text' },
         { key: 'bidBondExpiry', label: 'Bid Bond - Expire On', type: 'text' },
-        { key: 'duplicate', label: 'Duplicate', type: 'text' },
+        { key: 'duplicate', label: 'Duplicate', type: 'yes_no' },
         { key: 'remarks', label: 'Remarks', type: 'text' }
       ];
     }
@@ -795,7 +816,7 @@ export function OpeningSheetEditor({
     if (type === 'vehicle_hiring') {
       return [
         { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
-        { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'text' },
+        { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'yes_no' },
         { key: 'capitalCost', label: 'CAPITAL COST (CC)', type: 'currency' },
         { key: 'runningCost', label: 'RUNNING COST (RC)', type: 'currency' },
         { key: 'fuelEconomy', label: 'FUEL ECONOMY ( e )', type: 'text' },
@@ -813,7 +834,7 @@ export function OpeningSheetEditor({
     if (type === 'security_services') {
       return [
         { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
-        { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'text' },
+        { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'yes_no' },
         { key: 'ratesShiftWithoutFirearms', label: 'Price per person per 12-hr. shift (with commission)', type: 'currency' },
         { key: 'priceC', label: 'Price Per 12 hour shift (c)', type: 'currency' },
         { key: 'totalCostExclVat', label: 'Total Cost excluding VAT', type: 'currency' },
@@ -829,7 +850,7 @@ export function OpeningSheetEditor({
     if (type === 'janitorial_services') {
       return [
         { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
-        { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'text' },
+        { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'yes_no' },
         { key: 'rateWithComm', label: 'Rate per day (With commission)', type: 'currency' },
         { key: 'rateWithoutComm', label: 'Rate per day (Without commission)', type: 'currency' },
         { key: 'daysPerMonth', label: 'No of Days per month', type: 'number' },
@@ -862,7 +883,7 @@ export function OpeningSheetEditor({
     if (type === 'lot_wise_bids') {
       return [
         { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
-        { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'text' },
+        { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'yes_no' },
         { key: 'priceExclVat', label: 'Price (Excluding VAT)', type: 'currency' },
         { key: 'priceInclVat', label: 'Price (Including VAT)', type: 'currency' },
         { key: 'bankPiv', label: 'BANK / PIV', type: 'text' },
@@ -876,7 +897,7 @@ export function OpeningSheetEditor({
     // poles_supply
     return [
       { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
-      { key: 'duplicate', label: 'Duplicate', type: 'text' },
+      { key: 'duplicate', label: 'Duplicate', type: 'yes_no' },
       { key: 'unitPriceFigures', label: 'Unit Price per Pole in Figures Rs.', type: 'currency' },
       { key: 'unitPriceWords', label: 'Unit Price per Pole in words', type: 'text' },
       { key: 'totalWithoutVat', label: 'Total Amount Without VAT Rs.', type: 'currency' },
@@ -936,9 +957,7 @@ export function OpeningSheetEditor({
     }
     if (fieldKey === 'duplicateReceived' || fieldKey === 'duplicate') {
       const v = bidder.duplicateReceived ?? bidder.duplicate;
-      if (v === true) return 'Yes';
-      if (v === false) return 'No';
-      return v !== undefined && v !== null ? String(v) : '';
+      return normalizeDuplicateValue(v);
     }
     if (fieldKey === 'remarks') {
       return String(bidder.remarks || bidder.remaks || '');
@@ -3741,6 +3760,12 @@ export function OpeningSheetEditor({
                                       onChange={(e) => handleBidderFieldChange(bIdx, field.key, e.target.value)}
                                       placeholder={`Enter ${field.label.toLowerCase()}...`}
                                       className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] resize-none"
+                                    />
+                                  ) : field.type === 'yes_no' ? (
+                                    <YesNoSelect
+                                      value={val}
+                                      onValueChange={(next) => handleBidderFieldChange(bIdx, field.key, next)}
+                                      aria-label={field.label}
                                     />
                                   ) : field.type === 'currency' ? (
                                     <AmountInput
