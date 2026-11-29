@@ -17,7 +17,7 @@ export function Input({
         </label>}
       <input id={inputId} className={`
           flex h-[40px] w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[14px] placeholder:text-slate-400
-          focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] focus:border-[#8B0A2B] disabled:cursor-not-allowed disabled:opacity-50
+          focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] focus:border-[#8B0A2B] disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-slate-50 disabled:text-slate-900 disabled:[-webkit-text-fill-color:#0f172a]
           ${error ? 'border-red-500 focus:ring-red-500' : ''}
           ${className}
         `} {...props} />
