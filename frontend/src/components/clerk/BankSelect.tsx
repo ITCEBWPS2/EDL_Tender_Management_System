@@ -1,19 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Select } from '../ui/Select';
 import { Input } from '../ui/Input';
+import { BID_SECURITY_BANKS } from '../../utils/bidSecurity';
 
 export const SRI_LANKAN_BANKS = [
+  ...BID_SECURITY_BANKS.map((bank) => ({ value: bank, label: bank })),
   { value: 'EDL', label: 'EDL' },
-  { value: 'Peoples Bank', label: "People's Bank" },
-  { value: 'Bank of Ceylon (BOC)', label: 'Bank of Ceylon (BOC)' },
-  { value: 'Commercial Bank', label: 'Commercial Bank' },
-  { value: 'Sampath Bank', label: 'Sampath Bank' },
-  { value: 'Hatton National Bank (HNB)', label: 'Hatton National Bank (HNB)' },
-  { value: 'Seylan Bank', label: 'Seylan Bank' },
-  { value: 'National Development Bank (NDB)', label: 'National Development Bank (NDB)' },
-  { value: 'DFCC Bank', label: 'DFCC Bank' },
-  { value: 'Nations Trust Bank', label: 'Nations Trust Bank' },
-  { value: 'Pan Asia Bank', label: 'Pan Asia Bank' },
   { value: 'Other', label: 'Other' }
 ];
 
