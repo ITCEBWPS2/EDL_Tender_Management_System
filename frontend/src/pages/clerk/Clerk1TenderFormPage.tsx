@@ -172,6 +172,7 @@ export function Clerk1TenderFormPage() {
   // TEC Committee – inline member slots
   const emptySlot = (): MemberSlot => ({ staffId: '', name: '', designation: '', email: '' });
   const [committeeNumber, setCommitteeNumber] = useState<string>('');
+  const [committeeNumberManuallyEdited, setCommitteeNumberManuallyEdited] = useState<boolean>(false);
   const [chairman, setChairman] = useState<MemberSlot>(emptySlot());
   const [member1, setMember1] = useState<MemberSlot>(emptySlot());
   const [member2, setMember2] = useState<MemberSlot>(emptySlot());
@@ -223,6 +224,15 @@ export function Clerk1TenderFormPage() {
     const year = tenderYear.trim() || new Date().getFullYear().toString();
     return `WPSII/${type}/${year}/${formattedSeq}`;
   }, [tenderType, tenderYear, tenderSeq]);
+
+  const autoCommitteeNumber = tenderSeq.trim() ? composedTenderNumber : '';
+
+  useEffect(() => {
+    if (isReadOnlyStage || isNumberLocked) return;
+    if (!committeeNumberManuallyEdited) {
+      setCommitteeNumber(autoCommitteeNumber);
+    }
+  }, [autoCommitteeNumber, committeeNumberManuallyEdited, isReadOnlyStage, isNumberLocked]);
 
   // ── Auto-suggest sequence number (pre-fill ONLY IF tender already exists) ──
   const fetchNextNumber = useCallback(async (type: 'T' | 'Q', year: string) => {
@@ -482,7 +492,15 @@ export function Clerk1TenderFormPage() {
         })
       );
 
-      setCommitteeNumber(data.tecCommitteeNumber || data.tec_committee_number || '');
+      const savedCommitteeNum = (data.tecCommitteeNumber || data.tec_committee_number || '').trim();
+      const loadedTenderNum = (data.tenderNumber || '').trim();
+      if (!savedCommitteeNum) {
+        setCommitteeNumber(loadedTenderNum);
+        setCommitteeNumberManuallyEdited(false);
+      } else {
+        setCommitteeNumber(savedCommitteeNum);
+        setCommitteeNumberManuallyEdited(savedCommitteeNum !== loadedTenderNum);
+      }
 
       // Populate MemberSlot states from stored names; email filled in after staffList loads
       const resolveSlot = (name: string): MemberSlot => ({
@@ -2157,11 +2175,39 @@ export function Clerk1TenderFormPage() {
               label="Committee Number"
               placeholder={composedTenderNumber && composedTenderNumber !== 'WPSII/' ? `e.g. ${composedTenderNumber}` : 'e.g. WPSII/T/2026/001'}
               value={committeeNumber}
-              onChange={e => setCommitteeNumber(e.target.value)}
+              onChange={e => {
+                const val = e.target.value;
+                setCommitteeNumber(val);
+                if (val.trim() === '') {
+                  setCommitteeNumberManuallyEdited(false);
+                } else {
+                  setCommitteeNumberManuallyEdited(val.trim() !== autoCommitteeNumber);
+                }
+              }}
               error={errors.committeeNumber}
               disabled={isReadOnlyStage}
             />
-            <p className="text-xs text-slate-400 mt-1">Enter a committee reference number (optional)</p>
+            {committeeNumberManuallyEdited && autoCommitteeNumber ? (
+              <p className="text-xs text-slate-500 mt-1">
+                Tender number is <span className="font-medium text-slate-700">{autoCommitteeNumber}</span>.{' '}
+                {!isReadOnlyStage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommitteeNumber(autoCommitteeNumber);
+                      setCommitteeNumberManuallyEdited(false);
+                    }}
+                    className="text-blue-600 hover:underline font-medium"
+                  >
+                    Use tender number
+                  </button>
+                )}
+              </p>
+            ) : !committeeNumberManuallyEdited && autoCommitteeNumber && committeeNumber === autoCommitteeNumber ? (
+              <p className="text-xs text-slate-400 mt-1">Auto-filled from tender number</p>
+            ) : (
+              <p className="text-xs text-slate-400 mt-1">Enter a committee reference number (optional)</p>
+            )}
           </div>
 
           {/* Chairman */}
