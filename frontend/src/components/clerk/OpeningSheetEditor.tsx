@@ -3658,6 +3658,16 @@ export function OpeningSheetEditor({
                 onShowDuplicateChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowDuplicate: val } : prev))}
                 showRemarks={formData.civilShowRemarks !== false}
                 onShowRemarksChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowRemarks: val } : prev))}
+                formOfBidPageNo={String((formData as any).civilFormOfBidPageNo || '')}
+                onFormOfBidPageNoChange={(val) => setFormData((prev) => (prev ? { ...prev, civilFormOfBidPageNo: val } as any : prev))}
+                vatPct={(formData as any).civilVatPct ?? 18}
+                onVatPctChange={(val) => setFormData((prev) => (prev ? { ...prev, civilVatPct: val } as any : prev))}
+                showDiscount={(formData as any).civilShowDiscount !== false}
+                onShowDiscountChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowDiscount: val } as any : prev))}
+                showProvisional={(formData as any).civilShowProvisional !== false}
+                onShowProvisionalChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowProvisional: val } as any : prev))}
+                showVat={(formData as any).civilShowVat !== false}
+                onShowVatChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowVat: val } as any : prev))}
                 billItems={Array.isArray(formData.civilBillItems) ? formData.civilBillItems : []}
                 onBillItemsChange={(items) => setFormData((prev) => (prev ? { ...prev, civilBillItems: items } : prev))}
               />
@@ -4621,36 +4631,134 @@ export function OpeningSheetEditor({
                             );
                           })()}
                           {isCivil && (formData.civilBillItems || []).length > 0 && (
-                            <details className="pt-2 border-t border-slate-100">
+                            <details className="pt-2 border-t border-slate-100" open>
                               <summary className="text-[11px] font-semibold text-slate-600 cursor-pointer select-none hover:text-[#8B0A2B]">
-                                Bid amounts (optional — leave blank for manual writing)
+                                Bid amounts &amp; summary (optional — leave blank for manual writing)
                               </summary>
                               <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                {(formData.civilBillItems || []).map((item) => {
-                                  const amountVal = (bidder.amounts && bidder.amounts[item.id]) || '';
-                                  return (
-                                    <div key={item.id} className="space-y-0.5">
-                                      <label className="text-[10.5px] font-medium text-slate-600 block truncate" title={item.description}>
-                                        {item.billNo ? `${item.billNo} — ` : ''}{item.description}
-                                      </label>
-                                      <AmountInput
-                                        value={amountVal}
-                                        onValueChange={(val) => {
+                                {(formData.civilBillItems || [])
+                                  .filter((item) => item.rowType === 'bill' && !item.spansLeft)
+                                  .map((item) => {
+                                    const amountVal = (bidder.amounts && bidder.amounts[item.id]) || '';
+                                    return (
+                                      <div key={item.id} className="space-y-0.5">
+                                        <label className="text-[10.5px] font-medium text-slate-600 block truncate" title={item.description}>
+                                          {item.billNo ? `${item.billNo} — ` : ''}{item.description}
+                                        </label>
+                                        <AmountInput
+                                          value={amountVal}
+                                          onValueChange={(val) => {
+                                            setFormData((prev) => {
+                                              if (!prev) return prev;
+                                              const nextBidders = [...(prev.bidders || [])];
+                                              const target = { ...(nextBidders[bIdx] || {}) };
+                                              target.amounts = { ...(target.amounts || {}), [item.id]: val };
+                                              nextBidders[bIdx] = target;
+                                              return { ...prev, bidders: nextBidders };
+                                            });
+                                          }}
+                                          placeholder="Amount / text"
+                                          className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                        />
+                                      </div>
+                                    );
+                                  })}
+                                <div className="space-y-0.5">
+                                  <label className="text-[10.5px] font-medium text-slate-600 block">Discount % (0–100)</label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                    step="0.01"
+                                    value={(bidder as any).civilDiscountPct ?? ''}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setFormData((prev) => {
+                                        if (!prev) return prev;
+                                        const nextBidders = [...(prev.bidders || [])];
+                                        nextBidders[bIdx] = { ...(nextBidders[bIdx] || {}), civilDiscountPct: val } as any;
+                                        return { ...prev, bidders: nextBidders };
+                                      });
+                                    }}
+                                    placeholder="e.g. 10"
+                                    className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                  />
+                                </div>
+                                <div className="space-y-0.5">
+                                  <label className="text-[10.5px] font-medium text-slate-600 block">Provisional Sum (Rs.)</label>
+                                  <AmountInput
+                                    value={String((bidder as any).civilProvisionalSum ?? '')}
+                                    onValueChange={(val) => {
+                                      setFormData((prev) => {
+                                        if (!prev) return prev;
+                                        const nextBidders = [...(prev.bidders || [])];
+                                        nextBidders[bIdx] = { ...(nextBidders[bIdx] || {}), civilProvisionalSum: val } as any;
+                                        return { ...prev, bidders: nextBidders };
+                                      });
+                                    }}
+                                    placeholder="0.00"
+                                    className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                  />
+                                </div>
+                                <div className="sm:col-span-2 space-y-1">
+                                  <div className="flex items-center justify-between">
+                                    <label className="text-[10.5px] font-medium text-slate-600">Amount in Words (Excl. VAT)</label>
+                                    {(bidder as any).civilInWordsManual ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
                                           setFormData((prev) => {
                                             if (!prev) return prev;
                                             const nextBidders = [...(prev.bidders || [])];
-                                            const target = { ...(nextBidders[bIdx] || {}) };
-                                            target.amounts = { ...(target.amounts || {}), [item.id]: val };
-                                            nextBidders[bIdx] = target;
+                                            nextBidders[bIdx] = { ...(nextBidders[bIdx] || {}), civilInWordsManual: false, civilInWords: '' } as any;
                                             return { ...prev, bidders: nextBidders };
                                           });
                                         }}
-                                        placeholder="Amount / text"
-                                        className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
-                                      />
-                                    </div>
-                                  );
-                                })}
+                                        className="text-[10px] text-blue-600 hover:underline font-medium"
+                                      >
+                                        Reset to auto
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setFormData((prev) => {
+                                            if (!prev) return prev;
+                                            const nextBidders = [...(prev.bidders || [])];
+                                            nextBidders[bIdx] = { ...(nextBidders[bIdx] || {}), civilInWordsManual: true } as any;
+                                            return { ...prev, bidders: nextBidders };
+                                          });
+                                        }}
+                                        className="text-[10px] text-slate-500 hover:text-blue-600 hover:underline"
+                                      >
+                                        Edit manually
+                                      </button>
+                                    )}
+                                  </div>
+                                  <input
+                                    type="text"
+                                    readOnly={!(bidder as any).civilInWordsManual}
+                                    value={
+                                      (bidder as any).civilInWordsManual
+                                        ? String((bidder as any).civilInWords || '')
+                                        : 'Auto-calculated in preview from bill totals'
+                                    }
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setFormData((prev) => {
+                                        if (!prev) return prev;
+                                        const nextBidders = [...(prev.bidders || [])];
+                                        nextBidders[bIdx] = { ...(nextBidders[bIdx] || {}), civilInWords: val } as any;
+                                        return { ...prev, bidders: nextBidders };
+                                      });
+                                    }}
+                                    className={`w-full px-2 py-1 border rounded text-xs ${
+                                      (bidder as any).civilInWordsManual
+                                        ? 'bg-white border-slate-300 text-slate-800'
+                                        : 'bg-slate-100 border-slate-200 text-slate-500 cursor-default'
+                                    }`}
+                                  />
+                                </div>
                               </div>
                             </details>
                           )}

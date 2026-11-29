@@ -3,6 +3,7 @@ import { Plus, Trash2, ArrowUp, ArrowDown, RotateCcw, ChevronDown, ChevronUp } f
 import { buildSheetDescription } from '../../config/categoryOpeningSheetMap';
 import { formatAmount } from '../../utils/amountFormat';
 import { formatBidBondExpiryForPrint } from '../../utils/bidBondExpiry';
+import { calcCivilBoqTotals } from '../../utils/civilBoqCalc';
 
 export interface CivilBillItem {
   id: string;
@@ -70,6 +71,16 @@ interface CivilControlsProps {
   onShowDuplicateChange: (v: boolean) => void;
   showRemarks: boolean;
   onShowRemarksChange: (v: boolean) => void;
+  formOfBidPageNo?: string;
+  onFormOfBidPageNoChange?: (v: string) => void;
+  vatPct?: number | string;
+  onVatPctChange?: (v: string) => void;
+  showDiscount?: boolean;
+  onShowDiscountChange?: (v: boolean) => void;
+  showProvisional?: boolean;
+  onShowProvisionalChange?: (v: boolean) => void;
+  showVat?: boolean;
+  onShowVatChange?: (v: boolean) => void;
   billItems: CivilBillItem[];
   onBillItemsChange: (items: CivilBillItem[]) => void;
 }
@@ -88,6 +99,16 @@ export function CivilBoqControls({
   onShowDuplicateChange,
   showRemarks,
   onShowRemarksChange,
+  formOfBidPageNo = '',
+  onFormOfBidPageNoChange,
+  vatPct = 18,
+  onVatPctChange,
+  showDiscount = true,
+  onShowDiscountChange,
+  showProvisional = true,
+  onShowProvisionalChange,
+  showVat = true,
+  onShowVatChange,
   billItems = [],
   onBillItemsChange
 }: CivilControlsProps) {
@@ -182,6 +203,49 @@ export function CivilBoqControls({
           <label className="inline-flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" checked={showRemarks} onChange={(e) => onShowRemarksChange(e.target.checked)} className="rounded text-[#8B0A2B]" />
             <span>Remarks row</span>
+          </label>
+        </div>
+      </div>
+
+      {/* Bid Summary Settings */}
+      <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5">
+        <div className="text-xs font-bold text-slate-800">Bid Summary Settings</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Form of Bid Page No.</label>
+            <input
+              type="text"
+              value={formOfBidPageNo}
+              onChange={(e) => onFormOfBidPageNoChange?.(e.target.value)}
+              placeholder="e.g. 12"
+              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">VAT %</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={vatPct}
+              onChange={(e) => onVatPctChange?.(e.target.value)}
+              placeholder="18"
+              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+            />
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-4 pt-1 text-xs text-slate-700">
+          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" checked={showDiscount} onChange={(e) => onShowDiscountChange?.(e.target.checked)} className="rounded text-[#8B0A2B]" />
+            <span>Discount rows</span>
+          </label>
+          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" checked={showProvisional} onChange={(e) => onShowProvisionalChange?.(e.target.checked)} className="rounded text-[#8B0A2B]" />
+            <span>Provisional sum rows</span>
+          </label>
+          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" checked={showVat} onChange={(e) => onShowVatChange?.(e.target.checked)} className="rounded text-[#8B0A2B]" />
+            <span>VAT rows</span>
           </label>
         </div>
       </div>
@@ -322,14 +386,28 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
   const showDuplicate = formData.civilShowDuplicate !== false;
   const showRemarks = formData.civilShowRemarks !== false;
 
-  const billItems: CivilBillItem[] = Array.isArray(formData.civilBillItems) && formData.civilBillItems.length > 0
+  const rawBillItems: CivilBillItem[] = Array.isArray(formData.civilBillItems) && formData.civilBillItems.length > 0
     ? formData.civilBillItems
     : (isNumbered ? CIVIL_NUMBERED_DEFAULT_ITEMS : CIVIL_NAMED_DEFAULT_ITEMS);
+
+  const showDiscount = formData.civilShowDiscount !== false;
+  const showProvisional = formData.civilShowProvisional !== false;
+  const showVat = formData.civilShowVat !== false;
+  const vatPctVal = formData.civilVatPct !== undefined && formData.civilVatPct !== '' ? formData.civilVatPct : 18;
+  const formPageNo = String(formData.civilFormOfBidPageNo || '').trim();
+
+  const billItems: CivilBillItem[] = rawBillItems.filter((item) => {
+    if (!showDiscount && (item.id === 'c1_disc' || item.id === 'c1_st2' || item.id === 'c2_disc' || item.id === 'c2_st2')) return false;
+    if (!showProvisional && (item.id === 'c1_prov' || item.id === 'c1_st3' || item.id === 'c2_cont' || item.id === 'c2_st3')) return false;
+    if (!showVat && (item.id === 'c1_vat' || item.id === 'c1_tot_in' || item.id === 'c2_vat' || item.id === 'c2_tot')) return false;
+    return true;
+  });
 
   const bidders = Array.isArray(formData.bidders) ? formData.bidders : [];
   const pageBidders = Array.from({ length: perPage }).map((_, i) => ({
     globalIdx: pageIdx * perPage + i,
-    bidder: bidders[pageIdx * perPage + i] || null
+    bidder: bidders[pageIdx * perPage + i] || null,
+    totals: calcCivilBoqTotals(bidders[pageIdx * perPage + i], rawBillItems, { vatPct: vatPctVal })
   }));
 
   const tenderDesc = buildSheetDescription(formData.sheetDescription || formData.tenderDescription || '');
@@ -396,32 +474,55 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
             </tr>
           </thead>
           <tbody>
-            {billItems.map((item) => (
+            {billItems.map((item) => {
+              let displayDesc = String(item.description || '');
+              if (item.id === 'c1_tot_ex' && formPageNo) {
+                displayDesc = displayDesc.replace('Page No......', `Page No. ${formPageNo}`);
+              } else if (item.id === 'c1_vat') {
+                displayDesc = displayDesc.replace('....%', `${vatPctVal}%`);
+              }
+              return (
               <tr key={item.id} style={{ height: item.tall ? '28px' : '18px' }}>
                 {item.spansLeft ? (
                   <td colSpan={2} className={`px-1 py-0.5 align-middle text-left ${item.bold ? 'font-bold' : 'font-normal'}`} style={{ border: '1px solid #000' }}>
-                    {item.underlinePrefix && String(item.description || '').startsWith(item.underlinePrefix) ? (
+                    {item.underlinePrefix && displayDesc.startsWith(item.underlinePrefix) ? (
                       <>
                         <span className="underline">{item.underlinePrefix}</span>
-                        <span>{String(item.description || '').slice(item.underlinePrefix.length)}</span>
+                        <span>{displayDesc.slice(item.underlinePrefix.length)}</span>
                       </>
                     ) : (
-                      item.description || ''
+                      displayDesc
                     )}
                   </td>
                 ) : (
                   <>
                     <td className="px-1 py-0.5 align-middle text-left" style={{ border: '1px solid #000' }}>{item.billNo}</td>
-                    <td className={`px-1 py-0.5 align-middle text-left ${item.bold ? 'font-bold' : 'font-normal'}`} style={{ border: '1px solid #000' }}>{item.description}</td>
+                    <td className={`px-1 py-0.5 align-middle text-left ${item.bold ? 'font-bold' : 'font-normal'}`} style={{ border: '1px solid #000' }}>{displayDesc}</td>
                   </>
                 )}
-                {pageBidders.map(({ bidder }, i) => (
-                  <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
-                    {formatAmount(bidder?.amounts?.[item.id] ?? bidder?.values?.[item.id] ?? '')}
-                  </td>
-                ))}
+                {pageBidders.map(({ bidder, totals }, i) => {
+                  const explicit = bidder?.amounts?.[item.id] ?? bidder?.values?.[item.id];
+                  let cellText = explicit !== undefined && explicit !== '' ? formatAmount(explicit) : '';
+                  if (!cellText && totals.hasAnyAmount) {
+                    if (item.id === 'c1_st1' || item.id === 'c2_st1') cellText = totals.subTotal01;
+                    else if (item.id === 'c1_disc' || item.id === 'c2_disc') cellText = totals.discountAmount;
+                    else if (item.id === 'c1_st2' || item.id === 'c2_st2') cellText = totals.subTotal02;
+                    else if (item.id === 'c1_prov') cellText = totals.provisionalSum;
+                    else if (item.id === 'c1_st3' || item.id === 'c2_st3') cellText = totals.subTotal03;
+                    else if (item.id === 'c1_tot_ex') cellText = totals.totalInclNbtExclVat;
+                    else if (item.id === 'c1_vat' || item.id === 'c2_vat') cellText = totals.vatAmount;
+                    else if (item.id === 'c1_tot_in' || item.id === 'c2_tot') cellText = totals.totalInclVat;
+                    else if (item.id === 'c1_words') cellText = totals.inWords;
+                  }
+                  return (
+                    <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
+                      {cellText}
+                    </td>
+                  );
+                })}
               </tr>
-            ))}
+              );
+            })}
 
             {showBidBond && (
               <>
