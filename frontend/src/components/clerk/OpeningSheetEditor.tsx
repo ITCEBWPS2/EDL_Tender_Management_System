@@ -3246,11 +3246,11 @@ export function OpeningSheetEditor({
                 <option value="materials_supply">Materials Supply (13 Columns, Item Rows & BOC Officials)</option>
                 <option value="lot_wise_bids">Lot-wise Bids (Unserviceable Items) (12 Columns, Lot Rows & BOC Officials)</option>
                 <option value="poles_supply">Poles Supply (14 Columns, Bidder Rows & BOC Officials)</option>
-                <option value="civil_boq_numbered">Civil - Bill of Quantities (Bidder No. columns)</option>
+                <option value="civil_boq_numbered">Civil</option>
               </select>
               <p className="text-[11.5px] text-amber-800/80">
                 {isCivilNumbered
-                  ? 'Civil BOQ (Numbered): Landscape schedule with Bidder No. columns, Bill Nos., Bid Bond & BOC Committee.'
+                  ? 'Civil: Landscape schedule with Bidder No. columns, Bill Nos., Bid Bond & BOC Committee.'
                   : (isCivilNamed
                     ? 'Civil BOQ (Named): Landscape schedule with Bidder Name & Address columns, Contingencies, VAT & tall Remarks.'
                     : (isPoles
@@ -4911,7 +4911,7 @@ export function OpeningSheetEditor({
           {/* Header & Zoom Controls */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <span className="text-xs font-bold uppercase tracking-wider text-white drop-shadow">
-              LIVE SHEET PREVIEW ({isCivilNumbered ? 'CIVIL BOQ (NUMBERED)' : (isCivilNamed ? 'CIVIL BOQ (NAMED)' : (isPoles ? 'POLES SUPPLY' : (isLotWise ? 'LOT-WISE BIDS' : (isMaterials ? 'MATERIALS SUPPLY' : (isJanitorial ? 'JANITORIAL SERVICES' : (isSecurity ? 'SECURITY SERVICES' : (isVehicle ? 'VEHICLE HIRING' : 'BUILDING RENTAL')))))))} - A4 LANDSCAPE 297 x 210 MM)
+              LIVE SHEET PREVIEW ({isCivilNumbered ? 'CIVIL' : (isCivilNamed ? 'CIVIL' : (isPoles ? 'POLES SUPPLY' : (isLotWise ? 'LOT-WISE BIDS' : (isMaterials ? 'MATERIALS SUPPLY' : (isJanitorial ? 'JANITORIAL SERVICES' : (isSecurity ? 'SECURITY SERVICES' : (isVehicle ? 'VEHICLE HIRING' : 'BUILDING RENTAL')))))))} - A4 LANDSCAPE 297 x 210 MM)
             </span>
 
             {/* Zoom Controls Toolbar */}

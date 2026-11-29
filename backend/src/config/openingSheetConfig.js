@@ -274,7 +274,7 @@ const TEMPLATES = {
   },
   civil_boq_numbered: {
     key: 'civil_boq_numbered',
-    name: 'Civil - Bill of Quantities (Bidder No. columns)',
+    name: 'Civil',
     isColumnsEditable: false,
     defaultOpeningTime: '10.00am',
     defaultRowCount: 6,
