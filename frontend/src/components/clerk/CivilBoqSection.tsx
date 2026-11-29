@@ -88,7 +88,7 @@ export function CivilBoqControls({
   onShowDuplicateChange,
   showRemarks,
   onShowRemarksChange,
-  billItems,
+  billItems = [],
   onBillItemsChange
 }: CivilControlsProps) {
   const [billSectionOpen, setBillSectionOpen] = useState(false);

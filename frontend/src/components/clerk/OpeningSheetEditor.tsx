@@ -3645,9 +3645,21 @@ export function OpeningSheetEditor({
             {/* Civil BOQ Specific Fields */}
             {isCivil && (
               <CivilBoqControls
-                formData={formData}
-                setFormData={setFormData}
-                isCivilNumbered={isCivilNumbered}
+                sheetType={formData.sheetType as 'civil_boq_numbered' | 'civil_boq_named'}
+                biddersPerPage={Number(formData.civilBiddersPerPage) || (isCivilNumbered ? 6 : 4)}
+                onBiddersPerPageChange={(val) => setFormData((prev) => (prev ? { ...prev, civilBiddersPerPage: val } : prev))}
+                firstBidderNo={Number(formData.civilFirstBidderNo) || 1}
+                onFirstBidderNoChange={(val) => setFormData((prev) => (prev ? { ...prev, civilFirstBidderNo: val } : prev))}
+                remarksHeight={(formData.civilRemarksHeight || (isCivilNumbered ? 'normal' : 'tall')) as 'normal' | 'tall'}
+                onRemarksHeightChange={(val) => setFormData((prev) => (prev ? { ...prev, civilRemarksHeight: val } : prev))}
+                showBidBond={formData.civilShowBidBond !== false}
+                onShowBidBondChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowBidBond: val } : prev))}
+                showDuplicate={formData.civilShowDuplicate !== false}
+                onShowDuplicateChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowDuplicate: val } : prev))}
+                showRemarks={formData.civilShowRemarks !== false}
+                onShowRemarksChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowRemarks: val } : prev))}
+                billItems={Array.isArray(formData.civilBillItems) ? formData.civilBillItems : []}
+                onBillItemsChange={(items) => setFormData((prev) => (prev ? { ...prev, civilBillItems: items } : prev))}
               />
             )}
 
