@@ -1777,9 +1777,9 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
     doc.text('BOND NO:', x + 2, y + headerH1 + 7, { width: colWidths[8] - 4, align: 'center' });
     x += colWidths[8];
 
-    // Sub-col 9: BID BOND EXPIERED ON (exact spelling)
+    // Sub-col 9: BID BOND EXPIRED ON
     doc.rect(x, y + headerH1, colWidths[9], headerH2).stroke();
-    doc.text('BID BOND\nEXPIERED ON', x + 2, y + headerH1 + 3, { width: colWidths[9] - 4, align: 'center' });
+    doc.text('BID BOND\nEXPIRED ON', x + 2, y + headerH1 + 3, { width: colWidths[9] - 4, align: 'center' });
     x += colWidths[9];
 
     // Col 10: NO OF PAGES (spans 2 rows)
@@ -1830,19 +1830,34 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
     const middleColsTotalW = colWidths[3] + colWidths[4] + colWidths[5] + colWidths[6] + colWidths[7] + colWidths[8] + colWidths[9];
 
     // Draw lot rows for middle columns (cols 3..9)
+    const bLots = require('./lotWiseCalc').getBidderLots(bidderData, lotsPerBlock);
     for (let l = 0; l < lotsPerBlock; l++) {
+      const lot = bLots[l] || { lotNo: l + 1 };
       const rowY = blockY + (l * lotRowH);
       let subX = middleColsXStart;
 
       // Col 3: Lot No. (1..N)
       doc.rect(subX, rowY, colWidths[3], lotRowH).stroke();
       doc.fontSize(7.5).font(fontBold);
-      doc.text(String(l + 1), subX + 1, rowY + (lotRowH / 2) - 4, { width: colWidths[3] - 2, align: 'center' });
+      doc.text(String(lot.lotNo || l + 1), subX + 1, rowY + (lotRowH / 2) - 4, { width: colWidths[3] - 2, align: 'center' });
       subX += colWidths[3];
 
-      // Cols 4-9: Separate cell per lot (blank for hand-writing)
+      // Cols 4-9: Per-lot values
+      const lotVals = [
+        lot.priceExclVat || '',
+        lot.priceInclVat || '',
+        lot.bank || '',
+        lot.branch || '',
+        lot.bondNo || '',
+        lot.bidBondExpiredOn || ''
+      ];
       for (let c = 4; c <= 9; c++) {
         doc.rect(subX, rowY, colWidths[c], lotRowH).stroke();
+        const v = lotVals[c - 4];
+        if (v) {
+          doc.fontSize(7).font(fontRegular);
+          doc.text(String(v), subX + 1, rowY + (lotRowH / 2) - 4, { width: colWidths[c] - 2, align: 'center' });
+        }
         subX += colWidths[c];
       }
     }

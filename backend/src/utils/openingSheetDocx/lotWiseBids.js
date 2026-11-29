@@ -103,7 +103,7 @@ function buildLotWiseBidsDocx(data) {
     textCell('BANK / PIV', { width: colWidths[6], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 40, after: 40 } }),
     textCell('Branch', { width: colWidths[7], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 40, after: 40 } }),
     textCell('BOND NO:', { width: colWidths[8], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 40, after: 40 } }),
-    textCell('BID BOND\nEXPIERED ON', { width: colWidths[9], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 30, after: 30 } })
+    textCell('BID BOND\nEXPIRED ON', { width: colWidths[9], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 30, after: 30 } })
   ];
 
   tableRows.push(
@@ -122,26 +122,30 @@ function buildLotWiseBidsDocx(data) {
     const pagesStr = bData?.noOfPages !== undefined && bData?.noOfPages !== null ? String(bData.noOfPages) : '';
     const remarksStr = bData?.remarks || bData?.remaks || '';
 
-    for (let l = 0; l < lotsPerBlock; l++) {
+    const bLots = require('../lotWiseCalc').getBidderLots(bData, lotsPerBlock);
+    const bLotsCount = bLots.length;
+
+    for (let l = 0; l < bLotsCount; l++) {
+      const lot = bLots[l];
       const rowCells = [];
 
       if (l === 0) {
-        rowCells.push(textCell(offerNoStr, { width: colWidths[0], rowSpan: lotsPerBlock, bold: true, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
-        rowCells.push(textCell(bidderNameStr, { width: colWidths[1], rowSpan: lotsPerBlock, font: fontName, size: bodySize }));
-        rowCells.push(textCell(dupStr, { width: colWidths[2], rowSpan: lotsPerBlock, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
+        rowCells.push(textCell(offerNoStr, { width: colWidths[0], rowSpan: bLotsCount, bold: true, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
+        rowCells.push(textCell(bidderNameStr, { width: colWidths[1], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
+        rowCells.push(textCell(dupStr, { width: colWidths[2], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
       }
 
-      rowCells.push(textCell(String(l + 1), { width: colWidths[3], bold: true, font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell('', { width: colWidths[4], spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell('', { width: colWidths[5], spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell('', { width: colWidths[6], spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell('', { width: colWidths[7], spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell('', { width: colWidths[8], spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell('', { width: colWidths[9], spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(String(lot.lotNo), { width: colWidths[3], bold: true, font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(lot.priceExclVat || '', { width: colWidths[4], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(lot.priceInclVat || '', { width: colWidths[5], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(lot.bank || '', { width: colWidths[6], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(lot.branch || '', { width: colWidths[7], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(lot.bondNo || '', { width: colWidths[8], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(lot.bidBondExpiredOn || '', { width: colWidths[9], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
 
       if (l === 0) {
-        rowCells.push(textCell(pagesStr, { width: colWidths[10], rowSpan: lotsPerBlock, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
-        rowCells.push(textCell(remarksStr, { width: colWidths[11], rowSpan: lotsPerBlock, font: fontName, size: bodySize }));
+        rowCells.push(textCell(pagesStr, { width: colWidths[10], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
+        rowCells.push(textCell(remarksStr, { width: colWidths[11], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
       }
 
       tableRows.push(new TableRow({ children: rowCells }));

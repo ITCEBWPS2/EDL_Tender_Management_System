@@ -45,6 +45,7 @@ import {
   calcLocationTotal,
   JanitorialLocationRow
 } from '../../utils/janitorialCalc';
+import { getBidderLots, formatLotDateDot, LotRow } from '../../utils/lotWiseCalc';
 import {
   parseBidBondExpiryToIso,
   formatBidBondExpiryForPrint,
@@ -2261,7 +2262,7 @@ export function OpeningSheetEditor({
                     <th style={{ width: '6.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">BANK / PIV</th>
                     <th style={{ width: '8.5%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">Branch</th>
                     <th style={{ width: '8.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">BOND NO:</th>
-                    <th style={{ width: '8.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">BID BOND<br />EXPIERED ON</th>
+                    <th style={{ width: '8.0%', border: '1px solid #000' }} className="p-0.5 text-center font-bold">BID BOND<br />EXPIRED ON</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2275,35 +2276,38 @@ export function OpeningSheetEditor({
                     const noOfPages = bidder ? getBidderFieldValue(bidder, 'noOfPages') : '';
                     const remarks = bidder ? getBidderFieldValue(bidder, 'remarks') : '';
 
-                    return Array.from({ length: lotsCount }).map((__, lIdx) => {
+                    const bidderLots = getBidderLots(bidder, lotsCount);
+                    const bLotsCount = bidderLots.length;
+
+                    return bidderLots.map((lot, lIdx) => {
                       const isFirstLot = lIdx === 0;
                       return (
                         <tr key={`${bIdx}-${lIdx}`} style={{ height: '18px' }} className="group">
                           {isFirstLot && (
                             <>
-                              <td rowSpan={lotsCount} className="p-1 text-center align-middle font-bold text-[10px] relative" style={{ border: '1px solid #000' }}>
+                              <td rowSpan={bLotsCount} className="p-1 text-center align-middle font-bold text-[10px] relative" style={{ border: '1px solid #000' }}>
                                 {renderRowHoverActions(globalRowIdx)}
                                 {offerNo}
                               </td>
-                              <td rowSpan={lotsCount} className="p-1 text-left align-top font-normal text-[9.5px] leading-tight whitespace-pre-line" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                              <td rowSpan={bLotsCount} className="p-1 text-left align-top font-normal text-[9.5px] leading-tight whitespace-pre-line" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                                 {bidderName}
                               </td>
-                              <td rowSpan={lotsCount} className="p-1 text-center align-middle font-normal text-[9.5px]" style={{ border: '1px solid #000' }}>
+                              <td rowSpan={bLotsCount} className="p-1 text-center align-middle font-normal text-[9.5px]" style={{ border: '1px solid #000' }}>
                                 {dupReceived}
                               </td>
                             </>
                           )}
-                          <td className="p-0.5 text-center align-middle font-bold text-[9px]" style={{ border: '1px solid #000' }}>{lIdx + 1}</td>
-                          <td className="p-0.5 text-right align-middle text-[9px]" style={{ border: '1px solid #000' }}>{isFirstLot && bidder ? formatAmount(getBidderFieldValue(bidder, 'priceExclVat')) : ''}</td>
-                          <td className="p-0.5 text-right align-middle text-[9px]" style={{ border: '1px solid #000' }}>{isFirstLot && bidder ? formatAmount(getBidderFieldValue(bidder, 'priceInclVat')) : ''}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{isFirstLot && bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{isFirstLot && bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{isFirstLot && bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{isFirstLot && bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpieredOn'), formData.sheetType) : ''}</td>
+                          <td className="p-0.5 text-center align-middle font-bold text-[9px]" style={{ border: '1px solid #000' }}>{lot.lotNo}</td>
+                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{lot.priceExclVat ? formatAmount(lot.priceExclVat) : ''}</td>
+                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{lot.priceInclVat ? formatAmount(lot.priceInclVat) : ''}</td>
+                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lot.bank || ''}</td>
+                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lot.branch || ''}</td>
+                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{lot.bondNo || ''}</td>
+                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{formatLotDateDot(lot.bidBondExpiredOn)}</td>
                           {isFirstLot && (
                             <>
-                              <td rowSpan={lotsCount} className="p-1 text-center align-middle font-normal text-[9.5px]" style={{ border: '1px solid #000' }}>{noOfPages}</td>
-                              <td rowSpan={lotsCount} className="p-1 text-left align-top font-normal text-[9.5px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{remarks}</td>
+                              <td rowSpan={bLotsCount} className="p-1 text-center align-middle font-normal text-[9.5px]" style={{ border: '1px solid #000' }}>{noOfPages}</td>
+                              <td rowSpan={bLotsCount} className="p-1 text-left align-top font-normal text-[9.5px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{remarks}</td>
                             </>
                           )}
                         </tr>
@@ -4382,6 +4386,194 @@ export function OpeningSheetEditor({
                                                 onClick={() => updateLocations(bidderLocs.filter((_, i) => i !== lIdx))}
                                                 className="text-slate-400 hover:text-red-600"
                                                 title="Remove location"
+                                              >
+                                                <Trash2 className="w-3 h-3" />
+                                              </button>
+                                            )}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            );
+                          })()}
+                          {formData.sheetType === 'lot_wise_bids' && (() => {
+                            const bidderLots = getBidderLots(bidder, formData.lotsPerBidder || 6);
+                            const updateLots = (nextLots: LotRow[]) => {
+                              setFormData((prev) => {
+                                if (!prev) return prev;
+                                const nextBidders = [...(prev.bidders || [])];
+                                const target = { ...(nextBidders[bIdx] || {}) } as any;
+                                target.lots = nextLots;
+                                nextBidders[bIdx] = target;
+                                return { ...prev, bidders: nextBidders };
+                              });
+                              setHasUnsavedChanges(true);
+                            };
+
+                            return (
+                              <div className="pt-2 border-t border-slate-100 space-y-2">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <span className="text-[11px] font-semibold text-slate-700">
+                                    Lots ({bidderLots.length}/10)
+                                  </span>
+                                  <div className="flex items-center gap-1.5">
+                                    {bidderLots.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const first = bidderLots[0];
+                                          if (!first) return;
+                                          updateLots(
+                                            bidderLots.map((l, idx) =>
+                                              idx === 0 ? l : { ...l, bank: first.bank, branch: first.branch }
+                                            )
+                                          );
+                                        }}
+                                        className="px-2 py-0.5 rounded border border-slate-200 bg-white text-[10.5px] font-medium text-slate-700 hover:bg-slate-50"
+                                      >
+                                        Copy Lot 1 bank details to all
+                                      </button>
+                                    )}
+                                    {bidderLots.length < 10 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          updateLots([
+                                            ...bidderLots,
+                                            {
+                                              lotNo: bidderLots.length + 1,
+                                              priceExclVat: '',
+                                              priceInclVat: '',
+                                              bank: '',
+                                              branch: '',
+                                              bondNo: '',
+                                              bidBondExpiredOn: ''
+                                            }
+                                          ]);
+                                        }}
+                                        className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10.5px] font-medium text-slate-700 flex items-center gap-1"
+                                      >
+                                        <Plus className="w-3 h-3" /> Add Lot
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="overflow-x-auto border border-slate-200 rounded-md">
+                                  <table className="w-full text-[10.5px] border-collapse">
+                                    <thead className="bg-slate-50 text-slate-600">
+                                      <tr>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200 w-10">Lot</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200">Price (Excl. VAT)</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200">Price (Incl. VAT)</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200">Bank / PIV</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200">Branch</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200">Bond No</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200">Expired On</th>
+                                        <th className="p-1 border-b border-slate-200 w-6"></th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {bidderLots.map((lot, lIdx) => (
+                                        <tr key={lIdx} className="bg-white">
+                                          <td className="p-1 text-center font-semibold text-slate-700">{lot.lotNo}</td>
+                                          <td className="p-1">
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              step="0.01"
+                                              value={lot.priceExclVat}
+                                              onChange={(e) => {
+                                                const next = [...bidderLots];
+                                                next[lIdx] = { ...lot, priceExclVat: e.target.value };
+                                                updateLots(next);
+                                              }}
+                                              placeholder="0.00"
+                                              className="w-full px-1.5 py-1 border border-slate-200 rounded text-[11px] text-right"
+                                            />
+                                          </td>
+                                          <td className="p-1">
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              step="0.01"
+                                              value={lot.priceInclVat}
+                                              onChange={(e) => {
+                                                const next = [...bidderLots];
+                                                next[lIdx] = { ...lot, priceInclVat: e.target.value };
+                                                updateLots(next);
+                                              }}
+                                              placeholder="0.00"
+                                              className="w-full px-1.5 py-1 border border-slate-200 rounded text-[11px] text-right"
+                                            />
+                                          </td>
+                                          <td className="p-1">
+                                            <input
+                                              type="text"
+                                              value={lot.bank}
+                                              onChange={(e) => {
+                                                const next = [...bidderLots];
+                                                next[lIdx] = { ...lot, bank: e.target.value };
+                                                updateLots(next);
+                                              }}
+                                              placeholder="Bank/PIV"
+                                              className="w-full px-1.5 py-1 border border-slate-200 rounded text-[11px]"
+                                            />
+                                          </td>
+                                          <td className="p-1">
+                                            <input
+                                              type="text"
+                                              value={lot.branch}
+                                              onChange={(e) => {
+                                                const next = [...bidderLots];
+                                                next[lIdx] = { ...lot, branch: e.target.value };
+                                                updateLots(next);
+                                              }}
+                                              placeholder="Branch"
+                                              className="w-full px-1.5 py-1 border border-slate-200 rounded text-[11px]"
+                                            />
+                                          </td>
+                                          <td className="p-1">
+                                            <input
+                                              type="text"
+                                              value={lot.bondNo}
+                                              onChange={(e) => {
+                                                const next = [...bidderLots];
+                                                next[lIdx] = { ...lot, bondNo: e.target.value };
+                                                updateLots(next);
+                                              }}
+                                              placeholder="Bond No"
+                                              className="w-full px-1.5 py-1 border border-slate-200 rounded text-[11px]"
+                                            />
+                                          </td>
+                                          <td className="p-1">
+                                            <input
+                                              type="date"
+                                              value={lot.bidBondExpiredOn}
+                                              onChange={(e) => {
+                                                const next = [...bidderLots];
+                                                next[lIdx] = { ...lot, bidBondExpiredOn: e.target.value };
+                                                updateLots(next);
+                                              }}
+                                              className="w-full px-1 py-1 border border-slate-200 rounded text-[11px]"
+                                            />
+                                          </td>
+                                          <td className="p-1 text-center">
+                                            {bidderLots.length > 1 && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  updateLots(
+                                                    bidderLots
+                                                      .filter((_, i) => i !== lIdx)
+                                                      .map((r, i) => ({ ...r, lotNo: i + 1 }))
+                                                  )
+                                                }
+                                                className="text-slate-400 hover:text-red-600"
+                                                title="Remove lot"
                                               >
                                                 <Trash2 className="w-3 h-3" />
                                               </button>
