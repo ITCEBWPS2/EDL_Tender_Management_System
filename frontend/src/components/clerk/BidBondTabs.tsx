@@ -402,7 +402,7 @@ export function BidBondTabs({
                 />
 
                 <DatePicker
-                  label="Bid Validity Period (Expiry Date)"
+                  label="Bid Bond Expired on"
                   name={`expiryDate_${activeTab}`}
                   value={currentBond.expiryDate ? String(currentBond.expiryDate).slice(0, 10) : ''}
                   onChange={(e) => handleFieldChange('expiryDate', e.target.value)}

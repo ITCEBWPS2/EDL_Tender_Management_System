@@ -203,7 +203,7 @@ export function Clerk1TenderFormPage() {
   const [refDataError, setRefDataError] = useState<string | null>(null);
   const [refDataLoading, setRefDataLoading] = useState<boolean>(false);
 
-      // UI status states
+  // UI status states
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState<boolean>(isEdit);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -281,7 +281,7 @@ export function Clerk1TenderFormPage() {
     const year = tenderYear.trim();
     if (!/^\d{4}$/.test(year)) return; // wait for valid 4-digit year
     fetchNextNumber(tenderType, year);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenderType, tenderYear, typeSelected, isEdit]);
 
   // Debounced duplicate check as user types
@@ -481,8 +481,8 @@ export function Clerk1TenderFormPage() {
       const parsedBidders = Array.isArray(opData.bidders)
         ? opData.bidders
         : Array.isArray(data.bidders)
-        ? data.bidders
-        : [];
+          ? data.bidders
+          : [];
       setSheetBidders(parsedBidders);
 
       setTimeSchedule(
@@ -600,7 +600,7 @@ export function Clerk1TenderFormPage() {
               setSavedOpeningDocuments(opDocs);
             }
           })
-          .catch(() => {});
+          .catch(() => { });
       }
     } catch (err: any) {
       console.error('Failed to load record details:', err);
@@ -1115,7 +1115,7 @@ export function Clerk1TenderFormPage() {
         hasBidderError = true;
       }
       if (!bond.expiryDate) {
-        newErrors[`bidBonds[${idx}].expiryDate`] = 'Bid Validity Period (Expiry Date) is required';
+        newErrors[`bidBonds[${idx}].expiryDate`] = 'Bid Bond Expired on is required';
         hasBidderError = true;
       } else if (s6 && String(bond.expiryDate).slice(0, 10) < s6) {
         newErrors[`bidBonds[${idx}].expiryDate`] = 'Bid Bond expiry date must not be before Closing of Bid (Step 6) date';
@@ -1879,11 +1879,10 @@ export function Clerk1TenderFormPage() {
                       setTenderType('T');
                       setTypeSelected(true);
                     }}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors ${
-                      tenderType === 'T'
-                        ? 'bg-[#8B0A2B] text-white border-[#8B0A2B]'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                    } ${isNumberLocked ? 'cursor-not-allowed opacity-75' : ''}`}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors ${tenderType === 'T'
+                      ? 'bg-[#8B0A2B] text-white border-[#8B0A2B]'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      } ${isNumberLocked ? 'cursor-not-allowed opacity-75' : ''}`}
                   >
                     T (Tender)
                   </button>
@@ -1895,11 +1894,10 @@ export function Clerk1TenderFormPage() {
                       setTenderType('Q');
                       setTypeSelected(true);
                     }}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border border-l-0 transition-colors ${
-                      tenderType === 'Q'
-                        ? 'bg-[#8B0A2B] text-white border-[#8B0A2B]'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                    } ${isNumberLocked ? 'cursor-not-allowed opacity-75' : ''}`}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border border-l-0 transition-colors ${tenderType === 'Q'
+                      ? 'bg-[#8B0A2B] text-white border-[#8B0A2B]'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      } ${isNumberLocked ? 'cursor-not-allowed opacity-75' : ''}`}
                   >
                     Q (Quotation)
                   </button>
@@ -1918,11 +1916,10 @@ export function Clerk1TenderFormPage() {
                   }}
                   disabled={isNumberLocked}
                   placeholder="YYYY"
-                  className={`w-20 px-2.5 py-1.5 text-sm border rounded focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none text-center font-medium ${
-                    isNumberLocked
-                      ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
-                      : 'bg-white border-slate-300'
-                  }`}
+                  className={`w-20 px-2.5 py-1.5 text-sm border rounded focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none text-center font-medium ${isNumberLocked
+                    ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                    : 'bg-white border-slate-300'
+                    }`}
                 />
 
                 <span className="text-slate-400 font-bold">/</span>
@@ -1954,15 +1951,14 @@ export function Clerk1TenderFormPage() {
                       }
                     }}
                     placeholder="xxxx"
-                    className={`w-24 px-2.5 py-1.5 text-sm border rounded text-center font-medium focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none ${
-                      isNumberLocked
-                        ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
-                        : duplicateError
+                    className={`w-24 px-2.5 py-1.5 text-sm border rounded text-center font-medium focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none ${isNumberLocked
+                      ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                      : duplicateError
                         ? 'bg-red-50 border-red-400 text-red-900 focus:ring-red-400'
                         : seqError
-                        ? 'bg-red-50 border-red-400 text-slate-800'
-                        : 'bg-white border-slate-300 text-slate-800'
-                    }`}
+                          ? 'bg-red-50 border-red-400 text-slate-800'
+                          : 'bg-white border-slate-300 text-slate-800'
+                      }`}
                   />
                   {seqLoading && (
                     <span className="absolute inset-0 flex items-center justify-center bg-white/70 rounded">

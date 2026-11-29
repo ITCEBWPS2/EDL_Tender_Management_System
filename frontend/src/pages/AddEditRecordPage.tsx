@@ -1210,7 +1210,7 @@ export function AddEditRecordPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <Input label="Bid Bond Number" name="bidBondNumber" value={formData.bidBondNumber || ''} onChange={handleChange} placeholder="e.g. BB-2023-001" />
               <Input label="Bank/PIV" name="bidBondBank" value={formData.bidBondBank || ''} onChange={handleChange} placeholder="e.g. Bank of Ceylon" />
-              <DatePicker label="Bid Validity Period (Expire Date)" name="bidValidityPeriod" value={formData.bidValidityPeriod || ''} onChange={handleChange} />
+              <DatePicker label="Bid Bond Expired on" name="bidValidityPeriod" value={formData.bidValidityPeriod || ''} onChange={handleChange} />
             </div>
           </div>
 
