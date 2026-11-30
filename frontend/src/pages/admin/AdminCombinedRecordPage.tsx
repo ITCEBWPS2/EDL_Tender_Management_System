@@ -21,6 +21,7 @@ import { getPartCompletion, RecordCompletion, PartStatus } from '../../utils/par
 import { WorkflowStepper, WorkflowHistoryTimeline } from '../../components/shared/WorkflowStepper';
 import { Clerk1TenderFormPage } from '../clerk/Clerk1TenderFormPage';
 import { Clerk2TenderManagePage } from '../clerk/Clerk2TenderManagePage';
+import { Clerk3TenderManagePage } from '../clerk/Clerk3TenderManagePage';
 import { ReturnNoteModal } from '../../components/shared/ReturnNoteModal';
 import { AdminRecordProgressHeader, PartStatusBanner } from '../../components/shared/AdminRecordProgressHeader';
 import {
@@ -1217,55 +1218,61 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
                 <span>Last updated by Clerk 3 on {new Date((fullRecord as any).updatedAt).toLocaleString()}</span>
               </div>
             )}
-            <Clerk3Sections
-              readOnly={!canEditPart3}
-              sectionTitles={{
-                performanceBond: 'Section 6: Performance Bond'
-              }}
-              performanceBondNumber={performanceBondNumber}
-              onPerformanceBondNumberChange={(v) => {
-                setPerformanceBondNumber(v);
-                setIsPart3Dirty(true);
-              }}
-              performanceBondBank={performanceBondBank}
-              onPerformanceBondBankChange={(v) => {
-                setPerformanceBondBank(v);
-                setIsPart3Dirty(true);
-              }}
-              performanceBondBranch={performanceBondBranch}
-              onPerformanceBondBranchChange={(v) => {
-                setPerformanceBondBranch(v);
-                setIsPart3Dirty(true);
-              }}
-              performanceBondExpiryDate={performanceBondExpiryDate}
-              onPerformanceBondExpiryDateChange={(v) => {
-                setPerformanceBondExpiryDate(v);
-                setIsPart3Dirty(true);
-              }}
-            />
+            {recordId ? (
+              <Clerk3TenderManagePage embeddedInAdmin={true} recordId={recordId} />
+            ) : (
+              <>
+                <Clerk3Sections
+                  readOnly={!canEditPart3}
+                  sectionTitles={{
+                    performanceBond: 'Section 6: Performance Bond'
+                  }}
+                  performanceBondNumber={performanceBondNumber}
+                  onPerformanceBondNumberChange={(v) => {
+                    setPerformanceBondNumber(v);
+                    setIsPart3Dirty(true);
+                  }}
+                  performanceBondBank={performanceBondBank}
+                  onPerformanceBondBankChange={(v) => {
+                    setPerformanceBondBank(v);
+                    setIsPart3Dirty(true);
+                  }}
+                  performanceBondBranch={performanceBondBranch}
+                  onPerformanceBondBranchChange={(v) => {
+                    setPerformanceBondBranch(v);
+                    setIsPart3Dirty(true);
+                  }}
+                  performanceBondExpiryDate={performanceBondExpiryDate}
+                  onPerformanceBondExpiryDateChange={(v) => {
+                    setPerformanceBondExpiryDate(v);
+                    setIsPart3Dirty(true);
+                  }}
+                />
 
-            {/* Status & Remarks Section */}
-            <FormStatusRemarkSection
-              status={status}
-              onStatusChange={(s) => {
-                setStatus(s);
-                setIsPart3Dirty(true);
-              }}
-              statusOptions={statusOptions}
-              statusDisabled={!canEditPart3}
-              remark={remark}
-              onRemarkChange={(r) => {
-                setRemark(r);
-                setIsPart3Dirty(true);
-              }}
-              remarkDisabled={!canEditPart3}
-              finalRemark={finalRemark}
-              onFinalRemarkChange={(fr) => {
-                setFinalRemark(fr);
-                setIsPart3Dirty(true);
-              }}
-              finalRemarkDisabled={!canEditPart3}
-            />
+                {/* Status & Remarks Section */}
+                <FormStatusRemarkSection
+                  status={status}
+                  onStatusChange={(s) => {
+                    setStatus(s);
+                    setIsPart3Dirty(true);
+                  }}
+                  statusOptions={statusOptions}
+                  statusDisabled={!canEditPart3}
+                  remark={remark}
+                  onRemarkChange={(r) => {
+                    setRemark(r);
+                    setIsPart3Dirty(true);
+                  }}
+                  remarkDisabled={!canEditPart3}
+                  finalRemark={finalRemark}
+                  onFinalRemarkChange={(fr) => {
+                    setFinalRemark(fr);
+                    setIsPart3Dirty(true);
+                  }}
+                  finalRemarkDisabled={!canEditPart3}
+                />
+              </>
+            )}
           </div>
         )}
       </div>

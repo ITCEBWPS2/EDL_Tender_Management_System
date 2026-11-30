@@ -24,7 +24,13 @@ import { BidBondTabs } from '../../components/clerk/BidBondTabs';
 import { normalizeBidBondsFromTender } from '../../utils/mapSheetBidderToBidBond';
 import { BidBondItem } from '../../types/bidBond';
 
-export function Clerk3TenderManagePage() {
+export function Clerk3TenderManagePage({
+  embeddedInAdmin = false,
+  recordId
+}: {
+  embeddedInAdmin?: boolean;
+  recordId?: string;
+} = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const {
@@ -166,9 +172,9 @@ export function Clerk3TenderManagePage() {
     fetchTenders(searchQuery, searchMode);
   };
 
-  // Sync from URL ?tenderId=...
+  // Sync from URL ?tenderId=... or embedded recordId
   useEffect(() => {
-    const tid = searchParams.get('tenderId');
+    const tid = recordId || searchParams.get('tenderId');
     if (tid && (!selectedTender || (selectedTender.id !== tid && (selectedTender as any)._id !== tid))) {
       selectTenderById(tid).then((loaded) => {
         if (loaded) {
@@ -180,7 +186,7 @@ export function Clerk3TenderManagePage() {
       setSelectedTender(null);
       applyTenderValues(null);
     }
-  }, [searchParams, selectTenderById, selectedTender, applyTenderValues, setSelectedTender]);
+  }, [recordId, searchParams, selectTenderById, selectedTender, applyTenderValues, setSelectedTender]);
 
   // Select a tender
   const handleSelectTender = (t: TmsRecord) => {
@@ -373,11 +379,12 @@ export function Clerk3TenderManagePage() {
   };
 
   const clerk3Stage = selectedTender?.workflowStage || (selectedTender as any)?.workflow_stage || 'clerk1_pending';
-  const isStageReady = selectedTender ? clerk3Stage === 'clerk3_pending' : false;
+  const isAdminOverride = embeddedInAdmin && (user?.role === 'admin' || user?.role === 'super_admin');
+  const isStageReady = selectedTender ? (isAdminOverride || clerk3Stage === 'clerk3_pending') : false;
   const isFormDisabled = !selectedTender || !isStageReady;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 pb-20">
+    <div className={embeddedInAdmin ? 'space-y-6' : 'max-w-7xl mx-auto space-y-6 pb-20'}>
       {/* Toast Notification */}
       {toast && (
         <div
@@ -403,35 +410,38 @@ export function Clerk3TenderManagePage() {
       )}
 
       {/* Workflow Stage Banner */}
-      {selectedTender && (
+      {!embeddedInAdmin && selectedTender && (
         <WorkflowStageBanner userRole={user?.role} stage={clerk3Stage} />
       )}
 
       {/* Page Title: White with subtle text-shadow */}
-      <div>
-        <div className="flex items-center gap-2.5">
-          <h1
-            className="text-2xl font-bold text-white tracking-tight"
-            style={{ textShadow: '0 1px 4px rgba(0,0,0,0.55)' }}
+      {!embeddedInAdmin && (
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1
+              className="text-2xl font-bold text-white tracking-tight"
+              style={{ textShadow: '0 1px 4px rgba(0,0,0,0.55)' }}
+            >
+              Add New Record
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 text-white border border-white/30 backdrop-blur-sm">
+              Clerk 3
+            </span>
+          </div>
+          <p
+            className="text-white/80 text-sm mt-0.5"
+            style={{ textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}
           >
-            Add New Record
-          </h1>
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 text-white border border-white/30 backdrop-blur-sm">
-            Clerk 3
-          </span>
+            Record bond details and remarks for a tender
+          </p>
         </div>
-        <p
-          className="text-white/80 text-sm mt-0.5"
-          style={{ textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}
-        >
-          Record bond details and remarks for a tender
-        </p>
-      </div>
+      )}
 
       {/* ═══════════════════════════════════════════════════════════
           SECTION 1: TENDER SELECT (Search mode, results table, read-only block)
           ═══════════════════════════════════════════════════════════ */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8 space-y-6">
+      {!embeddedInAdmin && (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8 space-y-6">
         <div className="border-b border-slate-100 pb-4 flex items-center gap-2.5">
           <div className="p-2 bg-[#FFF6E5] rounded-lg text-[#8B0A2B]">
             <Search className="w-5 h-5" />
@@ -616,10 +626,11 @@ export function Clerk3TenderManagePage() {
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      )}
 
       {/* Friendly Hint if no tender selected */}
-      {isFormDisabled && (
+      {!embeddedInAdmin && isFormDisabled && (
         <div className="p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-sm flex items-center gap-3">
           <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0" />
           <span>
