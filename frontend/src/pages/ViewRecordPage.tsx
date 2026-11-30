@@ -17,6 +17,8 @@ import { getBidderFormType, resolveBidderTenderType } from '../config/bidderForm
 import { getOpeningSheetLabel } from '../config/categoryOpeningSheetMap';
 import { BidTimeSchedule } from '../components/clerk/BidTimeSchedule';
 import { normalizeTimeScheduleInput } from '../config/timeScheduleConfig';
+import { BidBondTabs } from '../components/clerk/BidBondTabs';
+import { normalizeBidBondsFromTender } from '../utils/mapSheetBidderToBidBond';
 
 export function ViewRecordPage() {
   const navigate = useNavigate();
@@ -26,6 +28,7 @@ export function ViewRecordPage() {
   const [record, setRecord] = useState<TmsRecord | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activeBidBondTabIndex, setActiveBidBondTabIndex] = useState(0);
 
   const isStandardUser = normalizeRole(user?.role) === 'procurement' || normalizeRole(user?.role) === 'user';
   const isClerk1 = getClerkLevel(user?.role) === 1;
@@ -34,9 +37,11 @@ export function ViewRecordPage() {
   const canEdit = can(user?.role, 'records', 'edit');
 
   useEffect(() => {
-    const loadRecord = async () => {
-      setIsLoading(true);
-      setError(null);
+    const loadRecord = async (silent = false) => {
+      if (!silent) {
+        setIsLoading(true);
+        setError(null);
+      }
       try {
         const res = await apiFetch(`/api/records/${id}`);
         if (!res.ok) {
@@ -45,13 +50,20 @@ export function ViewRecordPage() {
         const data = await res.json();
         setRecord({ ...data, id: data._id || data.id });
       } catch (err: any) {
-        console.error('Failed to load record', err);
-        setError(err.message || 'Failed to load tender record');
+        if (!silent) {
+          console.error('Failed to load record', err);
+          setError(err.message || 'Failed to load tender record');
+        }
       } finally {
-        setIsLoading(false);
+        if (!silent) {
+          setIsLoading(false);
+        }
       }
     };
-    loadRecord();
+    loadRecord(false);
+    const onFocus = () => loadRecord(true);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [id]);
 
   const formatDate = (dateStr: string | Date | undefined) => {
@@ -421,10 +433,22 @@ export function ViewRecordPage() {
                     )}
                   </div>
                   <div className="space-y-3 pl-3.5 border-l border-slate-100">
-                    <InfoBlock label="Bond Number" value={isStandardUser ? '— (Restricted)' : record.bidBondNumber} />
-                    <InfoBlock label="Issuing Bank" value={isStandardUser ? '— (Restricted)' : record.bidBondBank} />
-                    <InfoBlock label="Branch" value={isStandardUser ? '— (Restricted)' : record.bidBondBranch || '—'} />
-                    <InfoBlock label="Validity Expire" value={formatDate(record.bidValidityDate || record.bidValidityPeriod)} />
+                    {!isStandardUser && normalizeBidBondsFromTender(record).length > 0 ? (
+                      <BidBondTabs
+                        bidBonds={normalizeBidBondsFromTender(record)}
+                        onChange={() => {}}
+                        readOnly={true}
+                        activeTabIndex={activeBidBondTabIndex}
+                        onTabChange={setActiveBidBondTabIndex}
+                      />
+                    ) : (
+                      <>
+                        <InfoBlock label="Bond Number" value={isStandardUser ? '— (Restricted)' : record.bidBondNumber} />
+                        <InfoBlock label="Issuing Bank" value={isStandardUser ? '— (Restricted)' : record.bidBondBank} />
+                        <InfoBlock label="Branch" value={isStandardUser ? '— (Restricted)' : record.bidBondBranch || '—'} />
+                        <InfoBlock label="Validity Expire" value={formatDate(record.bidValidityDate || record.bidValidityPeriod)} />
+                      </>
+                    )}
                     {record.bidBondVerifiedBy && (
                       <div className="pt-1 text-xs text-slate-500">
                         {record.bidBondVerificationStatus === 'verified' ? 'Verified' : 'Rejected'} by{' '}
