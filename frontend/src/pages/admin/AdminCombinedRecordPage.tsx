@@ -20,6 +20,7 @@ import { useCan } from '../../hooks/useCan';
 import { getPartCompletion, RecordCompletion, PartStatus } from '../../utils/partCompletion';
 import { WorkflowStepper, WorkflowHistoryTimeline } from '../../components/shared/WorkflowStepper';
 import { Clerk1TenderFormPage } from '../clerk/Clerk1TenderFormPage';
+import { Clerk2TenderManagePage } from '../clerk/Clerk2TenderManagePage';
 import { ReturnNoteModal } from '../../components/shared/ReturnNoteModal';
 import { AdminRecordProgressHeader, PartStatusBanner } from '../../components/shared/AdminRecordProgressHeader';
 import {
@@ -1202,6 +1203,7 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
               onSuccessMessage={setSuccessMessage}
               onErrorMessage={setServerError}
             />
+            {recordId && <Clerk2TenderManagePage embeddedInAdmin={true} recordId={recordId} />}
           </div>
         )}
 

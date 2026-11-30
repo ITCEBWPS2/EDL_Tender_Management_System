@@ -30,7 +30,13 @@ import { apiFetch } from '../../utils/api';
 import { useSelectedTender } from '../../context/SelectedTenderContext';
 import { mapTenderToClerk2Defaults } from '../../utils/mapTenderToClerk2Defaults';
 
-export function Clerk2TenderManagePage() {
+export function Clerk2TenderManagePage({
+  embeddedInAdmin = false,
+  recordId
+}: {
+  embeddedInAdmin?: boolean;
+  recordId?: string;
+} = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -266,7 +272,7 @@ export function Clerk2TenderManagePage() {
   }, [selectedTender]);
 
   useEffect(() => {
-    const tid = searchParams.get('tenderId');
+    const tid = recordId || searchParams.get('tenderId');
     if (tid && (!selectedTender || (selectedTender.id !== tid && (selectedTender as any)._id !== tid))) {
       setIsLoadingTender(true);
       selectTenderById(tid).finally(() => setIsLoadingTender(false));
@@ -277,7 +283,7 @@ export function Clerk2TenderManagePage() {
       setMaterials([]);
       setServices([]);
     }
-  }, [searchParams, selectTenderById, selectedTender, setSelectedTender]);
+  }, [recordId, searchParams, selectTenderById, selectedTender, setSelectedTender]);
 
   // Fetch suppliers list for dropdown
   useEffect(() => {
@@ -700,36 +706,37 @@ export function Clerk2TenderManagePage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 pb-16">
-      {/* Page Title Block - Scrolls with page, white text with subtle shadow */}
-      <div className="mb-6">
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            aria-label="Go back"
-            title="Back"
-            onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/clerk/clerk2/dashboard'))}
-            className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-sm transition-colors"
+    <div className={embeddedInAdmin ? 'space-y-6' : 'max-w-7xl mx-auto space-y-6 pb-16'}>
+      {!embeddedInAdmin && (
+        <div className="mb-6">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              aria-label="Go back"
+              title="Back"
+              onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/clerk/clerk2/dashboard'))}
+              className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-sm transition-colors"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <h1
+              className="text-2xl font-bold text-white tracking-tight"
+              style={{ textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}
+            >
+              Tender Select & Manage
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 text-white border border-white/30 backdrop-blur-sm">
+              Clerk 2
+            </span>
+          </div>
+          <p
+            className="text-white/80 text-sm mt-1"
+            style={{ textShadow: '0 1px 4px rgba(0,0,0,0.4)' }}
           >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <h1
-            className="text-2xl font-bold text-white tracking-tight"
-            style={{ textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}
-          >
-            Tender Select & Manage
-          </h1>
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 text-white border border-white/30 backdrop-blur-sm">
-            Clerk 2
-          </span>
+            Select a tender, assign PPC milestones, and manage poles, materials, or services
+          </p>
         </div>
-        <p
-          className="text-white/80 text-sm mt-1"
-          style={{ textShadow: '0 1px 4px rgba(0,0,0,0.4)' }}
-        >
-          Select a tender, assign PPC milestones, and manage poles, materials, or services
-        </p>
-      </div>
+      )}
 
       {/* Global Status Banner */}
       {statusMessage && (
@@ -759,28 +766,30 @@ export function Clerk2TenderManagePage() {
       )}
 
       {/* Workflow Stage Banner (shown when a tender is selected) */}
-      {selectedTender && (
+      {!embeddedInAdmin && selectedTender && (
         <WorkflowStageBanner userRole={user?.role} stage={clerk2Stage} />
       )}
 
       {/* Tender Select Card */}
-      <div ref={tenderSelectRef}>
-        <TenderSelectCard
-          title="Tender Select"
-          subtitle="Search and load registered tender records"
-          selectedTender={selectedTender}
-          onSelectTender={handleSelectTender}
-          onClearTender={handleClearTender}
-          targetRole="clerk2"
-          hasUnsavedChanges={
-            !!(
-              totalPoles || unitPrice || serialNumberAssign || batchNo ||
-              matItemCode || matDescription || matQuantity || matUnitPrice ||
-              srvDescription || srvAwardedPrice || srvServiceType
-            )
-          }
-        />
-      </div>
+      {!embeddedInAdmin && (
+        <div ref={tenderSelectRef}>
+          <TenderSelectCard
+            title="Tender Select"
+            subtitle="Search and load registered tender records"
+            selectedTender={selectedTender}
+            onSelectTender={handleSelectTender}
+            onClearTender={handleClearTender}
+            targetRole="clerk2"
+            hasUnsavedChanges={
+              !!(
+                totalPoles || unitPrice || serialNumberAssign || batchNo ||
+                matItemCode || matDescription || matQuantity || matUnitPrice ||
+                srvDescription || srvAwardedPrice || srvServiceType
+              )
+            }
+          />
+        </div>
+      )}
 
       {/* Selected Tender Summary Line */}
       {selectedTender && (
