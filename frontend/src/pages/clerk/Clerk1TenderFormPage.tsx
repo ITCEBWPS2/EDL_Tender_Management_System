@@ -42,7 +42,7 @@ import {
   deriveLegacyDatesFromSchedule
 } from '../../config/timeScheduleConfig';
 
-export function Clerk1TenderFormPage() {
+export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAdmin?: boolean } = {}) {
   const navigate = useNavigate();
   const { id } = useParams();
   const { user } = useAuth();
@@ -1727,40 +1727,44 @@ export function Clerk1TenderFormPage() {
 
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => navigate('/clerk/dashboard')}
-            className="p-1.5 hover:bg-white/10 rounded-lg text-white/80 hover:text-white transition-colors"
-            title="Back to Dashboard"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1
-                className="text-[22px] font-bold text-white tracking-tight leading-tight"
-                style={{ textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}
-              >
-                {isEdit ? 'Edit Tender Record' : 'Create New Tender'}
-              </h1>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 text-white border border-white/30 backdrop-blur-sm">
-                Clerk 1
-              </span>
-              {isDraftRecord && (
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/30 text-amber-200 border border-amber-400/50 backdrop-blur-sm">
-                  Draft
-                </span>
-              )}
-            </div>
-            <p
-              className="text-white/70 text-[13px] mt-0.5 font-normal"
-              style={{ textShadow: '0 1px 4px rgba(0,0,0,0.4)' }}
+      {!embeddedInAdmin && (
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/clerk/dashboard'))}
+              className="p-1.5 hover:bg-white/10 rounded-lg text-white/80 hover:text-white transition-colors"
+              title="Back"
             >
-              {isEdit ? `Editing record: ${composedTenderNumber}` : 'Enter new tender information, critical dates, and BEC committee'}
-            </p>
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1
+                  className="text-[22px] font-bold text-white tracking-tight leading-tight"
+                  style={{ textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}
+                >
+                  {isEdit ? 'Edit Tender Record' : 'Create New Tender'}
+                </h1>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 text-white border border-white/30 backdrop-blur-sm">
+                  {user?.role === 'super_admin' ? 'Super Admin' : user?.role === 'admin' ? 'Admin' : 'Clerk 1'}
+                </span>
+                {isDraftRecord && (
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/30 text-amber-200 border border-amber-400/50 backdrop-blur-sm">
+                    Draft
+                  </span>
+                )}
+              </div>
+              <p
+                className="text-white/70 text-[13px] mt-0.5 font-normal"
+                style={{ textShadow: '0 1px 4px rgba(0,0,0,0.4)' }}
+              >
+                {isEdit ? `Editing record: ${composedTenderNumber}` : 'Enter new tender information, critical dates, and BEC committee'}
+              </p>
+            </div>
           </div>
         </div>
+      )}
 
         {isEdit && id && (
           <div className="flex items-center gap-2">
