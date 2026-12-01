@@ -24,5 +24,6 @@ jobs:
           npm install
           npm run build
 
-          # Restart PM2 process
-          pm2 restart edl-tms
+          # Set PM2_HOME to Administrator's PM2 folder and restart process
+          $env:PM2_HOME = "C:\Users\Administrator\.pm2"
+          & "C:\Users\Administrator\AppData\Roaming\npm\pm2.cmd" restart edl-tms
