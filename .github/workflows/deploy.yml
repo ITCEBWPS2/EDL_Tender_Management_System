@@ -25,5 +25,4 @@ jobs:
           npm run build
 
           # Restart PM2 process
-          $env:PM2_HOME = "C:\pm2-home"
-          & "C:\npm-global\pm2.cmd" restart edl-tms
+          pm2 restart edl-tms
