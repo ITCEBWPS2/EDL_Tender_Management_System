@@ -25,8 +25,7 @@ jobs:
           npm run build
 
           # Resurrect if stopped & restart PM2 process
-          $exists = pm2 jlist | ConvertFrom-Json | Where-Object { $_.name -eq "edl-tms" }
-          if (-not $exists) {
+          if ((pm2 jlist) -notmatch '"name":"edl-tms"') {
             pm2 resurrect
           }
           pm2 restart edl-tms
