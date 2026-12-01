@@ -1,0 +1,28 @@
+name: Deploy EDL TMS
+
+on:
+  push:
+    branches: ["main"]
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+
+    steps:
+      - name: Pull latest code, build frontend & restart PM2
+        shell: powershell
+        run: |
+          cd C:\TMS
+          git pull origin main
+
+          # Backend dependencies install
+          cd C:\TMS\backend
+          npm install
+
+          # Frontend dependencies install & Vite build
+          cd C:\TMS\frontend
+          npm install
+          npm run build
+
+          # Restart PM2 process
+          pm2 restart edl-tms
