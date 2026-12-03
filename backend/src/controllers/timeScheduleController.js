@@ -7,6 +7,7 @@ const {
 } = require('../config/timeScheduleConfig');
 const { generateTimeScheduleDocx } = require('../utils/timeScheduleDocxGenerator');
 const { generateTimeSchedulePdf } = require('../utils/timeSchedulePdfGenerator');
+const { generateTimeScheduleExcel } = require('../utils/timeScheduleExcelGenerator');
 
 /**
  * GET / POST /api/tenders/:id/time-schedule/download?format=docx|pdf
@@ -15,7 +16,7 @@ const { generateTimeSchedulePdf } = require('../utils/timeSchedulePdfGenerator')
 exports.downloadTimeSchedule = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const format = String(req.query.format || req.body?.format || 'docx').toLowerCase();
+    const format = String(req.query.format || req.body?.format || 'xlsx').toLowerCase();
 
     let record = null;
     if (id && id !== 'preview' && id !== 'unsaved') {
@@ -59,6 +60,22 @@ exports.downloadTimeSchedule = async (req, res, next) => {
     };
 
     const safeTenderNo = tenderNumber.replace(/\//g, '-').replace(/[^a-zA-Z0-9._-]/g, '_');
+
+    if (format === 'xlsx' || format === 'excel') {
+      if (!tenderNumber || /\/xxxx$/i.test(tenderNumber) || /\/$/.test(tenderNumber)) {
+        return res.status(400).json({ message: 'Tender Number is incomplete. Please enter the sequence number before generating.' });
+      }
+      const xlsxBuffer = await generateTimeScheduleExcel(payload);
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="Time_Schedule_${safeTenderNo}.xlsx"`
+      );
+      return res.send(xlsxBuffer);
+    }
 
     if (format === 'pdf') {
       const pdfBuffer = await generateTimeSchedulePdf(payload);

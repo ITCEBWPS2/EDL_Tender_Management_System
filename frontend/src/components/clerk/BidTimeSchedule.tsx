@@ -1,425 +1,334 @@
-import { useState, useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { Lock, FileSpreadsheet, FileText, Printer, AlertTriangle, AlertCircle } from 'lucide-react';
 import {
-  Lock,
-  Pencil,
-  RotateCcw,
-  FileDown,
-  AlertTriangle,
-  Eye,
-  EyeOff
-} from 'lucide-react';
-import { DatePicker } from '../ui/DatePicker';
-import { Button } from '../ui/Button';
-import { apiFetch } from '../../utils/api';
-import { formatDate } from '../../utils/date';
-import {
-  TimeScheduleData,
   TIME_SCHEDULE_STEPS,
-  VALIDITY_DEFAULTS,
-  createDefaultTimeSchedule,
-  normalizeTimeScheduleInput,
+  TimeScheduleData,
   recalculateTimeSchedule,
-  isWeekendIso
+  formatDisplayDate,
+  getTotalDurationWeeks
 } from '../../config/timeScheduleConfig';
+import { getStoredToken } from '../../utils/api';
 
-export interface BidTimeScheduleProps {
+interface BidTimeScheduleProps {
   tenderId?: string | null;
-  tenderNumber?: string;
-  description?: string;
+  tenderNumber: string;
+  description: string;
   schedule: TimeScheduleData;
   onChange: (next: TimeScheduleData) => void;
   readOnly?: boolean;
-  stepErrors?: Record<number, string>;
+  stepErrors?: Record<number, string | undefined>;
   orderError?: string;
 }
 
-export function BidTimeSchedule({
+export const BidTimeSchedule: React.FC<BidTimeScheduleProps> = ({
   tenderId,
-  tenderNumber = '',
-  description = '',
+  tenderNumber,
+  description,
   schedule,
   onChange,
   readOnly = false,
   stepErrors = {},
   orderError
-}: BidTimeScheduleProps) {
-  const [downloadingFormat, setDownloadingFormat] = useState<'docx' | 'pdf' | null>(null);
+}) => {
+  const [downloading, setDownloading] = useState<'xlsx' | 'pdf' | null>(null);
+  const [printing, setPrinting] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [showPreview, setShowPreview] = useState<boolean>(false);
 
-  const safeSchedule = useMemo(() => {
-    return normalizeTimeScheduleInput(schedule);
-  }, [schedule]);
+  const normalizedTenderNo = (tenderNumber || '').trim();
+  const isTenderNoIncomplete =
+    !normalizedTenderNo ||
+    /\/xxxx$/i.test(normalizedTenderNo) ||
+    /\/$/.test(normalizedTenderNo) ||
+    normalizedTenderNo === 'WPSII/';
+  const displayTenderNo = isTenderNoIncomplete ? 'WPSII/T/2026/xxxx' : normalizedTenderNo;
 
-  const stepMetaByNo = useMemo(() => {
-    return new Map(TIME_SCHEDULE_STEPS.map((m) => [m.no, m]));
-  }, []);
+  const isDescriptionEmpty = !(description || '').trim();
 
-  const step6 = safeSchedule.steps.find((s) => s.no === 6);
-  const closingIsWeekend = useMemo(() => {
-    return isWeekendIso(step6?.expectedDate);
-  }, [step6?.expectedDate]);
+  const step1 = schedule.steps.find((s) => s.no === 1);
+  const step4 = schedule.steps.find((s) => s.no === 4);
+  const step5 = schedule.steps.find((s) => s.no === 5);
 
-  const commitChange = (mutator: (draft: TimeScheduleData) => void) => {
-    const cloned: TimeScheduleData = JSON.parse(JSON.stringify(safeSchedule));
-    mutator(cloned);
-    onChange(recalculateTimeSchedule(cloned));
-  };
+  const initDate = step1?.expectedDate || null;
+  const step4Date = step4?.expectedDate || null;
+  const publishDate = step5?.expectedDate || null;
 
-  const handleDurationChange = (stepNo: number, rawVal: string) => {
-    let parsed = rawVal === '' ? 0 : parseInt(rawVal, 10);
-    if (isNaN(parsed) || parsed < 0) parsed = 0;
-    if (parsed > 52) parsed = 52;
-    commitChange((draft) => {
-      const target = draft.steps.find((s) => s.no === stepNo);
-      if (target) target.duration = parsed;
-    });
-  };
+  const isPublishBeforeInit = Boolean(initDate && publishDate && publishDate < initDate);
+  const isPublishBeforeStep4 = Boolean(step4Date && publishDate && publishDate < step4Date);
 
-  const handleApplicableToggle = (stepNo: number, checked: boolean) => {
-    commitChange((draft) => {
-      const target = draft.steps.find((s) => s.no === stepNo);
-      if (target) {
-        target.applicable = checked;
-        if (!checked) {
-          target.expectedDate = null;
-          target.actualDate = null;
-        }
-      }
-    });
-  };
+  const validationErrors = useMemo(() => {
+    const errs: string[] = [];
+    if (isTenderNoIncomplete) {
+      errs.push('Tender Number is incomplete (enter sequence number in Section 1).');
+    }
+    if (isDescriptionEmpty) {
+      errs.push('Bid Description is required in Section 1.');
+    }
+    if (!initDate) {
+      errs.push('Initiation of Bid date (Activity 1) is required.');
+    }
+    if (!publishDate) {
+      errs.push('Publishing bid on newspaper date (Activity 5) is required.');
+    }
+    if (isPublishBeforeInit) {
+      errs.push('Publishing date cannot be earlier than Initiation of Bid date.');
+    }
+    if (orderError) {
+      errs.push(orderError);
+    }
+    return errs;
+  }, [isTenderNoIncomplete, isDescriptionEmpty, initDate, publishDate, isPublishBeforeInit, orderError]);
 
-  const handleExpectedDateChange = (stepNo: number, val: string) => {
-    commitChange((draft) => {
-      const target = draft.steps.find((s) => s.no === stepNo);
-      if (target) {
-        target.expectedDate = val || null;
-      }
-    });
-  };
+  const canGenerate = validationErrors.length === 0;
+  const totalWeeks = useMemo(() => getTotalDurationWeeks(schedule), [schedule]);
 
-  const handleToggleOverride = (stepNo: number, enable: boolean) => {
-    commitChange((draft) => {
-      const target = draft.steps.find((s) => s.no === stepNo);
-      if (target) {
-        target.expectedOverridden = enable;
-      }
-    });
-  };
-
-  const handleActualDateChange = (stepNo: number, val: string) => {
-    commitChange((draft) => {
-      const target = draft.steps.find((s) => s.no === stepNo);
-      if (target) {
-        target.actualDate = val || null;
-        target.actualOverridden = true;
-      }
-    });
-  };
-
-  const handleValidityChange = (
-    field: 'bidValidity' | 'bidSecurityValidity',
-    patch: Partial<{ from: string | null; to: string | null; days: number; toOverridden: boolean; fromOverridden: boolean }>
-  ) => {
-    commitChange((draft) => {
-      draft[field] = {
-        ...draft[field],
-        ...patch
-      };
-    });
-  };
-
-  const handleResetToDefaults = () => {
-    const fresh = createDefaultTimeSchedule();
-    // Preserve manual dates 1, 2, 5, 6 if already entered, or reset durations/overrides/validity defaults
-    const manualDates = new Map(
-      safeSchedule.steps
-        .filter((s) => [1, 2, 5, 6].includes(s.no))
-        .map((s) => [s.no, s.expectedDate])
+  const handleManualDateChange = (stepNo: number, value: string) => {
+    const nextSteps = schedule.steps.map((s) =>
+      s.no === stepNo ? { ...s, expectedDate: value || null } : s
     );
-    fresh.steps.forEach((s) => {
-      if (manualDates.has(s.no)) {
-        s.expectedDate = manualDates.get(s.no) || null;
-      }
-    });
-    fresh.bidValidity.days = VALIDITY_DEFAULTS.bidValidityDays;
-    fresh.bidSecurityValidity.days = VALIDITY_DEFAULTS.bidSecurityValidityDays;
-    onChange(recalculateTimeSchedule(fresh));
+    onChange(recalculateTimeSchedule({ ...schedule, steps: nextSteps }));
   };
 
-  const handleDownload = async (format: 'docx' | 'pdf') => {
-    setDownloadingFormat(format);
+  const handleDurationChange = (stepNo: number, value: string) => {
+    const parsed = Math.max(0, parseInt(value || '0', 10) || 0);
+    const nextSteps = schedule.steps.map((s) =>
+      s.no === stepNo ? { ...s, duration: parsed } : s
+    );
+    onChange(recalculateTimeSchedule({ ...schedule, steps: nextSteps }));
+  };
+
+  const handleActualDateChange = (stepNo: number, value: string) => {
+    const nextSteps = schedule.steps.map((s) =>
+      s.no === stepNo ? { ...s, actualDate: value || null, actualOverridden: true } : s
+    );
+    onChange({ ...schedule, steps: nextSteps });
+  };
+
+  const handleDownload = async (format: 'xlsx' | 'pdf') => {
+    if (!canGenerate) return;
+    setDownloading(format);
     setDownloadError(null);
     try {
-      const targetId = tenderId || 'preview';
-      const res = await apiFetch(`/api/tenders/${targetId}/time-schedule/download?format=${format}`, {
+      const idParam = tenderId || 'preview';
+      const safeTenderNo = displayTenderNo.replace(/\//g, '-').replace(/[^a-zA-Z0-9._-]/g, '_');
+      const token = getStoredToken();
+      const baseUrl = (import.meta as any).env?.VITE_API_URL || '/api';
+      const res = await fetch(`${baseUrl}/tenders/${idParam}/time-schedule/download?format=${format}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({
-          tenderNumber: tenderNumber || 'DRAFT',
+          format,
+          tenderNumber: displayTenderNo,
           description: description || '',
-          timeSchedule: safeSchedule
+          timeSchedule: schedule
         })
       });
-
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || `Failed to generate ${format.toUpperCase()}`);
+        throw new Error(errData.message || `Failed to generate ${format.toUpperCase()} document.`);
       }
-
       const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      const safeNo = (tenderNumber || 'DRAFT').replace(/\//g, '-').replace(/[^a-zA-Z0-9._-]/g, '_');
-      a.download = `Time_Schedule_${safeNo}.${format}`;
+      a.download = `Time_Schedule_${safeTenderNo}.${format}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      window.URL.revokeObjectURL(url);
+      URL.revokeObjectURL(url);
     } catch (err: any) {
-      setDownloadError(err.message || 'Download failed');
+      setDownloadError(err?.message || `Failed to generate ${format.toUpperCase()} document.`);
     } finally {
-      setDownloadingFormat(null);
+      setDownloading(null);
     }
   };
 
-  const formatDot = (iso: string | null | undefined) =>
-    iso ? String(iso).slice(0, 10).replace(/-/g, '.') : '..........';
+  const handlePrint = async () => {
+    if (!canGenerate) return;
+    setPrinting(true);
+    setDownloadError(null);
+    try {
+      const idParam = tenderId || 'preview';
+      const token = getStoredToken();
+      const baseUrl = (import.meta as any).env?.VITE_API_URL || '/api';
+      const res = await fetch(`${baseUrl}/tenders/${idParam}/time-schedule/download?format=pdf`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          format: 'pdf',
+          tenderNumber: displayTenderNo,
+          description: description || '',
+          timeSchedule: schedule
+        })
+      });
+      if (!res.ok) {
+        throw new Error('Could not prepare the document for printing');
+      }
+      const data = await res.blob();
+      const blobUrl = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
+
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      iframe.src = blobUrl;
+
+      const cleanup = () => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        URL.revokeObjectURL(blobUrl);
+      };
+
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+          setTimeout(cleanup, 60000);
+        } catch {
+          cleanup();
+          window.open(blobUrl, '_blank');
+        }
+      };
+
+      document.body.appendChild(iframe);
+    } catch {
+      setDownloadError('Could not prepare the document for printing');
+    } finally {
+      setPrinting(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs text-slate-500">
-          Enter manual dates for steps 1, 2, 5, and 6; steps 7–12 calculate automatically.
+      {/* Top Read-only Binding Summary from Section 1 */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3">
+        <div>
+          <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+            Tender Number
+          </span>
+          <div className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold bg-white border border-slate-200 text-slate-800">
+            {displayTenderNo}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setShowPreview((p) => !p)}
-            leftIcon={showPreview ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            className="text-xs border-slate-300 bg-white hover:bg-slate-50"
-          >
-            {showPreview ? 'Hide Preview' : 'Preview'}
-          </Button>
-          {!readOnly && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleResetToDefaults}
-              leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
-              className="text-xs border-slate-300 bg-white hover:bg-slate-50"
-            >
-              Reset to defaults
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => handleDownload('docx')}
-            isLoading={downloadingFormat === 'docx'}
-            leftIcon={<FileDown className="w-3.5 h-3.5" />}
-            className="text-xs border-[#8B0A2B]/40 text-[#8B0A2B] bg-white hover:bg-[#FFF6E5]"
-          >
-            Download Word (.docx)
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => handleDownload('pdf')}
-            isLoading={downloadingFormat === 'pdf'}
-            leftIcon={<FileDown className="w-3.5 h-3.5" />}
-            className="text-xs border-slate-300 bg-white hover:bg-slate-50"
-          >
-            Download PDF
-          </Button>
+        <div className="md:col-span-2">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Bid Description
+            </span>
+            <span className="text-[10px] text-slate-400 italic">
+              Auto-filled from Section 1 – Description
+            </span>
+          </div>
+          <div className="px-3 py-1.5 rounded-md text-xs bg-white border border-slate-200 text-slate-700 min-h-[32px] whitespace-pre-wrap">
+            {(description || '').trim() || <span className="text-slate-400 italic">No description entered yet</span>}
+          </div>
         </div>
       </div>
 
-      {downloadError && (
-        <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-          <span>{downloadError}</span>
-        </div>
-      )}
-
-      {orderError && (
-        <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-          <span>{orderError}</span>
-        </div>
-      )}
-
-      {closingIsWeekend && (
-        <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 flex-shrink-0 text-amber-600" />
+      {/* Warning if Publishing date < Activity 4 date */}
+      {isPublishBeforeStep4 && !isPublishBeforeInit && (
+        <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+          <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-600" />
           <span>
-            Note: Step 6 (Closing of Bid) falls on a weekend ({formatDate(step6?.expectedDate)}). Please verify if this is intended.
+            Warning: Publishing date ({formatDisplayDate(publishDate)}) is earlier than the DPC approval date ({formatDisplayDate(step4Date)}).
           </span>
         </div>
       )}
 
-      {/* 12-Row Schedule Table */}
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-xs border-collapse min-w-[760px]">
+      {/* Inline Validation Errors */}
+      {validationErrors.length > 0 && (
+        <div className="flex items-start gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+          <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-600" />
+          <ul className="list-disc list-inside space-y-0.5">
+            {validationErrors.map((err, idx) => (
+              <li key={idx}>{err}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* 14-Activity Schedule Table */}
+      <div className="overflow-x-auto border border-slate-200 rounded-lg">
+        <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="bg-[#8B0A2B] text-white">
-              <th className="py-2.5 px-3 text-left font-semibold border-r border-white/15">
-                Activity
-              </th>
-              <th className="py-2.5 px-2.5 text-center font-semibold w-28 border-r border-white/15">
-                Duration (Weeks)
-              </th>
-              <th className="py-2.5 px-3 text-left font-semibold w-56 border-r border-white/15">
-                Expected Completion Date
-              </th>
-              <th className="py-2.5 px-3 text-left font-semibold w-52">
-                Actual Completed Date
-              </th>
+            <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
+              <th className="py-2.5 px-3 font-semibold">Activity</th>
+              <th className="py-2.5 px-3 font-semibold text-center w-28">Duration (Weeks)</th>
+              <th className="py-2.5 px-3 font-semibold text-center w-48">Expected Completion Date</th>
+              <th className="py-2.5 px-3 font-semibold text-center w-44">Actual Completed Date</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200">
-            {safeSchedule.steps.map((step) => {
-              const meta = stepMetaByNo.get(step.no);
+          <tbody className="divide-y divide-slate-100">
+            {schedule.steps.map((step) => {
+              const meta = TIME_SCHEDULE_STEPS.find((m) => m.no === step.no);
               const isManual = Boolean(meta?.isManual);
-              const isOptional = Boolean(meta?.isOptional);
-              const isEditableExpected = !readOnly && step.applicable && (isManual || step.expectedOverridden);
-              const rowError = stepErrors[step.no];
+              const stepErr = stepErrors[step.no];
 
               return (
                 <tr
                   key={step.key}
-                  className={`${
-                    !step.applicable
-                      ? 'bg-slate-50/80 text-slate-400'
-                      : rowError
-                        ? 'bg-red-50/30'
-                        : 'hover:bg-slate-50/60'
-                  }`}
+                  className={isManual ? 'bg-[#FFFDF5]' : 'bg-white hover:bg-slate-50/60'}
                 >
-                  {/* Activity */}
-                  <td className="py-2.5 px-3 border-r border-slate-100">
-                    <div className="font-medium text-slate-800 leading-snug">
-                      <span className="font-semibold text-[#8B0A2B] mr-1">{step.no}.</span>
-                      {step.activity}
-                    </div>
-                    {isOptional && (
-                      <label className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer select-none">
+                  <td className="py-2 px-3 text-slate-800 font-medium">
+                    <span className="text-slate-400 mr-1.5">{step.no}.</span>
+                    {step.activity}
+                    {stepErr && <div className="text-[11px] text-red-600 mt-0.5">{stepErr}</div>}
+                  </td>
+
+                  <td className="py-2 px-3 text-center">
+                    <input
+                      type="number"
+                      min={0}
+                      value={step.duration}
+                      disabled={readOnly}
+                      onChange={(e) => handleDurationChange(step.no, e.target.value)}
+                      className="w-16 text-center px-2 py-1 border border-slate-200 rounded text-xs focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] disabled:bg-slate-100"
+                    />
+                  </td>
+
+                  <td className="py-2 px-3 text-center">
+                    {isManual ? (
+                      <div className="flex flex-col items-center gap-0.5">
                         <input
-                          type="checkbox"
-                          checked={step.applicable}
+                          type="date"
+                          value={step.expectedDate || ''}
+                          min={step.no === 5 && initDate ? initDate : undefined}
                           disabled={readOnly}
-                          onChange={(e) => handleApplicableToggle(step.no, e.target.checked)}
-                          className="rounded border-slate-300 text-[#8B0A2B] focus:ring-[#8B0A2B]"
+                          onChange={(e) => handleManualDateChange(step.no, e.target.value)}
+                          className="px-2 py-1 border border-[#8B0A2B]/40 rounded text-xs bg-white text-center focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] disabled:bg-slate-100"
                         />
-                        <span>Applicable</span>
-                      </label>
-                    )}
-                  </td>
-
-                  {/* Duration */}
-                  <td className="py-2.5 px-2.5 text-center border-r border-slate-100">
-                    {!step.applicable ? (
-                      <span className="text-slate-400 font-medium">-</span>
-                    ) : readOnly ? (
-                      <span className="font-medium text-slate-800">{step.duration}</span>
-                    ) : (
-                      <input
-                        type="number"
-                        min={0}
-                        max={52}
-                        step={1}
-                        value={step.duration}
-                        onChange={(e) => handleDurationChange(step.no, e.target.value)}
-                        className="w-16 px-2 py-1 text-center text-xs font-medium border border-slate-300 rounded bg-white focus:outline-none focus:ring-2 focus:ring-[#8B0A2B]/40 focus:border-[#8B0A2B]"
-                      />
-                    )}
-                  </td>
-
-                  {/* Expected Completion Date */}
-                  <td className="py-2.5 px-3 border-r border-slate-100">
-                    {!step.applicable ? (
-                      <span className="text-slate-400 font-semibold">-</span>
-                    ) : (
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5">
-                          {isManual ? (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
-                              <Pencil className="w-2.5 h-2.5" />
-                              manual
-                            </span>
-                          ) : (
-                            <span
-                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
-                                step.expectedOverridden
-                                  ? 'bg-purple-50 text-purple-800 border-purple-200'
-                                  : 'bg-slate-100 text-slate-600 border-slate-200'
-                              }`}
-                            >
-                              {!step.expectedOverridden && <Lock className="w-2.5 h-2.5" />}
-                              {step.expectedOverridden ? 'overridden' : 'auto'}
-                            </span>
-                          )}
-
-                          {!readOnly && !isManual && (
-                            <button
-                              type="button"
-                              onClick={() => handleToggleOverride(step.no, !step.expectedOverridden)}
-                              className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#8B0A2B] hover:underline ml-auto"
-                            >
-                              {step.expectedOverridden ? (
-                                'Reset to auto'
-                              ) : (
-                                <>
-                                  <Pencil className="w-2.5 h-2.5" />
-                                  Override
-                                </>
-                              )}
-                            </button>
-                          )}
-                        </div>
-
-                        {isEditableExpected ? (
-                          <DatePicker
-                            value={step.expectedDate || ''}
-                            onChange={(e) => handleExpectedDateChange(step.no, e.target.value)}
-                            placeholder="dd/mm/yyyy"
-                            error={rowError}
-                          />
-                        ) : (
-                          <div
-                            className={`py-1.5 px-2.5 rounded border text-xs font-medium ${
-                              step.expectedDate
-                                ? 'bg-slate-50 border-slate-200 text-slate-800'
-                                : 'bg-slate-50/50 border-dashed border-slate-200 text-slate-400'
-                            }`}
-                          >
-                            {step.expectedDate ? formatDate(step.expectedDate, '-') : '-'}
-                          </div>
+                        {step.expectedDate && (
+                          <span className="text-[10px] text-slate-500">
+                            {formatDisplayDate(step.expectedDate)}
+                          </span>
                         )}
+                      </div>
+                    ) : (
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-100 text-slate-700 font-medium">
+                        <Lock className="w-3 h-3 text-slate-400" />
+                        <span>{step.expectedDate ? formatDisplayDate(step.expectedDate) : '—'}</span>
                       </div>
                     )}
                   </td>
 
-                  {/* Actual Completed Date */}
-                  <td className="py-2.5 px-3">
-                    {!step.applicable ? (
-                      <span className="text-slate-400 font-semibold">-</span>
-                    ) : readOnly ? (
-                      <span className="text-slate-700 font-medium">
-                        {step.actualDate ? formatDate(step.actualDate) : '-------------------'}
+                  <td className="py-2 px-3 text-center">
+                    {readOnly ? (
+                      <span className="text-slate-500">
+                        {step.actualDate ? formatDisplayDate(step.actualDate) : '-------------------'}
                       </span>
                     ) : (
-                      <DatePicker
+                      <input
+                        type="date"
                         value={step.actualDate || ''}
+                        min={initDate || undefined}
                         onChange={(e) => handleActualDateChange(step.no, e.target.value)}
-                        placeholder={isManual ? 'dd/mm/yyyy' : '-------------------'}
+                        placeholder="-------------------"
+                        className="px-2 py-1 border border-slate-200 rounded text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
                       />
                     )}
                   </td>
@@ -427,239 +336,53 @@ export function BidTimeSchedule({
               );
             })}
           </tbody>
+          <tfoot>
+            <tr className="bg-slate-100 font-bold text-slate-900 border-t border-slate-300">
+              <td className="py-2.5 px-3 text-right">Total Duration (Weeks)</td>
+              <td className="py-2.5 px-3 text-center text-[#8B0A2B]">{totalWeeks}</td>
+              <td colSpan={2} className="py-2.5 px-3 text-right text-[11px] font-normal text-slate-500">
+                All dates displayed in DD/MM/YYYY
+              </td>
+            </tr>
+          </tfoot>
         </table>
       </div>
 
-      {/* Bid Validity & Bid Security Validity */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-        {/* Bid Validity Period */}
-        <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-800">Bid Validity Period</span>
-            {!readOnly && safeSchedule.bidValidity.toOverridden && (
-              <button
-                type="button"
-                onClick={() => handleValidityChange('bidValidity', { toOverridden: false })}
-                className="text-[11px] font-medium text-[#8B0A2B] hover:underline"
-              >
-                Reset to auto
-              </button>
-            )}
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {readOnly ? (
-              <>
-                <div>
-                  <span className="block text-[10px] text-slate-500">From</span>
-                  <span className="text-xs font-medium text-slate-800">
-                    {safeSchedule.bidValidity.from ? formatDate(safeSchedule.bidValidity.from) : '—'}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[10px] text-slate-500">Validity (days)</span>
-                  <span className="text-xs font-medium text-slate-800">
-                    {safeSchedule.bidValidity.days}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[10px] text-slate-500">To</span>
-                  <span className="text-xs font-medium text-slate-800">
-                    {safeSchedule.bidValidity.to ? formatDate(safeSchedule.bidValidity.to) : '—'}
-                  </span>
-                </div>
-              </>
-            ) : (
-              <>
-                <DatePicker
-                  label="From"
-                  value={safeSchedule.bidValidity.from || ''}
-                  onChange={(e) =>
-                    handleValidityChange('bidValidity', {
-                      from: e.target.value || null,
-                      fromOverridden: true
-                    })
-                  }
-                />
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Validity (days)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={1095}
-                    value={safeSchedule.bidValidity.days}
-                    onChange={(e) => {
-                      const d = Math.max(0, parseInt(e.target.value || '0', 10) || 0);
-                      handleValidityChange('bidValidity', { days: d, toOverridden: false });
-                    }}
-                    className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#8B0A2B]/30 focus:border-[#8B0A2B]"
-                  />
-                </div>
-                <DatePicker
-                  label="To"
-                  value={safeSchedule.bidValidity.to || ''}
-                  onChange={(e) =>
-                    handleValidityChange('bidValidity', {
-                      to: e.target.value || null,
-                      toOverridden: Boolean(e.target.value)
-                    })
-                  }
-                />
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Bid Security Validity Period */}
-        <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-800">Bid Security Validity Period</span>
-            {!readOnly && safeSchedule.bidSecurityValidity.toOverridden && (
-              <button
-                type="button"
-                onClick={() => handleValidityChange('bidSecurityValidity', { toOverridden: false })}
-                className="text-[11px] font-medium text-[#8B0A2B] hover:underline"
-              >
-                Reset to auto
-              </button>
-            )}
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {readOnly ? (
-              <>
-                <div>
-                  <span className="block text-[10px] text-slate-500">From</span>
-                  <span className="text-xs font-medium text-slate-800">
-                    {safeSchedule.bidSecurityValidity.from ? formatDate(safeSchedule.bidSecurityValidity.from) : '—'}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[10px] text-slate-500">Validity (days)</span>
-                  <span className="text-xs font-medium text-slate-800">
-                    {safeSchedule.bidSecurityValidity.days}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[10px] text-slate-500">To</span>
-                  <span className="text-xs font-medium text-slate-800">
-                    {safeSchedule.bidSecurityValidity.to ? formatDate(safeSchedule.bidSecurityValidity.to) : '—'}
-                  </span>
-                </div>
-              </>
-            ) : (
-              <>
-                <DatePicker
-                  label="From"
-                  value={safeSchedule.bidSecurityValidity.from || ''}
-                  onChange={(e) =>
-                    handleValidityChange('bidSecurityValidity', {
-                      from: e.target.value || null,
-                      fromOverridden: true
-                    })
-                  }
-                />
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Validity (days)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={1095}
-                    value={safeSchedule.bidSecurityValidity.days}
-                    onChange={(e) => {
-                      const d = Math.max(0, parseInt(e.target.value || '0', 10) || 0);
-                      handleValidityChange('bidSecurityValidity', { days: d, toOverridden: false });
-                    }}
-                    className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#8B0A2B]/30 focus:border-[#8B0A2B]"
-                  />
-                </div>
-                <DatePicker
-                  label="To"
-                  value={safeSchedule.bidSecurityValidity.to || ''}
-                  onChange={(e) =>
-                    handleValidityChange('bidSecurityValidity', {
-                      to: e.target.value || null,
-                      toOverridden: Boolean(e.target.value)
-                    })
-                  }
-                />
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Optional Inline Document Preview (matches borderless A4 printed layout with page border) */}
-      {showPreview && (
-        <div className="p-8 rounded-lg border-2 border-black bg-white shadow-inner font-serif text-black text-xs space-y-4 overflow-x-auto max-w-[794px] mx-auto">
-          <div className="text-center font-bold text-sm leading-snug">
-            <div>Electricity Distribution Lanka (Pvt)Ltd- Western Province South II</div>
-            <div className="mt-1">Time Schedule of Bid No {tenderNumber || '....................'}</div>
-          </div>
-
-          <div className="pt-3 grid grid-cols-[120px_14px_1fr] items-start font-bold text-xs">
-            <span>Bid Description</span>
-            <span className="text-center">:</span>
-            <span>{description || '....................'}</span>
-          </div>
-
-          <div className="pt-1 text-xs">Bid Time Schedule:</div>
-
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              <tr className="align-top">
-                <th className="py-1.5 px-1 text-center font-bold w-[46%]">Activity</th>
-                <th className="py-1.5 px-1 text-center w-[12%]">
-                  <div className="font-bold">Duration</div>
-                  <div className="font-normal">(Weeks)</div>
-                </th>
-                <th className="py-1.5 px-1 text-center font-bold w-[22%]">
-                  <div>Expected</div>
-                  <div>Completion</div>
-                  <div>Date</div>
-                </th>
-                <th className="py-1.5 px-1 text-center font-bold w-[20%]">
-                  <div>Actual</div>
-                  <div>Completed Date</div>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {safeSchedule.steps.map((s) => (
-                <tr key={s.key} className="align-middle">
-                  <td className="py-1.5 px-1 text-left">{`${s.no}. ${s.activity}`}</td>
-                  <td className="py-1.5 px-1 text-center">
-                    {s.applicable ? s.duration : '-'}
-                  </td>
-                  <td className="py-1.5 px-1 text-center">
-                    {!s.applicable ? '-' : (s.expectedDate || '-')}
-                  </td>
-                  <td className="py-1.5 px-1 text-center">
-                    {!s.applicable ? '-' : (s.actualDate || '-------------------')}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <div className="pt-2 space-y-1.5 font-bold text-xs">
-            <div className="grid grid-cols-[58%_42%]">
-              <span>Bid Validity Period</span>
-              <span>
-                From {formatDot(safeSchedule.bidValidity.from)} to {formatDot(safeSchedule.bidValidity.to)}
-              </span>
-            </div>
-            <div className="grid grid-cols-[58%_42%]">
-              <span>Bid Security Validity Period</span>
-              <span>
-                From {formatDot(safeSchedule.bidSecurityValidity.from)} to {formatDot(safeSchedule.bidSecurityValidity.to)}
-              </span>
-            </div>
-          </div>
+      {/* Document Generation Actions */}
+      {downloadError && (
+        <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+          {downloadError}
         </div>
       )}
+      <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+        <button
+          type="button"
+          disabled={!canGenerate || downloading !== null || printing}
+          onClick={handlePrint}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <Printer className="w-4 h-4 text-slate-600" />
+          {printing ? 'Preparing Print...' : 'Print'}
+        </button>
+        <button
+          type="button"
+          disabled={!canGenerate || downloading !== null || printing}
+          onClick={() => handleDownload('pdf')}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <FileText className="w-4 h-4 text-red-600" />
+          {downloading === 'pdf' ? 'Generating PDF...' : 'Download PDF'}
+        </button>
+        <button
+          type="button"
+          disabled={!canGenerate || downloading !== null || printing}
+          onClick={() => handleDownload('xlsx')}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#8B0A2B] text-white hover:bg-[#700822] disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+        >
+          <FileSpreadsheet className="w-4 h-4" />
+          {downloading === 'xlsx' ? 'Generating Excel...' : 'Generate Time Schedule'}
+        </button>
+      </div>
     </div>
   );
-}
+};

@@ -1,6 +1,6 @@
 /**
  * Shared configuration and auto-calculation logic for the Bid Time Schedule.
- * Matches the official Excel ("Sheet1") / printed Time Schedule of Bid layout.
+ * Matches the official Excel ("NCB") Time Schedule of Bid layout.
  */
 
 const VALIDITY_DEFAULTS = {
@@ -9,114 +9,20 @@ const VALIDITY_DEFAULTS = {
 };
 
 const TIME_SCHEDULE_STEPS = [
-  {
-    key: 'initiation',
-    no: 1,
-    activity: 'Initiation of Bid',
-    defaultDuration: 0,
-    isManual: true,
-    isOptional: false,
-    defaultApplicable: true
-  },
-  {
-    key: 'draft_prep',
-    no: 2,
-    activity: 'Preparation of Draft Bid Document & TEC appointment',
-    defaultDuration: 1,
-    isManual: true,
-    isOptional: false,
-    defaultApplicable: true
-  },
-  {
-    key: 'tec_review',
-    no: 3,
-    activity: 'Review the draft bid document by TEC (if necessary)',
-    defaultDuration: 2,
-    isManual: true,
-    isOptional: true,
-    defaultApplicable: false
-  },
-  {
-    key: 'draft_approval',
-    no: 4,
-    activity: 'Approval for draft bid document (if necessary)',
-    defaultDuration: 2,
-    isManual: true,
-    isOptional: true,
-    defaultApplicable: false
-  },
-  {
-    key: 'publishing',
-    no: 5,
-    activity: 'Publishing of Bid/ Sending Letters to Suppliers',
-    defaultDuration: 1,
-    isManual: true,
-    isOptional: false,
-    defaultApplicable: true
-  },
-  {
-    key: 'closing',
-    no: 6,
-    activity: 'Closing of Bid (an extra week in case of extension)',
-    defaultDuration: 3,
-    isManual: true,
-    isOptional: false,
-    defaultApplicable: true
-  },
-  {
-    key: 'tec_forwarding',
-    no: 7,
-    activity: 'TEC forwarding',
-    defaultDuration: 1,
-    isManual: false,
-    isOptional: false,
-    defaultApplicable: true
-  },
-  {
-    key: 'tec_evaluation',
-    no: 8,
-    activity: 'TEC Evaluation (for clarification)',
-    defaultDuration: 2,
-    isManual: false,
-    isOptional: false,
-    defaultApplicable: true
-  },
-  {
-    key: 'ppc_determination',
-    no: 9,
-    activity: 'Determination of PPC approval',
-    defaultDuration: 1,
-    isManual: false,
-    isOptional: false,
-    defaultApplicable: true
-  },
-  {
-    key: 'award_letter',
-    no: 10,
-    activity: 'Issuing letter of award',
-    defaultDuration: 1,
-    isManual: false,
-    isOptional: false,
-    defaultApplicable: true
-  },
-  {
-    key: 'performance_bond',
-    no: 11,
-    activity: 'Submission of Performance Bond',
-    defaultDuration: 2,
-    isManual: false,
-    isOptional: false,
-    defaultApplicable: true
-  },
-  {
-    key: 'contract_signing',
-    no: 12,
-    activity: 'Signing Contract / Delivery Date',
-    defaultDuration: 2,
-    isManual: false,
-    isOptional: false,
-    defaultApplicable: true
-  }
+  { key: 'initiation', no: 1, activity: 'Initiation of Bid', defaultDuration: 0, isManual: true },
+  { key: 'tec_appointment_approval', no: 2, activity: 'Approval for appointment of TEC', defaultDuration: 1, isManual: false },
+  { key: 'tec_review', no: 3, activity: 'Review the draft bid document by TEC', defaultDuration: 2, isManual: false },
+  { key: 'dpc_approval', no: 4, activity: 'DPC approval for draft bid document', defaultDuration: 2, isManual: false },
+  { key: 'publishing', no: 5, activity: 'Publishing bid on newspaper', defaultDuration: 1, isManual: true },
+  { key: 'closing', no: 6, activity: 'Closing of Bid', defaultDuration: 3, isManual: false },
+  { key: 'tec_handover', no: 7, activity: 'Handing over of offers to TEC for evaluation', defaultDuration: 1, isManual: false },
+  { key: 'tec_evaluation', no: 8, activity: 'Evaluation of offers by TEC', defaultDuration: 2, isManual: false },
+  { key: 'clarification', no: 9, activity: 'Additional time allowed for clarrification (if required)', defaultDuration: 3, isManual: false },
+  { key: 'pc_determination', no: 10, activity: 'Determination by Procurement Committee', defaultDuration: 2, isManual: false },
+  { key: 'award_letter', no: 11, activity: 'Issue of Letter of Award', defaultDuration: 1, isManual: false },
+  { key: 'performance_bond', no: 12, activity: 'Submission of Performance Bond', defaultDuration: 2, isManual: false },
+  { key: 'contract_signing', no: 13, activity: 'Signing of Contract', defaultDuration: 1, isManual: false },
+  { key: 'delivery', no: 14, activity: 'Expected date of delivery', defaultDuration: 12, isManual: false }
 ];
 
 function createDefaultTimeSchedule() {
@@ -126,7 +32,7 @@ function createDefaultTimeSchedule() {
       no: meta.no,
       activity: meta.activity,
       duration: meta.defaultDuration,
-      applicable: meta.defaultApplicable,
+      applicable: true,
       expectedDate: null,
       expectedOverridden: false,
       actualDate: null,
@@ -149,205 +55,116 @@ function createDefaultTimeSchedule() {
   };
 }
 
-/**
- * Normalize a date input (Date, ISO string, etc.) to YYYY-MM-DD or null.
- */
 function normalizeIsoDate(val) {
   if (!val) return null;
   if (val instanceof Date) {
-    if (isNaN(val.getTime())) return null;
-    const y = val.getUTCFullYear();
-    const m = String(val.getUTCMonth() + 1).padStart(2, '0');
-    const d = String(val.getUTCDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    if (Number.isNaN(val.getTime())) return null;
+    return val.toISOString().slice(0, 10);
   }
   const str = String(val).trim();
-  if (!str || str === '-' || /^-+$/.test(str)) return null;
-  const match = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!match) return null;
-  const y = parseInt(match[1], 10);
-  const m = parseInt(match[2], 10);
-  const d = parseInt(match[3], 10);
-  const test = new Date(Date.UTC(y, m - 1, d));
-  if (
-    test.getUTCFullYear() !== y ||
-    test.getUTCMonth() !== m - 1 ||
-    test.getUTCDate() !== d
-  ) {
-    return null;
-  }
-  return `${match[1]}-${match[2]}-${match[3]}`;
+  if (!str) return null;
+  const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  const dmyMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (dmyMatch) return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+  const d = new Date(str);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString().slice(0, 10);
 }
 
-/**
- * Add days to a YYYY-MM-DD string using pure calendar arithmetic (no timezone shift).
- */
 function addDaysIso(isoDate, days) {
   const norm = normalizeIsoDate(isoDate);
   if (!norm) return null;
-  const [y, m, d] = norm.split('-').map((n) => parseInt(n, 10));
-  const dt = new Date(Date.UTC(y, m - 1, d + (Number(days) || 0)));
-  const ry = dt.getUTCFullYear();
-  const rm = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const rd = String(dt.getUTCDate()).padStart(2, '0');
-  return `${ry}-${rm}-${rd}`;
+  const [y, m, d] = norm.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + (Number(days) || 0));
+  return dt.toISOString().slice(0, 10);
 }
 
-/**
- * Safely normalize any saved or incoming timeSchedule object (or legacy dates)
- * without overwriting saved manual/overridden dates.
- */
 function normalizeTimeScheduleInput(raw, legacyDates = {}) {
-  const def = createDefaultTimeSchedule();
-
-  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.steps) || raw.steps.length === 0) {
-    // Old tender/draft without timeSchedule: prefill from legacy fields if present
-    const bidStart = normalizeIsoDate(legacyDates.bidStartDate);
-    const bidOpen = normalizeIsoDate(legacyDates.bidOpenDate);
-    const fileSent = normalizeIsoDate(legacyDates.fileSentToTecDate);
-
-    if (bidStart) {
-      const s5 = def.steps.find((s) => s.no === 5);
-      if (s5) {
-        s5.expectedDate = bidStart;
-        s5.actualDate = bidStart;
-      }
-    }
-    if (bidOpen) {
-      const s6 = def.steps.find((s) => s.no === 6);
-      if (s6) {
-        s6.expectedDate = bidOpen;
-        s6.actualDate = bidOpen;
-      }
-      def.bidValidity.from = bidOpen;
-      def.bidValidity.to = addDaysIso(bidOpen, def.bidValidity.days);
-      def.bidSecurityValidity.from = bidOpen;
-      def.bidSecurityValidity.to = addDaysIso(bidOpen, def.bidSecurityValidity.days);
-    }
-    if (fileSent) {
-      const s7 = def.steps.find((s) => s.no === 7);
-      if (s7) {
-        s7.actualDate = fileSent;
-      }
-    }
-    return def;
+  const base = createDefaultTimeSchedule();
+  if (!raw || typeof raw !== 'object') {
+    const byNo = new Map(base.steps.map((s) => [s.no, s]));
+    if (legacyDates.bidStartDate) byNo.get(5).expectedDate = normalizeIsoDate(legacyDates.bidStartDate);
+    if (legacyDates.bidOpenDate) byNo.get(6).expectedDate = normalizeIsoDate(legacyDates.bidOpenDate);
+    return base;
   }
 
-  const steps = TIME_SCHEDULE_STEPS.map((meta) => {
-    const found = raw.steps.find((s) => s && (s.key === meta.key || Number(s.no) === meta.no)) || {};
-    let duration = Number(found.duration);
-    if (!Number.isFinite(duration) || duration < 0) {
-      duration = meta.defaultDuration;
-    } else {
-      duration = Math.min(52, Math.floor(duration));
-    }
+  const rawSteps = Array.isArray(raw.steps) ? raw.steps : [];
+  const rawByNo = new Map(rawSteps.map((s) => [Number(s.no), s]));
+  const rawByKey = new Map(rawSteps.map((s) => [s.key, s]));
 
-    const applicable = meta.isOptional
-      ? Boolean(found.applicable)
-      : true;
-
+  base.steps = TIME_SCHEDULE_STEPS.map((meta) => {
+    const incoming = rawByKey.get(meta.key) || rawByNo.get(meta.no);
+    const dur = incoming && incoming.duration !== undefined && incoming.duration !== null && incoming.duration !== ''
+      ? Math.max(0, Number(incoming.duration) || 0)
+      : meta.defaultDuration;
     return {
       key: meta.key,
       no: meta.no,
       activity: meta.activity,
-      duration,
-      applicable,
-      expectedDate: applicable ? normalizeIsoDate(found.expectedDate) : null,
-      expectedOverridden: meta.isManual ? false : Boolean(found.expectedOverridden),
-      actualDate: applicable ? normalizeIsoDate(found.actualDate) : null,
-      actualOverridden: Boolean(found.actualOverridden)
+      duration: dur,
+      applicable: true,
+      expectedDate: incoming ? normalizeIsoDate(incoming.expectedDate) : null,
+      expectedOverridden: Boolean(incoming && incoming.expectedOverridden),
+      actualDate: incoming ? normalizeIsoDate(incoming.actualDate) : null,
+      actualOverridden: Boolean(incoming && incoming.actualOverridden)
     };
   });
 
-  const normValidity = (valObj, defaultDays) => {
-    const src = valObj && typeof valObj === 'object' ? valObj : {};
-    let days = Number(src.days);
-    if (!Number.isFinite(days) || days < 0) days = defaultDays;
-    days = Math.floor(days);
-    return {
-      from: normalizeIsoDate(src.from),
-      to: normalizeIsoDate(src.to),
-      days,
-      toOverridden: Boolean(src.toOverridden),
-      fromOverridden: Boolean(src.fromOverridden)
+  if (raw.bidValidity && typeof raw.bidValidity === 'object') {
+    base.bidValidity = {
+      from: normalizeIsoDate(raw.bidValidity.from),
+      to: normalizeIsoDate(raw.bidValidity.to),
+      days: Number(raw.bidValidity.days) || VALIDITY_DEFAULTS.bidValidityDays,
+      toOverridden: Boolean(raw.bidValidity.toOverridden),
+      fromOverridden: Boolean(raw.bidValidity.fromOverridden)
     };
-  };
+  }
+  if (raw.bidSecurityValidity && typeof raw.bidSecurityValidity === 'object') {
+    base.bidSecurityValidity = {
+      from: normalizeIsoDate(raw.bidSecurityValidity.from),
+      to: normalizeIsoDate(raw.bidSecurityValidity.to),
+      days: Number(raw.bidSecurityValidity.days) || VALIDITY_DEFAULTS.bidSecurityValidityDays,
+      toOverridden: Boolean(raw.bidSecurityValidity.toOverridden),
+      fromOverridden: Boolean(raw.bidSecurityValidity.fromOverridden)
+    };
+  }
 
-  return {
-    steps,
-    bidValidity: normValidity(raw.bidValidity, VALIDITY_DEFAULTS.bidValidityDays),
-    bidSecurityValidity: normValidity(raw.bidSecurityValidity, VALIDITY_DEFAULTS.bidSecurityValidityDays)
-  };
+  return base;
 }
 
 /**
- * Exact Excel-matching auto-calculation:
- * - Step 7  = step 6 + (duration7  * 7)
- * - Step 8  = step 6 + (duration8  * 7)  (based on Closing date, NOT step 7)
- * - Step 9  = step 8 + (duration9  * 7)
- * - Step 10 = step 9 + (duration10 * 7)
- * - Step 11 = step 10 + (duration11 * 7)
- * - Step 12 = step 10 + (duration12 * 7) (same base as step 11)
- * Overridden auto steps retain their expectedDate until reset.
+ * Recalculates expected dates:
+ * - Step 1 (Initiation) and Step 5 (Publishing) are manual.
+ * - Steps 2, 3, 4: date(n) = date(n-1) + duration(n) * 7
+ * - Steps 6..14: date(n) = date(n-1) + duration(n) * 7
  */
 function recalculateTimeSchedule(inputSchedule) {
   const schedule = normalizeTimeScheduleInput(inputSchedule);
   const byNo = new Map(schedule.steps.map((s) => [s.no, s]));
 
-  // Manual steps 1, 2, 5, 6: default actualDate to expectedDate unless actualOverridden
-  [1, 2, 5, 6].forEach((no) => {
-    const step = byNo.get(no);
-    if (step && !step.actualOverridden) {
-      step.actualDate = step.expectedDate;
+  // Steps 2, 3, 4 chain from Step 1
+  for (let no = 2; no <= 4; no += 1) {
+    const prev = byNo.get(no - 1);
+    const curr = byNo.get(no);
+    if (curr) {
+      curr.expectedDate = prev && prev.expectedDate ? addDaysIso(prev.expectedDate, curr.duration * 7) : null;
     }
-  });
+  }
 
-  // Steps 3 and 4: if not applicable, clear dates
-  [3, 4].forEach((no) => {
-    const step = byNo.get(no);
-    if (step && !step.applicable) {
-      step.expectedDate = null;
-      step.actualDate = null;
+  // Steps 6..14 chain from Step 5
+  for (let no = 6; no <= 14; no += 1) {
+    const prev = byNo.get(no - 1);
+    const curr = byNo.get(no);
+    if (curr) {
+      curr.expectedDate = prev && prev.expectedDate ? addDaysIso(prev.expectedDate, curr.duration * 7) : null;
     }
-  });
+  }
 
+  // Validity periods (from Step 6 Closing of Bid)
   const s6 = byNo.get(6);
   const s6Date = s6 ? s6.expectedDate : null;
-
-  const s7 = byNo.get(7);
-  if (s7 && !s7.expectedOverridden) {
-    s7.expectedDate = s6Date ? addDaysIso(s6Date, s7.duration * 7) : null;
-  }
-
-  const s8 = byNo.get(8);
-  if (s8 && !s8.expectedOverridden) {
-    s8.expectedDate = s6Date ? addDaysIso(s6Date, s8.duration * 7) : null;
-  }
-
-  const s8Date = s8 ? s8.expectedDate : null;
-  const s9 = byNo.get(9);
-  if (s9 && !s9.expectedOverridden) {
-    s9.expectedDate = s8Date ? addDaysIso(s8Date, s9.duration * 7) : null;
-  }
-
-  const s9Date = s9 ? s9.expectedDate : null;
-  const s10 = byNo.get(10);
-  if (s10 && !s10.expectedOverridden) {
-    s10.expectedDate = s9Date ? addDaysIso(s9Date, s10.duration * 7) : null;
-  }
-
-  const s10Date = s10 ? s10.expectedDate : null;
-  const s11 = byNo.get(11);
-  if (s11 && !s11.expectedOverridden) {
-    s11.expectedDate = s10Date ? addDaysIso(s10Date, s11.duration * 7) : null;
-  }
-
-  const s12 = byNo.get(12);
-  if (s12 && !s12.expectedOverridden) {
-    s12.expectedDate = s10Date ? addDaysIso(s10Date, s12.duration * 7) : null;
-  }
-
-  // Validity periods
   const recalcVal = (v) => {
     if (!v.fromOverridden) {
       v.from = s6Date || null;
@@ -363,10 +180,6 @@ function recalculateTimeSchedule(inputSchedule) {
   return schedule;
 }
 
-/**
- * Derive legacy Section 3 fields from the Time Schedule so all existing features
- * (Opening Sheet prefill, BEC Letter, Bid Bond expiry, Tender Records, Dashboards) continue working.
- */
 function deriveLegacyDatesFromSchedule(schedule) {
   const norm = normalizeTimeScheduleInput(schedule);
   const byNo = new Map(norm.steps.map((s) => [s.no, s]));

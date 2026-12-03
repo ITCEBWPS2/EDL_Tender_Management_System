@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Edit2, Trash2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, Upload } from 'lucide-react';
+import { ImportSuppliersModal } from '../components/bidders/ImportSuppliersModal';
 import { DataTable } from '../components/shared/DataTable';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
@@ -18,6 +19,8 @@ export function BidderListPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const isSuperAdmin = user?.role === 'super_admin';
 
   const canAdd = can('add', user?.role);
   const canEdit = can('edit', user?.role);
@@ -45,26 +48,27 @@ export function BidderListPage() {
     })();
   };
 
-  useEffect(() => {
-    const load = async () => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const res = await apiFetch('/api/bidders');
-        if (!res.ok) throw new Error('Failed to fetch suppliers from server');
-        const data = await res.json();
-        const mapped = Array.isArray(data) ? data.map((b: any) => ({ ...b, id: b._id || b.id })) : [];
-        setBidders(mapped);
-      } catch (err: any) {
-        console.error('Failed to load supplier', err);
-        setError(err.message || 'Failed to load suppliers');
-        setBidders([]);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    load();
+  const loadBidders = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await apiFetch('/api/bidders');
+      if (!res.ok) throw new Error('Failed to fetch suppliers from server');
+      const data = await res.json();
+      const mapped = Array.isArray(data) ? data.map((b: any) => ({ ...b, id: b._id || b.id })) : [];
+      setBidders(mapped);
+    } catch (err: any) {
+      console.error('Failed to load supplier', err);
+      setError(err.message || 'Failed to load suppliers');
+      setBidders([]);
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadBidders();
+  }, [loadBidders]);
   const columns = [{
     header: 'Company Name',
     accessorKey: 'name' as keyof Bidder
@@ -109,14 +113,31 @@ export function BidderListPage() {
             Manage supplier (bidder) information
           </p>
         </div>
-        {canAdd && (
-          <Button onClick={() => navigate(path('/bidders/add'))} leftIcon={<Plus className="w-4 h-4" />}>
-            Add supplier
-          </Button>
-        )}
+        <div className="flex items-center gap-2.5">
+          {isSuperAdmin && (
+            <Button
+              variant="outline"
+              onClick={() => setImportOpen(true)}
+              leftIcon={<Upload className="w-4 h-4" />}
+            >
+              Import Suppliers
+            </Button>
+          )}
+          {canAdd && (
+            <Button onClick={() => navigate(path('/bidders/add'))} leftIcon={<Plus className="w-4 h-4" />}>
+              Add supplier
+            </Button>
+          )}
+        </div>
       </div>
 
       <DataTable data={bidders} columns={columns} searchKey="name" searchPlaceholder="Search suppliers..." isLoading={isLoading} error={error} emptyMessage="No suppliers found." />
+
+      <ImportSuppliersModal
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        onSuccess={loadBidders}
+      />
 
       <Modal isOpen={!!deleteId} onClose={() => setDeleteId(null)} title="Remove Supplier" footer={<>
             <Button variant="ghost" onClick={() => setDeleteId(null)}>

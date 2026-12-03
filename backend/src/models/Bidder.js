@@ -38,6 +38,37 @@ const bidderSchema = new mongoose.Schema(
       trim: true
     },
 
+    additionalPhones: {
+      type: [String],
+      default: []
+    },
+
+    additionalEmails: {
+      type: [String],
+      default: []
+    },
+
+    fax: {
+      type: String,
+      default: '',
+      trim: true
+    },
+
+    categories: {
+      type: [
+        {
+          code: { type: String, default: '' },
+          name: { type: String, default: '' }
+        }
+      ],
+      default: []
+    },
+
+    areas: {
+      type: [String],
+      default: []
+    },
+
     searchKey: {
       type: String,
       default: '',
@@ -52,6 +83,23 @@ const bidderSchema = new mongoose.Schema(
     isImported: {
       type: Boolean,
       default: false
+    },
+
+    importBatchId: {
+      type: String,
+      default: null,
+      index: true
+    },
+
+    importedAt: {
+      type: Date,
+      default: null
+    },
+
+    importedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
     },
 
     lastUsedAt: {

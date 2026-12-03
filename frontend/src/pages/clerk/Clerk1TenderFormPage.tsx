@@ -35,12 +35,15 @@ import { SheetBidder } from '../../types/openingSheetEmbedded';
 import { BidBondTabs } from '../../components/clerk/BidBondTabs';
 import { BidBondItem } from '../../types/bidBond';
 import { BidTimeSchedule } from '../../components/clerk/BidTimeSchedule';
+import { SectionErrorBoundary } from '../../components/clerk/SectionErrorBoundary';
 import {
   TimeScheduleData,
   createDefaultTimeSchedule,
   normalizeTimeScheduleInput,
   deriveLegacyDatesFromSchedule
 } from '../../config/timeScheduleConfig';
+
+const CLERK1_TENDER_RECORDS_PATH = '/clerk/records';
 
 export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAdmin?: boolean } = {}) {
   const navigate = useNavigate();
@@ -1645,7 +1648,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       setSuccessMessage('Sent to Clerk 2');
       setIsSubmitModalOpen(false);
       setTimeout(() => {
-        navigate('/clerk/dashboard');
+        navigate(CLERK1_TENDER_RECORDS_PATH, { replace: true });
       }, 1200);
     } catch (err: any) {
       console.error('Workflow submit error:', err);
@@ -1732,7 +1735,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/clerk/dashboard'))}
+              onClick={() => navigate(CLERK1_TENDER_RECORDS_PATH)}
               className="p-1.5 hover:bg-white/10 rounded-lg text-white/80 hover:text-white transition-colors"
               title="Back"
             >
@@ -2182,11 +2185,12 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
               </div>
               <div>
                 <h2 className="text-[16px] font-semibold text-slate-900 leading-snug">Section 3: Time Schedule</h2>
-                <p className="text-[11px] text-slate-500">Enter the key dates; the remaining dates are calculated automatically from the durations</p>
+                <p className="text-[11px] text-slate-500">Auto-calculated bid timeline</p>
               </div>
             </div>
           </div>
 
+          <SectionErrorBoundary sectionName="Section 3: Time Schedule">
           <BidTimeSchedule
             tenderId={currentRecordIdRef.current}
             tenderNumber={composedTenderNumber}
@@ -2221,6 +2225,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
             }}
             orderError={errors.timeScheduleOrder}
           />
+          </SectionErrorBoundary>
         </div>
 
         {/* SECTION 4: BEC Committee */}
@@ -2414,7 +2419,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         {/* Action Bar (Cancel / Save Draft / Submit to Clerk 2) */}
         {!isReadOnlyStage && (
           <FormActionBar
-            onCancel={() => navigate('/clerk/dashboard')}
+            onCancel={() => navigate(CLERK1_TENDER_RECORDS_PATH)}
             cancelLabel="Cancel"
             cancelDisabled={isSaving || isSubmittingWorkflow}
             submitLabel="Save Draft"
