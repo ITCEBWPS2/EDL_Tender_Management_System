@@ -1,3 +1,4 @@
+import { APP_VERSION, APP_VERSION_LABEL } from '../../config/appVersion';
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, FileText, Plus, Users, UserPlus, Building2, Download, X, FolderOpen, Briefcase, Gavel, Shield, FileSearch, Bell, ShieldCheck, FileSpreadsheet, Mail, ChevronDown, ChevronRight } from 'lucide-react';
@@ -569,6 +570,12 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
             );
           })}
         </nav>
+        <div
+          className="px-3 py-2 text-center text-[11px] text-[#FFE08A]/60 select-none flex-shrink-0 hidden sm:block"
+          title={`v${APP_VERSION}`}
+        >
+          {APP_VERSION_LABEL}
+        </div>
       </aside>
     </>;
 }

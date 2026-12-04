@@ -1,3 +1,4 @@
+import { APP_VERSION_LABEL } from '../config/appVersion';
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle, ArrowLeft } from 'lucide-react';
@@ -210,7 +211,7 @@ export function ForgotPasswordPage() {
 
       <footer className="w-full text-center py-2 sm:py-3 z-10">
         <p className="text-[11px] sm:text-xs text-white font-medium tracking-wide drop-shadow" style={{ textShadow: '0 2px 6px rgba(0,0,0,0.65)' }}>
-          &copy; {currentYear} Electricity Distribution Lanka (Pvt) Ltd. All rights reserved.
+          &copy; {currentYear} Electricity Distribution Lanka (Pvt) Ltd. All rights reserved. &nbsp;|&nbsp; {APP_VERSION_LABEL}
         </p>
       </footer>
     </div>

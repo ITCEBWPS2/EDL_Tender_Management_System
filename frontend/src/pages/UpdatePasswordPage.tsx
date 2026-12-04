@@ -1,3 +1,4 @@
+import { APP_VERSION_LABEL } from '../config/appVersion';
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -319,7 +320,7 @@ export function UpdatePasswordPage() {
       </div>
       <footer className="w-full text-center py-3">
         <p className="text-xs sm:text-sm text-white font-medium" style={{ textShadow: '0 2px 6px rgba(0,0,0,0.65)' }}>
-          © {currentYear} Electricity Distribution Lanka (Pvt) Ltd. All rights reserved.
+          © {currentYear} Electricity Distribution Lanka (Pvt) Ltd. All rights reserved. &nbsp;|&nbsp; {APP_VERSION_LABEL}
         </p>
       </footer>
     </div>

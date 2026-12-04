@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { APP_VERSION_LABEL } from '../config/appVersion';
 import { ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { WELCOME_BACKGROUND_STYLE } from '../config/background';
@@ -161,7 +161,7 @@ export function WelcomePage() {
             textShadow: '0 2px 8px rgba(0,0,0,0.85), 0 1px 3px rgba(0,0,0,0.9)',
           }}
         >
-          &copy; {new Date().getFullYear()} Electricity Distribution Lanka (Pvt) Ltd
+          &copy; {new Date().getFullYear()} Electricity Distribution Lanka (Pvt) Ltd &nbsp;|&nbsp; {APP_VERSION_LABEL}
         </p>
       </footer>
     </div>

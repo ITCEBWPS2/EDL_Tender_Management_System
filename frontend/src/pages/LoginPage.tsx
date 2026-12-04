@@ -1,3 +1,4 @@
+import { APP_VERSION_LABEL } from '../config/appVersion';
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Lock, Mail, Eye, EyeOff, ArrowRight, Shield, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
@@ -144,7 +145,7 @@ export function LoginPage() {
         </div>
       </div>
       <footer className="w-full text-center py-2 sm:py-3 z-10">
-        <p className="text-[11px] sm:text-xs text-white font-medium tracking-wide drop-shadow" style={{ textShadow: '0 2px 6px rgba(0,0,0,0.65)' }}>&copy; {currentYear} Electricity Distribution Lanka (Pvt) Ltd. All rights reserved.</p>
+        <p className="text-[11px] sm:text-xs text-white font-medium tracking-wide drop-shadow" style={{ textShadow: '0 2px 6px rgba(0,0,0,0.65)' }}>&copy; {currentYear} Electricity Distribution Lanka (Pvt) Ltd. All rights reserved. &nbsp;|&nbsp; {APP_VERSION_LABEL}</p>
       </footer>
     </div>
   );
