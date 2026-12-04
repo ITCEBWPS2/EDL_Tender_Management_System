@@ -111,8 +111,8 @@ export const BidTimeSchedule: React.FC<BidTimeScheduleProps> = ({
       const idParam = tenderId || 'preview';
       const safeTenderNo = displayTenderNo.replace(/\//g, '-').replace(/[^a-zA-Z0-9._-]/g, '_');
       const token = getStoredToken();
-      const baseUrl = (import.meta as any).env?.VITE_API_URL || '/api';
-      const res = await fetch(`${baseUrl}/tenders/${idParam}/time-schedule/download?format=${format}`, {
+      const baseUrl = (import.meta as any).env?.VITE_API_URL || '';
+      const res = await fetch(`${baseUrl}/api/tenders/${idParam}/time-schedule/download?format=${format}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -152,8 +152,8 @@ export const BidTimeSchedule: React.FC<BidTimeScheduleProps> = ({
     try {
       const idParam = tenderId || 'preview';
       const token = getStoredToken();
-      const baseUrl = (import.meta as any).env?.VITE_API_URL || '/api';
-      const res = await fetch(`${baseUrl}/tenders/${idParam}/time-schedule/download?format=pdf`, {
+      const baseUrl = (import.meta as any).env?.VITE_API_URL || '';
+      const res = await fetch(`${baseUrl}/api/tenders/${idParam}/time-schedule/download?format=pdf`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

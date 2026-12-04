@@ -76,7 +76,7 @@ export const ImportSuppliersModal: React.FC<ImportSuppliersModalProps> = ({
     failed: { name: string; reason: string }[];
   } | null>(null);
 
-  const baseUrl = (import.meta as any).env?.VITE_API_URL || '/api';
+  const baseUrl = (import.meta as any).env?.VITE_API_URL || '';
 
   const resetAll = () => {
     setStep('upload');
@@ -99,7 +99,7 @@ export const ImportSuppliersModal: React.FC<ImportSuppliersModalProps> = ({
   const handleDownloadTemplate = async () => {
     try {
       const token = getStoredToken();
-      const res = await fetch(`${baseUrl}/bidders/import/template`, {
+      const res = await fetch(`${baseUrl}/api/bidders/import/template`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (!res.ok) throw new Error('Failed to download template');
@@ -128,7 +128,7 @@ export const ImportSuppliersModal: React.FC<ImportSuppliersModalProps> = ({
       if (mappingOverride) formData.append('columnMapping', JSON.stringify(mappingOverride));
 
       const token = getStoredToken();
-      const res = await fetch(`${baseUrl}/bidders/import/preview`, {
+      const res = await fetch(`${baseUrl}/api/bidders/import/preview`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: formData
@@ -199,7 +199,7 @@ export const ImportSuppliersModal: React.FC<ImportSuppliersModalProps> = ({
     setError(null);
     try {
       const token = getStoredToken();
-      const res = await fetch(`${baseUrl}/bidders/import/confirm`, {
+      const res = await fetch(`${baseUrl}/api/bidders/import/confirm`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -644,7 +644,7 @@ export const ImportSuppliersModal: React.FC<ImportSuppliersModalProps> = ({
                       setLoading(true);
                       try {
                         const token = getStoredToken();
-                        await fetch(`${baseUrl}/bidders/import/undo`, {
+                        await fetch(`${baseUrl}/api/bidders/import/undo`, {
                           method: 'POST',
                           headers: {
                             'Content-Type': 'application/json',
