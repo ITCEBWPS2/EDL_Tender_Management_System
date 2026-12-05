@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, Plus, X, Edit2, Check, Building2, AlertTriangle, Settings, Trash2 } from 'lucide-react';
+import { Search, Plus, X, Edit2, Check, Building2, AlertTriangle, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
 
 export interface DirectoryBidder {
@@ -220,34 +220,23 @@ export const BidderSelect: React.FC<BidderSelectProps> = ({
           email: newEmail.trim()
         })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setAddError(data?.message || 'Failed to save bidder');
+        const msg =
+          res.status === 401
+            ? 'Unauthorized, please log in again.'
+            : data?.message || `Server returned ${res.status}`;
+        setAddError(msg);
         return;
       }
       handleSelectBidder(data);
       setShowAddModal(false);
-    } catch {
-      setAddError('Network error while saving bidder');
+    } catch (err: any) {
+      console.error('[BidderSelect] Save bidder failed:', err);
+      setAddError(err?.message || 'Cannot reach server. Check that the backend is running and try again.');
     } finally {
       setSavingNew(false);
     }
-  };
-
-  const handleUseOnce = () => {
-    if (!newName.trim()) {
-      setAddError('Bidder name is required.');
-      return;
-    }
-    const combined = formatBidderNameAddress(newName.trim(), newAddress.trim());
-    onChange({
-      bidderId: null,
-      name: newName.trim(),
-      address: newAddress.trim(),
-      nameAddressText: combined,
-      isEditedSnapshot: false
-    });
-    setShowAddModal(false);
   };
 
   const handleUpdateDirectoryEntry = async () => {
@@ -445,7 +434,7 @@ export const BidderSelect: React.FC<BidderSelectProps> = ({
               Manual entry
             </span>
             {!disabled && (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center">
                 <button
                   type="button"
                   onClick={() => openAddModal(value.nameAddressText)}
@@ -494,7 +483,7 @@ export const BidderSelect: React.FC<BidderSelectProps> = ({
       {/* Searchable combobox trigger */}
       {(isOpen || (!hasLinkedBidder && !hasText)) && (
         <div className="space-y-1">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center">
             <div className="relative flex-1">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -522,31 +511,7 @@ export const BidderSelect: React.FC<BidderSelectProps> = ({
                 </button>
               )}
             </div>
-            {!disabled && (
-              <button
-                type="button"
-                onClick={() => setShowManageModal(true)}
-                title="Manage bidders"
-                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-              >
-                <Settings className="w-3.5 h-3.5" />
-              </button>
-            )}
           </div>
-          {!disabled && (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOpen(false);
-                  setForceManual(true);
-                }}
-                className="text-[11px] text-slate-500 hover:text-blue-600 hover:underline"
-              >
-                Type manually (this sheet only)
-              </button>
-            </div>
-          )}
         </div>
       )}
 
@@ -685,14 +650,7 @@ export const BidderSelect: React.FC<BidderSelectProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={handleUseOnce}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Use once (do not save)
-                </button>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"

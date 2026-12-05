@@ -203,6 +203,10 @@ const tenderOpeningSheetSchema = new mongoose.Schema(
     generated_at: {
       type: Date,
       default: Date.now
+    },
+    security_config: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null
     }
   },
   {

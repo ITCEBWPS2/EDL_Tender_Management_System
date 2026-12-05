@@ -131,7 +131,7 @@ export function BidderListPage() {
         </div>
       </div>
 
-      <DataTable data={bidders} columns={columns} searchKey="name" searchPlaceholder="Search suppliers..." isLoading={isLoading} error={error} emptyMessage="No suppliers found." />
+      <DataTable pageSizeKey="bidders" data={bidders} columns={columns} searchKey="name" searchPlaceholder="Search suppliers..." isLoading={isLoading} error={error} emptyMessage="No suppliers found." />
 
       <ImportSuppliersModal
         isOpen={importOpen}

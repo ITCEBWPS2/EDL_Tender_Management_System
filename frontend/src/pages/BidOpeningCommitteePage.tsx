@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Edit2, Trash2, Power, RefreshCw } from 'lucide-react';
+import { Plus, Edit2, Trash2, Power, RefreshCw, Upload } from 'lucide-react';
+import { ImportCommitteesModal } from '../components/committees/ImportCommitteesModal';
 import { DataTable } from '../components/shared/DataTable';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
@@ -19,6 +20,7 @@ export function BidOpeningCommitteePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [deactivateId, setDeactivateId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState('All');
   const [creatorFilter, setCreatorFilter] = useState('All');
@@ -148,14 +150,6 @@ export function BidOpeningCommitteePage() {
       accessorKey: ((item: BidOpeningCommittee) => item.member4 || '—') as any
     },
     {
-      header: 'Created By',
-      accessorKey: ((item: BidOpeningCommittee) => (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">
-          {item.createdByName || 'Admin'}
-        </span>
-      )) as any
-    },
-    {
       header: 'Created Date',
       accessorKey: ((item: BidOpeningCommittee) => {
         if (!item.createdAt && !item.appointedDate) return '—';
@@ -241,6 +235,16 @@ export function BidOpeningCommitteePage() {
           </p>
         </div>
         <div className="flex items-center gap-2.5">
+          {canAdd && (
+            <Button
+              variant="outline"
+              className="bg-white/90 text-slate-700 hover:bg-white"
+              onClick={() => setImportOpen(true)}
+              leftIcon={<Upload className="w-4 h-4" />}
+            >
+              Import Committees
+            </Button>
+          )}
           <Button
             variant="outline"
             className="bg-white/90 text-slate-700 hover:bg-white"
@@ -258,6 +262,7 @@ export function BidOpeningCommitteePage() {
       </div>
 
       <DataTable
+        pageSizeKey="committees"
         data={filteredCommittees}
         columns={columns}
         searchKey="committeeNumber"
@@ -338,6 +343,11 @@ export function BidOpeningCommitteePage() {
             : 'Activating this committee will make it available for selection in Clerk 1 tender forms.'}
         </p>
       </Modal>
+      <ImportCommitteesModal
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        onSuccess={() => loadCommittees(true)}
+      />
     </div>
   );
 }

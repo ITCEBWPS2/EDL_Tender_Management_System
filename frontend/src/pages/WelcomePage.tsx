@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { APP_VERSION_LABEL } from '../config/appVersion';
 import { ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';

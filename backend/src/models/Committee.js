@@ -84,6 +84,20 @@ const committeeSchema = new mongoose.Schema(
       ref: 'User',
       default: null
     },
+    importBatchId: {
+      type: String,
+      default: null,
+      index: true
+    },
+    importedAt: {
+      type: Date,
+      default: null
+    },
+    importedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
 
     created_by_name: {
       type: String,

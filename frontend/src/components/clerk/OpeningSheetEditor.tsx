@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { SecuritySheetConfig, createDefaultSecuritySheetConfig, SRI_LANKAN_BANKS } from '../../config/securitySheetConfig';
+import { SecurityTableDesigner } from './SecurityTableDesigner';
+import { SecuritySheetPreview } from './SecuritySheetPreview';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Download,
@@ -171,6 +174,7 @@ export function OpeningSheetEditor({
 
   // Form State
   const [formData, setFormData] = useState<OpeningSheetData | null>(null);
+  const [securityConfig, setSecurityConfig] = useState<SecuritySheetConfig>(() => createDefaultSecuritySheetConfig());
   const [savedSnapshot, setSavedSnapshot] = useState<string>('');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   // Preview Zoom & True A4 Sizing (297mm x 210mm)
@@ -883,7 +887,7 @@ export function OpeningSheetEditor({
       return [
         { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
         { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'yes_no' },
-        { key: 'noOfShifts', label: 'No. of Shifts', type: 'number' },
+
         { key: 'ratesShiftWithoutFirearms', label: 'Price per person per 12-hr. shift (with commission)', type: 'currency' },
         { key: 'priceC', label: 'Price Per 12 hour shift (c)', type: 'currency' },
         { key: 'epfEmployeeD', label: 'EPF (Paid to employee) (d)', type: 'currency' },
@@ -3795,38 +3799,14 @@ export function OpeningSheetEditor({
 
             {/* Security Services Specific Fields: Bid Security Amount & 2 Description texts */}
             {isSecurity && (
-              <div className="space-y-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">Bid Security Amount</label>
-                  <AmountInput
-                    value={formData.bidSecurityAmount || 'RS.70,000.00'}
-                    onValueChange={(val) => setFormData(prev => prev ? { ...prev, bidSecurityAmount: val } : prev)}
-                    placeholder="RS.70,000.00"
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
-                  />
-                  <p className="text-[10.5px] text-slate-500">Displayed in group header columns 14–17</p>
-                </div>
+              <SecurityTableDesigner
+                config={securityConfig}
+                onChange={(next) => {
+                  setSecurityConfig(next);
+                  setFormData((prev) => (prev ? ({ ...prev, security_config: next } as any) : prev));
 
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">Row A Description</label>
-                  <input
-                    type="text"
-                    value={formData.descriptionRowA || 'Per Person per 12 hr. shift Without firearms'}
-                    onChange={(e) => setFormData(prev => prev ? { ...prev, descriptionRowA: e.target.value } : prev)}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-[#8B0A2B]"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">Row B Description</label>
-                  <input
-                    type="text"
-                    value={formData.descriptionRowB || 'Total amount for 366 days & 4 Units(Excluding Taxes)'}
-                    onChange={(e) => setFormData(prev => prev ? { ...prev, descriptionRowB: e.target.value } : prev)}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-[#8B0A2B]"
-                  />
-                </div>
-              </div>
+                }}
+              />
             )}
 
             {/* Vehicle Hiring Specific Fields: Bid Security Amount */}
@@ -3846,69 +3826,7 @@ export function OpeningSheetEditor({
               </div>
             )}
 
-            {/* TABLE ROWS Stepper Control */}
-            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <label className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 text-[#8B0A2B]" />
-                    Table Rows
-                  </label>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-[#8B0A2B]/10 text-[#8B0A2B] border border-[#8B0A2B]/20">
-                    {(formData.bidders || []).length} / 12
-                  </span>
-                </div>
-
-                {/* Stepper: [ - ] [ number input ] [ + ] */}
-                <div className="flex items-center rounded-lg border border-slate-300 bg-white shadow-sm overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => handleStepRowCount(-1)}
-                    disabled={(formData.bidders || []).length <= 1}
-                    className="px-2.5 py-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    title="Decrease rows"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    value={rowCountInput}
-                    onChange={(e) => handleRowCountInputChange(e.target.value)}
-                    onBlur={handleRowCountInputBlur}
-                    onKeyDown={(e) => {
-                      if (e.key === 'ArrowUp') {
-                        e.preventDefault();
-                        handleStepRowCount(1);
-                      } else if (e.key === 'ArrowDown') {
-                        e.preventDefault();
-                        handleStepRowCount(-1);
-                      }
-                    }}
-                    className="w-11 text-center py-1 text-xs font-bold text-slate-800 border-x border-slate-200 focus:outline-none focus:bg-slate-50"
-                    title="Type row count (1-12) or use arrow keys"
-                  />
-
-                  <button
-                    type="button"
-                    onClick={() => handleStepRowCount(1)}
-                    disabled={(formData.bidders || []).length >= 12}
-                    className="px-2.5 py-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    title="Increase rows"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              <p className="text-[11px] text-slate-500 leading-tight">
-                Max 12 rows (up to {getBiddersPerPage()} on 1 page, extra rows flow to the next page)
-              </p>
-            </div>
-
-            {/* BIDDER DETAILS (N) Area - Replaces Slider */}
+            {/* BIDDER DETAILS (N) Area */}
             <div className="space-y-3 pt-3 border-t border-slate-200">
               <div className="flex items-center justify-between">
                 <div>
@@ -4064,7 +3982,7 @@ export function OpeningSheetEditor({
                                           nextBidders[bIdx] = current;
                                           return { ...prev, bidders: nextBidders };
                                         });
-                                        setHasUnsavedChanges(true);
+
                                       }}
                                     />
                                   ) : field.type === 'textarea' ? (
@@ -4151,6 +4069,80 @@ export function OpeningSheetEditor({
                                         km/L
                                       </span>
                                     </div>
+                                  ) : field.type === 'bank_piv' && isSecurity ? (
+                                    (() => {
+                                      const secType = (bidder.securityType || '').toLowerCase();
+                                      const secBank = bidder.securityBank || '';
+                                      const isOtherBank = secBank !== '' && !SRI_LANKAN_BANKS.slice(0, -1).includes(secBank);
+                                      const selectBankVal = isOtherBank ? 'Other' : secBank;
+                                      const updateSec = (nextType: string, nextBank: string) => {
+                                        const printed =
+                                          nextType === 'piv'
+                                            ? 'PIV'
+                                            : nextType === 'bank'
+                                            ? (nextBank ? `Bank - ${nextBank}` : 'Bank')
+                                            : nextType === 'cheque'
+                                            ? (nextBank ? `Cheque - ${nextBank}` : 'Cheque')
+                                            : '';
+                                        setFormData((prev) => {
+                                          if (!prev) return prev;
+                                          const nextBidders = [...prev.bidders];
+                                          nextBidders[bIdx] = {
+                                            ...nextBidders[bIdx],
+                                            securityType: nextType,
+                                            securityBank: nextBank,
+                                            bankPiv: printed,
+                                            bank: printed
+                                          } as any;
+                                          return { ...prev, bidders: nextBidders };
+                                        });
+
+                                      };
+                                      return (
+                                        <div className="space-y-1.5">
+                                          <select
+                                            value={secType}
+                                            onChange={(e) => {
+                                              const nextType = e.target.value;
+                                              const nextBank = nextType === 'piv' || nextType === '' ? '' : secBank;
+                                              updateSec(nextType, nextBank);
+                                            }}
+                                            className="w-full border border-slate-200 rounded px-2 py-1.5 text-xs bg-slate-50 focus:bg-white"
+                                          >
+                                            <option value="">Select</option>
+                                            <option value="bank">Bank</option>
+                                            <option value="piv">PIV</option>
+                                            <option value="cheque">Cheque</option>
+                                          </select>
+                                          {(secType === 'bank' || secType === 'cheque') && (
+                                            <>
+                                              <select
+                                                value={selectBankVal}
+                                                onChange={(e) => {
+                                                  const v = e.target.value;
+                                                  updateSec(secType, v === 'Other' ? 'Other' : v);
+                                                }}
+                                                className="w-full border border-slate-200 rounded px-2 py-1.5 text-xs bg-slate-50 focus:bg-white"
+                                              >
+                                                <option value="">Select Bank</option>
+                                                {SRI_LANKAN_BANKS.map((b) => (
+                                                  <option key={b} value={b}>{b}</option>
+                                                ))}
+                                              </select>
+                                              {(selectBankVal === 'Other' || isOtherBank) && (
+                                                <input
+                                                  type="text"
+                                                  value={secBank === 'Other' ? '' : secBank}
+                                                  onChange={(e) => updateSec(secType, e.target.value)}
+                                                  placeholder="Enter bank name..."
+                                                  className="w-full border border-slate-200 rounded px-2 py-1 text-xs bg-white"
+                                                />
+                                              )}
+                                            </>
+                                          )}
+                                        </div>
+                                      );
+                                    })()
                                   ) : field.type === 'bank_piv' ? (
                                     <BankPivInput
                                       legacyText={val}
@@ -4229,7 +4221,7 @@ export function OpeningSheetEditor({
                                 nextBidders[bIdx] = target;
                                 return { ...prev, bidders: nextBidders };
                               });
-                              setHasUnsavedChanges(true);
+            
                             };
 
                             return (
@@ -4464,7 +4456,7 @@ export function OpeningSheetEditor({
                                 nextBidders[bIdx] = target;
                                 return { ...prev, bidders: nextBidders };
                               });
-                              setHasUnsavedChanges(true);
+            
                             };
 
                             return (
@@ -4991,7 +4983,7 @@ export function OpeningSheetEditor({
               @media print {
                 @page {
                   size: A4 landscape;
-                  margin: 10mm;
+                  margin: 0;
                 }
                 html, body {
                   -webkit-print-color-adjust: exact !important;
@@ -5057,14 +5049,18 @@ export function OpeningSheetEditor({
                   border-collapse: collapse !important;
                 }
                 #opening-sheet-print-container th {
-                  font-size: 8.5pt !important;
-                  padding: 4px 4px !important;
+                  font-family: "Times New Roman", Times, serif !important;
+                  font-size: 11pt !important;
+                  padding: 1px 2px !important;
+                  line-height: 1.08 !important;
                   word-wrap: break-word !important;
                   overflow-wrap: break-word !important;
                 }
                 #opening-sheet-print-container td {
-                  font-size: 9pt !important;
-                  padding: 5px 4px !important;
+                  font-family: "Times New Roman", Times, serif !important;
+                  font-size: 11pt !important;
+                  padding: 1px 2px !important;
+                  line-height: 1.08 !important;
                   word-wrap: break-word !important;
                   overflow-wrap: break-word !important;
                 }
@@ -5115,16 +5111,28 @@ export function OpeningSheetEditor({
                         width: `${A4_WIDTH_PX}px`,
                         height: `${A4_HEIGHT_PX}px`,
                         minHeight: `${A4_HEIGHT_PX}px`,
-                        padding: '36px 46px',
+                        padding: '22px',
                         fontFamily: '"Times New Roman", Times, Georgia, serif',
-                        fontSize: '14.5px',
-                        lineHeight: 1.3,
+                        fontSize: '11pt',
+                        lineHeight: 1.1,
                         transform: `scale(${currentScale})`,
                         transformOrigin: 'top left',
                         boxSizing: 'border-box'
                       }}
                     >
-                      {renderTemplatePage(pageIdx, totalPages)}
+                      {isSecurity ? (
+                        <SecuritySheetPreview
+                          config={securityConfig}
+                          tenderNumber={formData.tenderNumber || ''}
+                          description={formData.tenderDescription || ''}
+                          openingTime={formData.openingTime || '10.00 A.M.'}
+                          openingDate={formData.openingDate || ''}
+                          bidSecurityAmount={formData.bidSecurityAmount}
+                          bidders={formData.bidders || []}
+                        />
+                      ) : (
+                        renderTemplatePage(pageIdx, totalPages)
+                      )}
                     </div>
                   </div>
                 </div>
