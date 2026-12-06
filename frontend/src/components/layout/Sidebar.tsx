@@ -1,7 +1,7 @@
 import { APP_VERSION, APP_VERSION_LABEL } from '../../config/appVersion';
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, FileText, Plus, Users, UserPlus, Building2, Download, X, FolderOpen, Briefcase, Gavel, Shield, FileSearch, Bell, ShieldCheck, FileSpreadsheet, Mail, ChevronDown, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, FileText, Plus, Users, UserPlus, Building2, Download, X, FolderOpen, Briefcase, Gavel, Shield, FileSearch, Bell, ShieldCheck, FileSpreadsheet, Mail, ChevronDown, ChevronRight, Tag } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useRolePath } from '../../utils/rolePath';
 import { can, Resource } from '../../config/permissions';
@@ -195,6 +195,11 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
           title: 'Civil',
           path: '/clerk/clerk1/opening-sheet?template=civil_boq_numbered',
           icon: <FileSpreadsheet className="w-4 h-4" />
+        },
+        {
+          title: 'IT Related Items',
+          path: '/clerk/clerk1/opening-sheet?template=it_related_items',
+          icon: <FileSpreadsheet className="w-4 h-4" />
         }
       ]
     }
@@ -383,6 +388,11 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
       path: `${prefix}/users/add`,
       icon: <UserPlus className="w-4 h-4" />
     }]
+  }, {
+    title: 'PL Codes',
+    path: `${prefix}/pl-codes`,
+    icon: <Tag className="w-5 h-5" />,
+    allowedRoles: ['admin', 'super_admin']
   }, {
     title: 'Email Settings',
     path: `${prefix}/email-settings`,

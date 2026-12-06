@@ -1895,8 +1895,10 @@ export function OpeningSheetEditor({
     const isFirstPage = pageIdx === 0;
     const isLastPage = pageIdx === total - 1;
 
-    // Row height matching original Building Rental printed sheet
-    const rowHeight = displayCount <= 3 ? '85px' : (displayCount === 4 ? '70px' : '56px');
+    // Stretch body rows equally to fill the printable A4 landscape height (clamped 18mm-45mm)
+    const availableBodyPx = 470;
+    const computedRowPx = Math.max(68, Math.min(170, Math.floor(availableBodyPx / Math.max(1, displayCount))));
+    const rowHeight = `${computedRowPx}px`;
 
     return (
       <div className="flex flex-col justify-between h-full">

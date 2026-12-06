@@ -12,6 +12,7 @@ import { ChangePasswordPage } from './pages/ChangePasswordPage';
 
 // Role-specific Dashboards
 import { AdminDashboard } from './pages/admin/AdminDashboard';
+import { PlCodeCataloguePage } from './pages/admin/PlCodeCataloguePage';
 import { ProcurementDashboard } from './pages/procurement/ProcurementDashboard';
 import { CecomDashboard } from './pages/cecom/CecomDashboard';
 import { ClerkDashboard } from './pages/clerk/ClerkDashboard';
@@ -102,6 +103,8 @@ export function AppRoutes() {
         <Route path="/admin/departments/add" element={<AddEditDepartmentPage />} />
         <Route path="/admin/departments/edit/:id" element={<AddEditDepartmentPage />} />
         <Route path="/admin/tec-staff" element={<TecStaffPage />} />
+        <Route path="/admin/pl-codes" element={<PlCodeCataloguePage />} />
+        <Route path="/superadmin/pl-codes" element={<PlCodeCataloguePage />} />
         <Route path="/admin/tec-staff/add" element={<AddEditStaffPage />} />
         <Route path="/admin/tec-staff/edit/:id" element={<AddEditStaffPage />} />
         <Route path="/admin/bidders" element={<BidderListPage />} />
@@ -303,6 +306,22 @@ export function AppRoutes() {
           element={
             <ErrorBoundary fallbackTitle="Opening Sheet Unavailable" fallbackMessage="Could not load Civil opening sheets. Please refresh or contact support.">
               <OpeningSheetSidebarPage typeKey="civil" />
+            </ErrorBoundary>
+          }
+        />
+        <Route
+          path="/clerk/clerk1/opening-sheets/it-related-items"
+          element={
+            <ErrorBoundary fallbackTitle="Opening Sheet Unavailable" fallbackMessage="Could not load IT Related Items opening sheets. Please refresh or contact support.">
+              <OpeningSheetSidebarPage typeKey="it-related-items" />
+            </ErrorBoundary>
+          }
+        />
+        <Route
+          path="/clerk/clerk1/opening-sheets/it-relevant-items"
+          element={
+            <ErrorBoundary fallbackTitle="Opening Sheet Unavailable" fallbackMessage="Could not load IT Related Items opening sheets. Please refresh or contact support.">
+              <OpeningSheetSidebarPage typeKey="it-related-items" />
             </ErrorBoundary>
           }
         />

@@ -55,7 +55,8 @@ export const OPENING_SHEET_OPTIONS: OpeningSheetOption[] = [
   { key: 'materials_supply', slug: 'material-supply', label: 'Material Supply', sidebarPath: '/clerk/clerk1/opening-sheets/material-supply' },
   { key: 'poles_supply', slug: 'poles-supply', label: 'Poles Supply', sidebarPath: '/clerk/clerk1/opening-sheets/poles-supply' },
   { key: 'lot_wise_bids', slug: 'unserviceable-items', label: 'Unserviceable Items', sidebarPath: '/clerk/clerk1/opening-sheets/unserviceable-items' },
-  { key: 'civil_boq_numbered', slug: 'civil', label: 'Civil', sidebarPath: '/clerk/clerk1/opening-sheets/civil' }
+  { key: 'civil_boq_numbered', slug: 'civil', label: 'Civil', sidebarPath: '/clerk/clerk1/opening-sheets/civil' },
+  { key: 'it_related_items', slug: 'it-related-items', label: 'IT Related Items', sidebarPath: '/clerk/clerk1/opening-sheets/it-related-items' }
 ];
 
 export const SHEET_TYPE_KEY_TO_SLUG: Record<string, string> = {

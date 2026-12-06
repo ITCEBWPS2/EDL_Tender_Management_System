@@ -46,6 +46,7 @@ export interface BocOfficial {
 
 export interface SecuritySheetConfig {
   title: string;
+  bidderRowCount?: number;
   labels: {
     tenderNumberLabel: string;
     descriptionLabel: string;
@@ -101,5 +102,38 @@ export function createDefaultSecuritySheetConfig(): SecuritySheetConfig {
       { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
     ],
     showReceiptBlock: true
+  };
+}
+
+export function createDefaultItRelatedItemsConfig(): SecuritySheetConfig {
+  return {
+    title: 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED',
+    bidderRowCount: 5,
+    labels: {
+      tenderNumberLabel: 'TENDER NUMBER :',
+      descriptionLabel: 'DISCRIPTION OF THE TENDER :',
+      openingDateTimeLabel: 'DATE & TIME OF THE OPENING :',
+      bidSecurityAmount: '',
+      daysCount: 0,
+    },
+    columns: [
+      { id: 'offer_no', header: 'OFFER NO', widthPct: 4, align: 'center', fontSize: 11, type: 'auto', hidden: true, mergeAcrossBlock: false },
+      { id: 'name_address', header: 'NAME & ADDRESS OF THE BIDDER', widthPct: 26, align: 'left', fontSize: 11, type: 'text', hidden: false, mergeAcrossBlock: false },
+      { id: 'duplicate_received', header: 'DUPLICATE RECEIVED', widthPct: 6, align: 'center', fontSize: 11, type: 'text', hidden: true, mergeAcrossBlock: false },
+      { id: 'description', header: 'Description of Items', widthPct: 13.5, align: 'left', fontSize: 9, type: 'text', hidden: false, mergeAcrossBlock: false },
+      { id: 'qty', header: 'Qty', widthPct: 4.5, align: 'center', fontSize: 9, type: 'text', hidden: false, mergeAcrossBlock: false },
+      { id: 'make_model', header: 'Make/Model', widthPct: 9, align: 'left', fontSize: 11, type: 'text', hidden: false, mergeAcrossBlock: false },
+      { id: 'unit_price_no_vat', header: 'Unit Price without VAT Rs.', widthPct: 9.5, align: 'right', fontSize: 11, type: 'currency', hidden: false, mergeAcrossBlock: false },
+      { id: 'total_price_no_vat', header: 'Total Price without VAT Rs.', widthPct: 10.5, align: 'right', fontSize: 11, type: 'currency', hidden: false, mergeAcrossBlock: false },
+      { id: 'total_vat', header: 'Total VAT Rs.', widthPct: 8.5, align: 'right', fontSize: 11, type: 'currency', hidden: false, mergeAcrossBlock: false },
+      { id: 'total_price_with_vat', header: 'Total Price with VAT', widthPct: 10.5, align: 'right', fontSize: 11, type: 'currency', hidden: false, mergeAcrossBlock: false },
+      { id: 'remarks', header: 'REMAKS', widthPct: 8, align: 'left', fontSize: 11, type: 'text', hidden: false, mergeAcrossBlock: false },
+      { id: 'bank_name', header: 'Bank / Insurance', widthPct: 8, align: 'left', fontSize: 11, type: 'text', hidden: true, group: 'BID SECURITY', mergeAcrossBlock: false },
+      { id: 'bond_number', header: 'Bond No.', widthPct: 7, align: 'center', fontSize: 11, type: 'text', hidden: true, group: 'BID SECURITY', mergeAcrossBlock: false },
+      { id: 'bond_amount', header: 'Amount', widthPct: 7, align: 'right', fontSize: 11, type: 'currency', hidden: true, group: 'BID SECURITY', mergeAcrossBlock: false },
+    ],
+    rowTemplates: [],
+    officials: [],
+    showReceiptBlock: false,
   };
 }

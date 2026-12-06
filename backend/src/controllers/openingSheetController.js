@@ -9,6 +9,7 @@ const PoleRecord = require('../models/PoleRecord');
 const TenderOpeningSheet = require('../models/TenderOpeningSheet');
 const AuditLog = require('../utils/auditLogger');
 const openingConfig = require('../config/openingSheetConfig');
+const { formatPlCodeDisplay } = require('../utils/plCodeRule');
 const { generateOpeningSheetPdf, formatDotDate, formatSpacedTenderNumber, formatTenderNumberForSheet } = require('../utils/openingSheetPdfGenerator');
 const { generateOpeningSheetDocx } = require('../utils/openingSheetDocx');
 const { normalizeDuplicateValue, isStandardDuplicateValue } = require('../utils/duplicateValue');
@@ -253,14 +254,28 @@ async function getMergedOpeningSheetData(tenderId) {
     ? saved.company_heading.trim()
     : (templateConfig.defaultCompanyHeading || templateConfig.companyHeading || '');
 
-  // Items for Materials Supply: from saved items or auto-fill from tender's MaterialRecords
+  // Items for Materials Supply / Poles Supply: from saved items, tender.items, or MaterialRecords
   let items = [];
   if (saved?.items && Array.isArray(saved.items) && saved.items.length > 0) {
     items = saved.items.map(it => ({
+      plCode: it.plCode || '',
+      plCodeDisplay: it.plCode ? formatPlCodeDisplay(it.plCode) : '',
       description: it.description || '',
       qty: String(it.qty || ''),
       unit: it.unit || 'Nos'
     }));
+  } else if (Array.isArray(tender.items) && tender.items.length > 0) {
+    items = tender.items.map(it => {
+      const codeDisplay = it.plCode ? formatPlCodeDisplay(it.plCode) : '';
+      const desc = (it.description || '').trim();
+      return {
+        plCode: it.plCode || '',
+        plCodeDisplay: codeDisplay,
+        description: codeDisplay && desc ? `${codeDisplay} - ${desc}` : (desc || codeDisplay),
+        qty: it.quantity !== undefined && it.quantity !== null ? String(it.quantity) : '',
+        unit: it.unit || 'Nos'
+      };
+    });
   } else {
     const tenderMaterials = await MaterialRecord.find({ record_id: tender._id }).sort({ createdAt: 1 });
     if (tenderMaterials.length > 0) {

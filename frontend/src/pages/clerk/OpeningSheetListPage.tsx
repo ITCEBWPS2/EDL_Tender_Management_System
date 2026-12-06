@@ -89,6 +89,14 @@ export const OPENING_SHEET_CONFIGS: Record<string, OpeningSheetTypeConfig> = {
     categoryFilterRegex: /^(civil|civil works|construction|building works|renovation)$/i,
     categoryDisplayName: 'Civil',
     templateStatus: 'available'
+  },
+  'it-related-items': {
+    sheetTypeKey: 'it_related_items',
+    pageTitle: 'IT Related Items Opening Sheet',
+    subtitle: 'Manage and generate official opening sheets for IT related items tenders',
+    categoryFilterRegex: /^(it|it related|it relevant|it items|computers|computer|hardware|software)$/i,
+    categoryDisplayName: 'IT Related Items',
+    templateStatus: 'available'
   }
 };
 
