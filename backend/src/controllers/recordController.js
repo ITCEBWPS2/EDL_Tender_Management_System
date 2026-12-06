@@ -19,6 +19,7 @@ const Committee = require('../models/Committee');
 const TenderOpeningSheet = require('../models/TenderOpeningSheet');
 const Staff = require('../models/Staff');
 const openingConfig = require('../config/openingSheetConfig');
+const { normalizeBecSlot } = require('../utils/becMemberFormatter');
 const {
   normalizeTimeScheduleInput,
   recalculateTimeSchedule,
@@ -242,7 +243,20 @@ const formatRecord = (
       row.tender_seq || '',
 
     plCode:
-      row.pl_code || '',
+      row.pl_code || (Array.isArray(row.items) && row.items[0]?.plCode) || '',
+
+    items:
+      Array.isArray(row.items) && row.items.length > 0
+        ? row.items.map(it => ({
+            plCode: it.plCode || '',
+            description: it.description || '',
+            quantity: it.quantity !== undefined && it.quantity !== null ? Number(it.quantity) : null,
+            unit: it.unit || '',
+            unitPrice: it.unitPrice !== undefined && it.unitPrice !== null ? Number(it.unitPrice) : null
+          }))
+        : (row.pl_code
+            ? [{ plCode: row.pl_code, description: row.description || '', quantity: null, unit: '', unitPrice: null }]
+            : []),
 
     relevantTo:
       row.relevant_to || '',
@@ -393,6 +407,37 @@ const formatRecord = (
 
     tecMember3:
       row.tec_member3 || '',
+
+    bec: {
+      chairman: {
+        staffId: row.bec?.chairman?.staffId || '',
+        name: row.bec?.chairman?.name || row.tec_chairman || '',
+        designation: row.bec?.chairman?.designation || '',
+        unit: row.bec?.chairman?.unit || '',
+        email: row.bec?.chairman?.email || ''
+      },
+      member1: {
+        staffId: row.bec?.member1?.staffId || '',
+        name: row.bec?.member1?.name || row.tec_member1 || '',
+        designation: row.bec?.member1?.designation || '',
+        unit: row.bec?.member1?.unit || '',
+        email: row.bec?.member1?.email || ''
+      },
+      member2: {
+        staffId: row.bec?.member2?.staffId || '',
+        name: row.bec?.member2?.name || row.tec_member2 || '',
+        designation: row.bec?.member2?.designation || '',
+        unit: row.bec?.member2?.unit || '',
+        email: row.bec?.member2?.email || ''
+      },
+      member3: {
+        staffId: row.bec?.member3?.staffId || '',
+        name: row.bec?.member3?.name || row.tec_member3 || '',
+        designation: row.bec?.member3?.designation || '',
+        unit: row.bec?.member3?.unit || '',
+        email: row.bec?.member3?.email || ''
+      }
+    },
 
     awardedTo:
       row.awarded_to || '',
@@ -556,6 +601,26 @@ const mapRecordInput = (body) => {
   ) {
     result.pl_code =
       body.pl_code ? String(body.pl_code).trim().toUpperCase() : '';
+  }
+
+  if (Array.isArray(body.items)) {
+    const cleanedItems = body.items
+      .map(it => ({
+        plCode: it?.plCode ? String(it.plCode).trim().toUpperCase().replace(/\s/g, '') : '',
+        description: it?.description ? String(it.description).trim() : '',
+        quantity: it?.quantity !== '' && it?.quantity !== null && it?.quantity !== undefined && Number.isFinite(Number(it.quantity))
+          ? Number(it.quantity)
+          : null,
+        unit: it?.unit ? String(it.unit).trim() : '',
+        unitPrice: it?.unitPrice !== '' && it?.unitPrice !== null && it?.unitPrice !== undefined && Number.isFinite(Number(it.unitPrice))
+          ? Number(it.unitPrice)
+          : null
+      }))
+      .filter(it => it.plCode || it.description || it.quantity !== null || it.unit);
+    result.items = cleanedItems;
+    if (cleanedItems.length > 0 && cleanedItems[0].plCode) {
+      result.pl_code = cleanedItems[0].plCode;
+    }
   }
 
   if (
@@ -946,6 +1011,23 @@ const mapRecordInput = (body) => {
       body.tecMember3;
   }
 
+  if (body.bec && typeof body.bec === 'object') {
+    const ch = normalizeBecSlot(body.bec.chairman);
+    const m1 = normalizeBecSlot(body.bec.member1);
+    const m2 = normalizeBecSlot(body.bec.member2);
+    const m3 = normalizeBecSlot(body.bec.member3);
+    result.bec = {
+      chairman: ch,
+      member1: m1,
+      member2: m2,
+      member3: m3
+    };
+    if (body.tecChairman === undefined) result.tec_chairman = ch.name;
+    if (body.tecMember1 === undefined) result.tec_member1 = m1.name;
+    if (body.tecMember2 === undefined) result.tec_member2 = m2.name;
+    if (body.tecMember3 === undefined) result.tec_member3 = m3.name;
+  }
+
   if (
     body.awardedTo !== undefined
   ) {
@@ -1302,10 +1384,11 @@ exports.create = async (
           : null;
         const committeeData = {
           committeeNumber: newCommitteeNum || '',
-          chairman: record.tec_chairman || committeeDoc?.member1 || '',
-          member1: record.tec_member1 || committeeDoc?.member2 || '',
-          member2: record.tec_member2 || committeeDoc?.member3 || '',
-          member3: record.tec_member3 || committeeDoc?.member4 || '',
+          chairman: record.tec_chairman || record.bec?.chairman?.name || committeeDoc?.member1 || '',
+          member1: record.tec_member1 || record.bec?.member1?.name || committeeDoc?.member2 || '',
+          member2: record.tec_member2 || record.bec?.member2?.name || committeeDoc?.member3 || '',
+          member3: record.tec_member3 || record.bec?.member3?.name || committeeDoc?.member4 || '',
+          becSlots: record.bec || null,
           additionalMembers: committeeDoc?.additional_members || []
         };
         const sentByUser = {
@@ -1670,10 +1753,11 @@ exports.update = async (
           : null;
         const committeeData = {
           committeeNumber: currCommNum || '',
-          chairman: updated.tec_chairman || committeeDoc?.member1 || '',
-          member1: updated.tec_member1 || committeeDoc?.member2 || '',
-          member2: updated.tec_member2 || committeeDoc?.member3 || '',
-          member3: updated.tec_member3 || committeeDoc?.member4 || '',
+          chairman: updated.tec_chairman || updated.bec?.chairman?.name || committeeDoc?.member1 || '',
+          member1: updated.tec_member1 || updated.bec?.member1?.name || committeeDoc?.member2 || '',
+          member2: updated.tec_member2 || updated.bec?.member2?.name || committeeDoc?.member3 || '',
+          member3: updated.tec_member3 || updated.bec?.member3?.name || committeeDoc?.member4 || '',
+          becSlots: updated.bec || null,
           additionalMembers: committeeDoc?.additional_members || []
         };
         const sentByUser = {

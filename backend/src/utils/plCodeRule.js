@@ -7,14 +7,23 @@
  * Regex: /^[A-Z]\d{4}$/
  */
 
-/** Regex for the PL Code format: one uppercase letter + exactly 4 digits. */
-const PL_CODE_REGEX = /^[A-Z]\d{4}$/;
+/** Regex for the PL Code format: one uppercase letter + exactly 5 digits. */
+const PL_CODE_REGEX = /^[A-Z]\d{5}$/;
 
 /** Placeholder text shown in PL Code input fields. */
-const PL_CODE_PLACEHOLDER = 'A0012';
+const PL_CODE_PLACEHOLDER = 'A02122';
 
 /** Help text shown below PL Code input fields. */
-const PL_CODE_HELP_TEXT = 'One letter followed by 4 digits (optional), for example A0012';
+const PL_CODE_HELP_TEXT = 'One letter followed by 5 digits, e.g. A02122';
+
+function formatPlCodeDisplay(value) {
+  const norm = normalizePlCode(value);
+  if (!norm) return '';
+  if (/^[A-Z]\d{5}$/.test(norm)) {
+    return `${norm[0]} ${norm.slice(1, 3)} ${norm.slice(3, 5)} ${norm.slice(5)}`;
+  }
+  return norm;
+}
 
 /**
  * Normalize a PL Code value: trim whitespace, convert to uppercase, remove internal spaces.
@@ -74,6 +83,7 @@ module.exports = {
   PL_CODE_PLACEHOLDER,
   PL_CODE_HELP_TEXT,
   normalizePlCode,
+  formatPlCodeDisplay,
   PL_CODE_REQUIRED_CATEGORIES,
   isPlCodeRequired,
   isPlRequired: isPlCodeRequired

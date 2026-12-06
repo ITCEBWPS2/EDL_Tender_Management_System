@@ -43,7 +43,14 @@ export interface Record {
 
   // Tender Information
   tenderNumber: string;
-  plCode?: string; // PL Code format e.g. A0012 (one letter + 4 digits)
+  plCode?: string; // PL Code format e.g. A02122 (one letter + 5 digits)
+  items?: Array<{
+    plCode: string;
+    description: string;
+    quantity?: number | null;
+    unit?: string;
+    unitPrice?: number | null;
+  }>;
   relevantTo: string; // Department (from dropdown)
   category: string; // Category (from dropdown)
   description: string;
@@ -121,6 +128,12 @@ export interface Record {
   tecMember1: string; // Staff (from dropdown)
   tecMember2: string; // Acc Assistant (from dropdown)
   tecMember3?: string; // Optional 4th member
+  bec?: {
+    chairman?: { staffId?: string; name?: string; designation?: string; unit?: string; email?: string };
+    member1?: { staffId?: string; name?: string; designation?: string; unit?: string; email?: string };
+    member2?: { staffId?: string; name?: string; designation?: string; unit?: string; email?: string };
+    member3?: { staffId?: string; name?: string; designation?: string; unit?: string; email?: string };
+  };
   delay?: number; // Auto-generated after status = Awarded
 
   // Selected Bidder / Manage Details
@@ -203,6 +216,10 @@ export interface Staff {
   createdBy?: any;
   createdByRole?: string;
   area: string;
+  unit?: string;
+  station?: string;
+  office?: string;
+  branch?: string;
   designation: string;
 }
 export type TecStaff = Staff;

@@ -13,6 +13,7 @@ router.use('/audits', require('./audits'));
 router.use('/notifications', require('./notifications'));
 router.use('/suppliers', require('./suppliers'));
 router.use('/tenders', require('./tenders'));
+router.use('/pl-codes', require('./plCodes'));
 
 const { protect, authorize } = require('../middleware/auth');
 const openingImportCtrl = require('../controllers/openingSheetImportController');

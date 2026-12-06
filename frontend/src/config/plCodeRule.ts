@@ -1,9 +1,18 @@
 /* Shared helper for conditional PL Code requirement (frontend) */
 
-export const PL_CODE_REGEX = /^[A-Z]\d{4}$/;
-export const PL_CODE_PLACEHOLDER = 'A0012';
-export const PL_CODE_HELP_TEXT = 'One letter followed by 4 digits (optional), for example A0012';
-export const PL_CODE_HELP_TEXT_OPTIONAL = 'One letter followed by 4 digits (optional)';
+export const PL_CODE_REGEX = /^[A-Z]\d{5}$/;
+export const PL_CODE_PLACEHOLDER = 'A02122';
+export const PL_CODE_HELP_TEXT = 'One letter followed by 5 digits, e.g. A02122';
+export const PL_CODE_HELP_TEXT_OPTIONAL = 'One letter followed by 5 digits (optional), e.g. A02122';
+
+export function formatPlCodeDisplay(value: any): string {
+  const norm = normalizePlCode(value);
+  if (!norm) return '';
+  if (/^[A-Z]\d{5}$/.test(norm)) {
+    return `${norm[0]} ${norm.slice(1, 3)} ${norm.slice(3, 5)} ${norm.slice(5)}`;
+  }
+  return norm;
+}
 
 export function normalizePlCode(value: any): string {
   if (value === null || value === undefined) return '';

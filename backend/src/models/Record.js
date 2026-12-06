@@ -1,6 +1,17 @@
 const mongoose = require('mongoose');
 const { isPlCodeRequired } = require('../utils/plCodeRule');
 
+const becMemberSubSchema = new mongoose.Schema(
+  {
+    staffId: { type: String, default: '' },
+    name: { type: String, default: '', trim: true },
+    designation: { type: String, default: '', trim: true },
+    unit: { type: String, default: '', trim: true },
+    email: { type: String, default: '', trim: true }
+  },
+  { _id: false }
+);
+
 const recordSchema = new mongoose.Schema(
   {
     tender_number: {
@@ -14,6 +25,18 @@ const recordSchema = new mongoose.Schema(
     tender_seq: { type: String, default: '' },
 
     pl_code: { type: String, trim: true, default: '' },
+    items: {
+      type: [
+        {
+          plCode: { type: String, trim: true, uppercase: true, default: '' },
+          description: { type: String, trim: true, default: '' },
+          quantity: { type: Number, default: null },
+          unit: { type: String, trim: true, default: '' },
+          unitPrice: { type: Number, default: null }
+        }
+      ],
+      default: []
+    },
 
     relevant_to: { type: String, default: '' },
     category: { type: String, default: '' },
@@ -118,6 +141,12 @@ const recordSchema = new mongoose.Schema(
     tec_member1: { type: String, default: '' },
     tec_member2: { type: String, default: '' },
     tec_member3: { type: String, default: '' },
+    bec: {
+      chairman: { type: becMemberSubSchema, default: () => ({}) },
+      member1: { type: becMemberSubSchema, default: () => ({}) },
+      member2: { type: becMemberSubSchema, default: () => ({}) },
+      member3: { type: becMemberSubSchema, default: () => ({}) }
+    },
 
     awarded_to: { type: String, default: '' },
     awarded_supplier: {

@@ -21,8 +21,11 @@ import { WorkflowStageBanner } from '../../components/shared/WorkflowStepper';
 import { WorkflowConfirmModal } from '../../components/shared/WorkflowConfirmModal';
 import { FormActionBar } from '../../components/shared/FormBottomArea';
 import { BecEmailLogCard } from '../../components/records/BecEmailLogCard';
-import { BecMemberPicker, MemberSlot } from '../../components/ui/BecMemberPicker';
+import { MemberSlot } from '../../components/ui/BecMemberPicker';
+import { BecCommitteeFields, BecSlotKey, BecFieldKey } from '../../components/shared/BecCommitteeFields';
+import { TenderItemsTable, TenderItemRow } from '../../components/clerk/TenderItemsTable';
 import { buildEdlEmail, validateEdlEmail, getEdlDomain } from '../../utils/edlEmailHelper';
+import { extractStaffUnit } from '../../utils/becMember';
 import { mapSheetBidderToBidBond } from '../../utils/mapSheetBidderToBidBond';
 import {
   getOpeningSheetForCategory,
@@ -67,6 +70,10 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
   const [tenderYear, setTenderYear] = useState<string>(() => new Date().getFullYear().toString());
   const [tenderSeq, setTenderSeq] = useState<string>('');
   const [plCode, setPlCode] = useState<string>('');
+  const [tenderItems, setTenderItems] = useState<TenderItemRow[]>([
+    { plCode: '', description: '', quantity: '', unit: '', unitPrice: '' }
+  ]);
+  const [itemRowErrors, setItemRowErrors] = useState<Record<number, { plCode?: string; description?: string }>>({});
   const [relevantTo, setRelevantTo] = useState<string>('');
   const [category, setCategory] = useState<string>('');
   const [description, setDescription] = useState<string>('');
@@ -174,7 +181,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
   const [bidBondVerificationNote, setBidBondVerificationNote] = useState<string>('');
 
   // TEC Committee – inline member slots
-  const emptySlot = (): MemberSlot => ({ staffId: '', name: '', designation: '', email: '' });
+  const emptySlot = (): MemberSlot => ({ staffId: '', name: '', designation: '', unit: '', email: '' });
   const [committeeNumber, setCommitteeNumber] = useState<string>('');
   const [committeeNumberManuallyEdited, setCommitteeNumberManuallyEdited] = useState<boolean>(false);
   const [chairman, setChairman] = useState<MemberSlot>(emptySlot());
@@ -186,6 +193,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
   const [inlineNewModalFor, setInlineNewModalFor] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [newDesignation, setNewDesignation] = useState('');
+  const [newUnit, setNewUnit] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [emailManuallyEdited, setEmailManuallyEdited] = useState(false);
   const [existingStaffMatch, setExistingStaffMatch] = useState<Staff | null>(null);
@@ -467,7 +475,25 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       }
       setTenderSeq(loadedSeq);
 
-      setPlCode((data.plCode || data.pl_code || '').toUpperCase());
+      const loadedPl = (data.plCode || data.pl_code || '').toUpperCase();
+      setPlCode(loadedPl);
+      if (Array.isArray(data.items) && data.items.length > 0) {
+        setTenderItems(
+          data.items.map((it: any) => ({
+            plCode: (it.plCode || '').toUpperCase(),
+            description: it.description || '',
+            quantity: it.quantity !== undefined && it.quantity !== null ? String(it.quantity) : '',
+            unit: it.unit || '',
+            unitPrice: it.unitPrice !== undefined && it.unitPrice !== null ? String(it.unitPrice) : ''
+          }))
+        );
+      } else if (loadedPl) {
+        setTenderItems([
+          { plCode: loadedPl, description: data.description || '', quantity: '', unit: '', unitPrice: '' }
+        ]);
+      } else {
+        setTenderItems([{ plCode: '', description: '', quantity: '', unit: '', unitPrice: '' }]);
+      }
       setRelevantTo(data.relevantTo || data.relevant_to || '');
       setCategory(data.category || '');
       setDescription(data.description || '');
@@ -506,17 +532,18 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         setCommitteeNumberManuallyEdited(savedCommitteeNum !== loadedTenderNum);
       }
 
-      // Populate MemberSlot states from stored names; email filled in after staffList loads
-      const resolveSlot = (name: string): MemberSlot => ({
-        staffId: '',
-        name: name || '',
-        designation: '',
-        email: ''
+      // Populate MemberSlot states from structured bec object or legacy stored names
+      const resolveSlot = (slotObj: any, fallbackName: string): MemberSlot => ({
+        staffId: slotObj?.staffId || '',
+        name: (slotObj?.name || fallbackName || '').trim(),
+        designation: slotObj?.designation || '',
+        unit: slotObj?.unit || '',
+        email: slotObj?.email || ''
       });
-      setChairman(resolveSlot(data.tecChairman || data.tec_chairman || ''));
-      setMember1(resolveSlot(data.tecMember1 || data.tec_member1 || ''));
-      setMember2(resolveSlot(data.tecMember2 || data.tec_member2 || ''));
-      setMember3(resolveSlot(data.tecMember3 || data.tec_member3 || ''));
+      setChairman(resolveSlot(data.bec?.chairman, data.tecChairman || data.tec_chairman || ''));
+      setMember1(resolveSlot(data.bec?.member1, data.tecMember1 || data.tec_member1 || ''));
+      setMember2(resolveSlot(data.bec?.member2, data.tecMember2 || data.tec_member2 || ''));
+      setMember3(resolveSlot(data.bec?.member3, data.tecMember3 || data.tec_member3 || ''));
 
       // Populate bid bonds array per bidder
       let loadedBidBonds: BidBondItem[] = [];
@@ -620,6 +647,60 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     loadRecord();
   }, [loadDropdownData, loadRecord]);
 
+  // Enrich loaded BEC slots with staffList metadata (staffId, designation, unit, email) when available
+  useEffect(() => {
+    if (isLoading || staffList.length === 0) return;
+
+    const enrichSlot = (slot: MemberSlot): { updated: MemberSlot; changed: boolean } => {
+      if (!slot.name && !slot.staffId) return { updated: slot, changed: false };
+      if (slot.staffId && slot.designation && slot.unit && slot.email) {
+        return { updated: slot, changed: false };
+      }
+      const matched =
+        (slot.staffId
+          ? staffList.find(s => ((s as any).id || (s as any)._id) === slot.staffId)
+          : undefined) ||
+        staffList.find(s => s.name.trim().toLowerCase() === slot.name.trim().toLowerCase());
+      if (!matched) return { updated: slot, changed: false };
+
+      const nextStaffId = slot.staffId || (matched as any).id || (matched as any)._id || '';
+      const nextDesignation = slot.designation || matched.designation || '';
+      const nextUnit = slot.unit || extractStaffUnit(matched);
+      const nextEmail = slot.email || matched.email || '';
+      if (
+        nextStaffId === slot.staffId &&
+        nextDesignation === slot.designation &&
+        nextUnit === (slot.unit || '') &&
+        nextEmail === slot.email
+      ) {
+        return { updated: slot, changed: false };
+      }
+      return {
+        updated: {
+          ...slot,
+          staffId: nextStaffId,
+          designation: nextDesignation,
+          unit: nextUnit,
+          email: nextEmail
+        },
+        changed: true
+      };
+    };
+
+    const rCh = enrichSlot(chairman);
+    const rM1 = enrichSlot(member1);
+    const rM2 = enrichSlot(member2);
+    const rM3 = enrichSlot(member3);
+
+    if (rCh.changed || rM1.changed || rM2.changed || rM3.changed) {
+      if (!isDirty) baselineSnapshotRef.current = null;
+      if (rCh.changed) setChairman(rCh.updated);
+      if (rM1.changed) setMember1(rM1.updated);
+      if (rM2.changed) setMember2(rM2.updated);
+      if (rM3.changed) setMember3(rM3.updated);
+    }
+  }, [staffList, isLoading, chairman, member1, member2, member3, isDirty]);
+
   // ── BEC Committee: inline slot handlers ──────────────────────────────────────
   const setSlot = (slotKey: string, data: MemberSlot) => {
     if (slotKey === 'chairman') setChairman(data);
@@ -633,14 +714,60 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       staffId: (staff as any).id || (staff as any)._id || '',
       name: staff.name,
       designation: (staff as any).designation || '',
+      unit: extractStaffUnit(staff),
       email: (staff as any).email || ''
     });
     setErrors(prev => { const n = { ...prev }; delete n[slotKey]; return n; });
   };
 
   const handleClearSlot = (slotKey: string) => {
-    setSlot(slotKey, { staffId: '', name: '', designation: '', email: '' });
+    setSlot(slotKey, { staffId: '', name: '', designation: '', unit: '', email: '' });
   };
+
+  const handleSection4FieldChange = (slotKey: BecSlotKey, field: BecFieldKey, value: string) => {
+    const updater = (prev: MemberSlot): MemberSlot => ({
+      ...prev,
+      [field]: value
+    });
+    if (slotKey === 'chairman') setChairman(updater);
+    else if (slotKey === 'member1') setMember1(updater);
+    else if (slotKey === 'member2') setMember2(updater);
+    else if (slotKey === 'member3') setMember3(updater);
+    setErrors(prev => {
+      if (!prev[slotKey]) return prev;
+      const n = { ...prev };
+      delete n[slotKey];
+      return n;
+    });
+  };
+
+  const handleResetSlotToStaff = (slotKey: BecSlotKey) => {
+    const slot =
+      slotKey === 'chairman' ? chairman : slotKey === 'member1' ? member1 : slotKey === 'member2' ? member2 : member3;
+    if (!slot.staffId) return;
+    const staff = staffList.find(s => ((s as any).id || (s as any)._id) === slot.staffId);
+    if (!staff) return;
+    handleSelectStaff(slotKey, staff);
+  };
+
+  const editedSlots = useMemo(() => {
+    const checkEdited = (slot: MemberSlot): boolean => {
+      if (!slot.staffId) return false;
+      const staff = staffList.find(s => ((s as any).id || (s as any)._id) === slot.staffId);
+      if (!staff) return false;
+      return (
+        slot.name.trim() !== (staff.name || '').trim() ||
+        (slot.designation || '').trim() !== (staff.designation || '').trim() ||
+        (slot.unit || '').trim() !== extractStaffUnit(staff)
+      );
+    };
+    return {
+      chairman: checkEdited(chairman),
+      member1: checkEdited(member1),
+      member2: checkEdited(member2),
+      member3: checkEdited(member3)
+    };
+  }, [chairman, member1, member2, member3, staffList]);
 
   // Inline new staff member save
   const handleSaveInlineNewMember = async (e: React.FormEvent) => {
@@ -667,6 +794,8 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           name: newName.trim(),
           email: cleanEmail,
           designation: newDesignation.trim(),
+          area: newUnit.trim(),
+          unit: newUnit.trim(),
           phone: newPhone.trim(),
           source: 'committee'
         })
@@ -683,14 +812,15 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         name: data.name,
         email: data.email || '',
         designation: data.designation || '',
-        area: data.area || ''
+        area: data.area || newUnit.trim(),
+        unit: data.unit || data.area || newUnit.trim()
       };
       setStaffList(prev => [createdStaff, ...prev.filter(s => ((s as any).id || (s as any)._id) !== createdStaff.id)]);
       if (inlineNewModalFor) {
         handleSelectStaff(inlineNewModalFor, createdStaff);
       }
       setInlineNewModalFor(null);
-      setNewName(''); setNewDesignation(''); setNewEmail(''); setNewPhone('');
+      setNewName(''); setNewDesignation(''); setNewUnit(''); setNewEmail(''); setNewPhone('');
       setEmailManuallyEdited(false);
       setExistingStaffMatch(null);
     } catch (err: any) {
@@ -858,6 +988,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       tenderYear: tenderYear.trim(),
       tenderSeq: tenderSeq.trim(),
       plCode: normalizePlCode(plCode),
+      tenderItems,
       relevantTo: relevantTo.trim(),
       category: category.trim(),
       description: description.trim(),
@@ -866,10 +997,10 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       openingSheetOverridden,
       timeSchedule,
       committeeNumber: committeeNumber.trim(),
-      chairman: { staffId: chairman.staffId || '', name: chairman.name || '', email: chairman.email || '' },
-      member1: { staffId: member1.staffId || '', name: member1.name || '', email: member1.email || '' },
-      member2: { staffId: member2.staffId || '', name: member2.name || '', email: member2.email || '' },
-      member3: { staffId: member3.staffId || '', name: member3.name || '', email: member3.email || '' },
+      chairman: { staffId: chairman.staffId || '', name: chairman.name || '', designation: chairman.designation || '', unit: chairman.unit || '', email: chairman.email || '' },
+      member1: { staffId: member1.staffId || '', name: member1.name || '', designation: member1.designation || '', unit: member1.unit || '', email: member1.email || '' },
+      member2: { staffId: member2.staffId || '', name: member2.name || '', designation: member2.designation || '', unit: member2.unit || '', email: member2.email || '' },
+      member3: { staffId: member3.staffId || '', name: member3.name || '', designation: member3.designation || '', unit: member3.unit || '', email: member3.email || '' },
       bidBonds: (bidBonds || []).map(b => ({
         bidderId: b.bidderId || '',
         num: b.bidBondNumber || '',
@@ -879,14 +1010,14 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       }))
     });
   }, [
-    tenderType, tenderYear, tenderSeq, plCode, relevantTo, category, description,
+    tenderType, tenderYear, tenderSeq, plCode, tenderItems, relevantTo, category, description,
     openingSheetType, openingSheetRemarks, openingSheetOverridden,
     timeSchedule,
     committeeNumber,
-    chairman.staffId, chairman.name, chairman.email,
-    member1.staffId, member1.name, member1.email,
-    member2.staffId, member2.name, member2.email,
-    member3.staffId, member3.name, member3.email,
+    chairman.staffId, chairman.name, chairman.designation, chairman.unit, chairman.email,
+    member1.staffId, member1.name, member1.designation, member1.unit, member1.email,
+    member2.staffId, member2.name, member2.designation, member2.unit, member2.email,
+    member3.staffId, member3.name, member3.designation, member3.unit, member3.email,
     bidBonds
   ]);
 
@@ -999,19 +1130,34 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       newErrors.tenderSeq = 'Please fix the sequence number error before saving';
     }
 
-    // 2. PL Code validation
-    const normalizedPl = normalizePlCode(plCode);
+    // 2. PL Code / Items validation
+    const nextRowErrors: Record<number, { plCode?: string; description?: string }> = {};
     if (isPlRequired) {
-      if (!normalizedPl) {
-        newErrors.plCode = `PL Code is required for ${category.trim()} tenders`;
-      } else if (!PL_CODE_REGEX.test(normalizedPl)) {
-        newErrors.plCode = 'PL Code must be one letter followed by 4 digits (for example A0012)';
-      }
-    } else {
-      if (normalizedPl && !PL_CODE_REGEX.test(normalizedPl)) {
-        newErrors.plCode = 'PL Code must be one letter followed by 4 digits (for example A0012)';
+      if (!tenderItems || tenderItems.length === 0) {
+        newErrors.plCode = 'At least one item with a PL Code is required';
+      } else {
+        const seenCodes = new Set<string>();
+        tenderItems.forEach((row, idx) => {
+          const code = normalizePlCode(row.plCode);
+          if (!code) {
+            nextRowErrors[idx] = { ...nextRowErrors[idx], plCode: 'PL Code is required' };
+          } else if (!PL_CODE_REGEX.test(code)) {
+            nextRowErrors[idx] = { ...nextRowErrors[idx], plCode: 'Format: 1 letter + 5 digits (e.g. A02122)' };
+          } else if (seenCodes.has(code)) {
+            nextRowErrors[idx] = { ...nextRowErrors[idx], plCode: 'PL code already added' };
+          } else {
+            seenCodes.add(code);
+          }
+          if (!row.description || !row.description.trim()) {
+            nextRowErrors[idx] = { ...nextRowErrors[idx], description: 'Description is required' };
+          }
+        });
+        if (Object.keys(nextRowErrors).length > 0) {
+          newErrors.plCode = 'Please fix the item PL Code / Description errors above';
+        }
       }
     }
+    setItemRowErrors(nextRowErrors);
 
     // 3. Relevant To (Unit)
     if (!relevantTo.trim()) {
@@ -1051,28 +1197,28 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       newErrors.timeScheduleOrder = 'Time Schedule dates must be in chronological order: Step 1 <= Step 2 <= Step 5 <= Step 6';
     }
 
-    // 7. BEC Committee validation: Chairman, Member 1, Member 2 are required; duplicate check
+    // 7. BEC Committee validation: Chairman, Member 1, Member 2 are required (name at minimum); duplicate check
     if (!chairman.name || !chairman.name.trim()) {
       newErrors.chairman = 'Chairman is required';
-    } else if (!chairman.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(chairman.email.trim())) {
-      newErrors.chairman = 'Chairman must have a valid email address';
+    } else if (chairman.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(chairman.email.trim())) {
+      newErrors.chairman = 'Chairman email format is invalid';
     }
 
     if (!member1.name || !member1.name.trim()) {
       newErrors.member1 = 'Member 1 is required';
-    } else if (!member1.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member1.email.trim())) {
-      newErrors.member1 = 'Member 1 must have a valid email address';
+    } else if (member1.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member1.email.trim())) {
+      newErrors.member1 = 'Member 1 email format is invalid';
     }
 
     if (!member2.name || !member2.name.trim()) {
       newErrors.member2 = 'Member 2 is required';
-    } else if (!member2.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member2.email.trim())) {
-      newErrors.member2 = 'Member 2 must have a valid email address';
+    } else if (member2.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member2.email.trim())) {
+      newErrors.member2 = 'Member 2 email format is invalid';
     }
 
     if (member3.name && member3.name.trim()) {
-      if (!member3.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member3.email.trim())) {
-        newErrors.member3 = 'Member 3 must have a valid email address if assigned';
+      if (member3.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member3.email.trim())) {
+        newErrors.member3 = 'Member 3 email format is invalid';
       }
     }
 
@@ -1169,11 +1315,24 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       finalTenderNumber = `WPSII/${resolvedType}/${resolvedYear}/${resolvedSeq}`;
     }
 
+    const formattedItems = isPlRequired
+      ? tenderItems
+          .map(row => ({
+            plCode: normalizePlCode(row.plCode),
+            description: row.description.trim(),
+            quantity: row.quantity !== '' && Number.isFinite(Number(row.quantity)) ? Number(row.quantity) : null,
+            unit: row.unit.trim(),
+            unitPrice: row.unitPrice !== '' && Number.isFinite(Number(row.unitPrice)) ? Number(row.unitPrice) : null
+          }))
+          .filter(it => it.plCode || it.description)
+      : [];
+
     const payload: any = {
       tenderType: resolvedType,
       tenderYear: resolvedYear,
       tenderSeq: resolvedSeq,
-      plCode: normalizePlCode(plCode),
+      plCode: formattedItems[0]?.plCode || normalizePlCode(plCode),
+      items: formattedItems,
       relevantTo: relevantTo.trim(),
       category: category.trim(),
       description: description.trim(),
@@ -1195,6 +1354,12 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       tecMember1: member1.name || '',
       tecMember2: member2.name || '',
       tecMember3: member3.name || '',
+      bec: {
+        chairman: { ...chairman, unit: chairman.unit || '' },
+        member1: { ...member1, unit: member1.unit || '' },
+        member2: { ...member2, unit: member2.unit || '' },
+        member3: { ...member3, unit: member3.unit || '' }
+      },
       bidBonds: bidBonds,
       bidBondNumber: bidBonds[0]?.bidBondNumber ? bidBonds[0].bidBondNumber.trim() : (bidBondNumber ? bidBondNumber.trim() : ''),
       bidBondBank: bidBonds[0]?.bank ? bidBonds[0].bank.trim() : (bidBondBank ? bidBondBank.trim() : ''),
@@ -2028,45 +2193,26 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
               )}
             </div>
 
-            {/* PL Code */}
-            <div>
-              <Input
-                label={isPlRequired ? 'PL Code *' : 'PL Code (optional)'}
-                name="plCode"
-                value={plCode}
-                onChange={(e) => {
-                  let raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-                  // Enforce at most 1 letter at the start followed by up to 4 digits
-                  if (raw.length > 0) {
-                    const firstChar = raw.charAt(0);
-                    if (/[A-Z]/.test(firstChar)) {
-                      const rest = raw.slice(1).replace(/\D/g, '').slice(0, 4);
-                      raw = firstChar + rest;
-                    } else {
-                      raw = raw.replace(/\D/g, '').slice(0, 4);
-                    }
-                  }
-                  const upper = raw.slice(0, 5);
-                  setPlCode(upper);
+            {/* Tender Items & PL Codes (Materials / Poles tenders only) */}
+            {isPlRequired && (
+              <TenderItemsTable
+                items={tenderItems}
+                onChange={next => {
+                  setTenderItems(next);
                   if (errors.plCode) {
-                    // Clear error immediately if valid or empty
-                    if (!upper || PL_CODE_REGEX.test(upper)) {
-                      setErrors(prev => {
-                        const next = { ...prev };
-                        delete next.plCode;
-                        return next;
-                      });
-                    }
+                    setErrors(prev => {
+                      const u = { ...prev };
+                      delete u.plCode;
+                      return u;
+                    });
                   }
+                  setItemRowErrors({});
                 }}
+                disabled={isReadOnlyStage}
                 error={errors.plCode}
-                placeholder={PL_CODE_PLACEHOLDER}
-                maxLength={5}
+                rowErrors={itemRowErrors}
               />
-              <p className="text-xs text-slate-400 mt-1">
-                {isPlRequired ? PL_CODE_HELP_TEXT : PL_CODE_HELP_TEXT_OPTIONAL}
-              </p>
-            </div>
+            )}
 
             {/* Relevant to (Unit) */}
             <div>
@@ -2281,100 +2427,38 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
             )}
           </div>
 
-          {/* Chairman */}
-          <BecMemberPicker
-            label="Chairman"
-            slot={chairman}
-            isRequired={true}
+          {/* Shared BEC Committee Cards (Chairman, Member 1, Member 2, Member 3) */}
+          <BecCommitteeFields
+            slots={{ chairman, member1, member2, member3 }}
             staffList={staffList as Staff[]}
-            selectedIdentifiers={selectedIdentifiers}
-            error={errors.chairman}
-            onSelect={staff => handleSelectStaff('chairman', staff)}
-            onClear={() => handleClearSlot('chairman')}
-            onAddNew={() => {
-              setInlineNewModalFor('chairman');
+            selectedStaffIds={selectedIdentifiers}
+            errors={errors}
+            showEmailRow
+            editedSlots={editedSlots}
+            onFieldChange={handleSection4FieldChange}
+            onSelectStaff={handleSelectStaff}
+            onClearSlot={handleClearSlot}
+            onResetSlotToStaff={handleResetSlotToStaff}
+            onAddNewStaff={slotKey => {
+              setInlineNewModalFor(slotKey);
               setNewName('');
               setNewDesignation('');
+              setNewUnit('');
               setNewEmail('');
               setNewPhone('');
               setEmailManuallyEdited(false);
               setExistingStaffMatch(null);
               setNewMemberErrors({});
             }}
-            onFixEmail={() => { setEditingEmailFor({ slotKey: 'chairman', staffId: chairman.staffId, currentEmail: chairman.email || '' }); setInlineEmailInput(chairman.email || ''); setInlineEmailError(null); }}
-            disabled={isReadOnlyStage}
-          />
-
-          {/* Member 1 & Member 2 */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <BecMemberPicker
-              label="Member 1"
-              slot={member1}
-              isRequired={true}
-              staffList={staffList as Staff[]}
-              selectedIdentifiers={selectedIdentifiers}
-              error={errors.member1}
-              onSelect={staff => handleSelectStaff('member1', staff)}
-              onClear={() => handleClearSlot('member1')}
-              onAddNew={() => {
-                setInlineNewModalFor('member1');
-                setNewName('');
-                setNewDesignation('');
-                setNewEmail('');
-                setNewPhone('');
-                setEmailManuallyEdited(false);
-                setExistingStaffMatch(null);
-                setNewMemberErrors({});
-              }}
-              onFixEmail={() => { setEditingEmailFor({ slotKey: 'member1', staffId: member1.staffId, currentEmail: member1.email || '' }); setInlineEmailInput(member1.email || ''); setInlineEmailError(null); }}
-              disabled={isReadOnlyStage}
-            />
-            <BecMemberPicker
-              label="Member 2"
-              slot={member2}
-              isRequired={true}
-              staffList={staffList as Staff[]}
-              selectedIdentifiers={selectedIdentifiers}
-              error={errors.member2}
-              onSelect={staff => handleSelectStaff('member2', staff)}
-              onClear={() => handleClearSlot('member2')}
-              onAddNew={() => {
-                setInlineNewModalFor('member2');
-                setNewName('');
-                setNewDesignation('');
-                setNewEmail('');
-                setNewPhone('');
-                setEmailManuallyEdited(false);
-                setExistingStaffMatch(null);
-                setNewMemberErrors({});
-              }}
-              onFixEmail={() => { setEditingEmailFor({ slotKey: 'member2', staffId: member2.staffId, currentEmail: member2.email || '' }); setInlineEmailInput(member2.email || ''); setInlineEmailError(null); }}
-              disabled={isReadOnlyStage}
-            />
-          </div>
-
-          {/* Member 3 (Optional) */}
-          <BecMemberPicker
-            label="Member 3 (Optional)"
-            slot={member3}
-            isRequired={false}
-            staffList={staffList as Staff[]}
-            selectedIdentifiers={selectedIdentifiers}
-            error={errors.member3}
-            onSelect={staff => handleSelectStaff('member3', staff)}
-            onClear={() => handleClearSlot('member3')}
-            onAddNew={() => {
-              setInlineNewModalFor('member3');
-              setNewName('');
-              setNewDesignation('');
-              setNewEmail('');
-              setNewPhone('');
-              setEmailManuallyEdited(false);
-              setExistingStaffMatch(null);
-              setNewMemberErrors({});
+            onFixEmail={slotKey => {
+              const target =
+                slotKey === 'chairman' ? chairman : slotKey === 'member1' ? member1 : slotKey === 'member2' ? member2 : member3;
+              setEditingEmailFor({ slotKey, staffId: target.staffId, currentEmail: target.email || '' });
+              setInlineEmailInput(target.email || '');
+              setInlineEmailError(null);
             }}
-            onFixEmail={() => { setEditingEmailFor({ slotKey: 'member3', staffId: member3.staffId, currentEmail: member3.email || '' }); setInlineEmailInput(member3.email || ''); setInlineEmailError(null); }}
             disabled={isReadOnlyStage}
+            footerNote="Selected from staff list. You can edit name, designation and unit if needed."
           />
         </div>
 
@@ -2480,7 +2564,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
                       }
                       setInlineNewModalFor(null);
                       setExistingStaffMatch(null);
-                      setNewName(''); setNewEmail(''); setNewDesignation(''); setNewPhone('');
+                      setNewName(''); setNewEmail(''); setNewDesignation(''); setNewUnit(''); setNewPhone('');
                     }}
                     className="inline-flex items-center gap-1 text-xs font-bold text-[#8B0A2B] bg-[#FFF6E5] px-2.5 py-1 rounded hover:underline"
                   >
@@ -2527,8 +2611,9 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
                   Official EDL email format: <span className="font-mono text-slate-700">firstname.secondname@{getEdlDomain()}</span>
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <Input label="Designation" placeholder="e.g. Chief Engineer" value={newDesignation} onChange={e => setNewDesignation(e.target.value)} />
+                <Input label="Unit" placeholder="e.g. Homagama" value={newUnit} onChange={e => setNewUnit(e.target.value)} />
                 <Input label="Phone (Optional)" placeholder="e.g. 0771234567" value={newPhone} onChange={e => setNewPhone(e.target.value)} />
               </div>
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">

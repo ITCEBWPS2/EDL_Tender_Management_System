@@ -8,6 +8,7 @@
     "dev": "nodemon src/index.js",
     "free-port": "node scripts/free-port.js",
     "seed": "node src/seed.js",
+    "seed:plcodes": "node scripts/seedPlCodes.js",
     "test": "jest --runInBand --forceExit"
   },
   "engines": {
