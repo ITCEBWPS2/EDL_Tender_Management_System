@@ -8,6 +8,18 @@ const becLetterSchema = new mongoose.Schema(
       required: true,
       unique: true
     },
+    tender_number: {
+      type: String,
+      trim: true
+    },
+    tender_description: {
+      type: String,
+      trim: true
+    },
+    bid_closing_date: {
+      type: Date,
+      default: null
+    },
     letter_date: {
       type: Date,
       default: Date.now
@@ -37,6 +49,20 @@ const becLetterSchema = new mongoose.Schema(
       default: '',
       trim: true
     },
+    chairman_unit: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    chairman_email: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    chairman_staff_id: {
+      type: String,
+      default: ''
+    },
     member1_name: {
       type: String,
       default: '',
@@ -46,6 +72,20 @@ const becLetterSchema = new mongoose.Schema(
       type: String,
       default: '',
       trim: true
+    },
+    member1_unit: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    member1_email: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    member1_staff_id: {
+      type: String,
+      default: ''
     },
     member2_name: {
       type: String,
@@ -57,6 +97,20 @@ const becLetterSchema = new mongoose.Schema(
       default: '',
       trim: true
     },
+    member2_unit: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    member2_email: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    member2_staff_id: {
+      type: String,
+      default: ''
+    },
     member3_name: {
       type: String,
       default: '',
@@ -67,13 +121,49 @@ const becLetterSchema = new mongoose.Schema(
       default: '',
       trim: true
     },
+    member3_unit: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    member3_email: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    member3_staff_id: {
+      type: String,
+      default: ''
+    },
+    overridden_fields: {
+      type: [String],
+      default: undefined
+    },
+    has_bec_sync_tracking: {
+      type: Boolean,
+      default: false
+    },
     paper_notice_date: {
       type: Date,
       default: null
     },
+    emailed_date: {
+      type: Date,
+      default: null
+    },
+    bid_calling_variant: {
+      type: String,
+      enum: ['emailed', 'paper'],
+      default: 'paper'
+    },
     closing_time: {
       type: String,
       default: '10.00 a.m.',
+      trim: true
+    },
+    closing_day: {
+      type: String,
+      default: '',
       trim: true
     },
     report_due_date: {
@@ -125,7 +215,8 @@ const becLetterSchema = new mongoose.Schema(
           text: { type: String, default: '' },
           bold: { type: Boolean, default: false },
           underline: { type: Boolean, default: false },
-          type: { type: String, enum: ['text', 'membersBlock'], default: 'text' }
+          type: { type: String, enum: ['text', 'membersBlock'], default: 'text' },
+          spaceAfter: { type: String, enum: ['none', 'small', 'normal', 'large'], default: 'normal' }
         }
       ],
       default: undefined

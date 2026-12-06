@@ -76,6 +76,13 @@ router.get(
   becCtrl.downloadBecLetter
 );
 
+router.post(
+  '/:id/bec-letter/download',
+  protect,
+  authorize(['clerk1', 'admin', 'super_admin', 'ce_com']),
+  becCtrl.downloadBecLetter
+);
+
 // ── Bid Time Schedule Download Routes ──────────────────────────
 const timeScheduleCtrl = require('../controllers/timeScheduleController');
 

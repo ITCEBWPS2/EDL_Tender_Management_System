@@ -25,6 +25,26 @@ import {
 import { Button } from '../../components/ui/Button';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { apiFetch } from '../../utils/api';
+import { useAuth } from '../../context/AuthContext';
+import { normalizeRole } from '../../config/roles';
+import { parseIsoToLocalDate } from '../../utils/date';
+import { Staff } from '../../utils/types';
+import { BecMemberFields, extractStaffUnit, formatBecMember } from '../../utils/becMember';
+import { BecCommitteeFields, BecSlotKey, BecFieldKey } from '../../components/shared/BecCommitteeFields';
+import {
+  BEC_LETTER_FOOTER,
+  LETTER_FONT_FAMILY,
+  LETTER_FONT_PT,
+  LETTER_PAGE,
+  LETTER_SPACING,
+  SpaceAfterOption
+} from '../../config/becLetterFooter';
+import {
+  BidCallingVariant,
+  BID_CALLING_VARIANTS,
+  getBidCallingTemplate,
+  formatClosingTimeForVariant
+} from '../../utils/becBidParagraph';
 
 export interface BodyParagraph {
   id: string;
@@ -32,6 +52,7 @@ export interface BodyParagraph {
   bold?: boolean;
   underline?: boolean;
   type: 'text' | 'membersBlock';
+  spaceAfter?: SpaceAfterOption;
 }
 
 export interface BecLetterData {
@@ -59,17 +80,40 @@ export interface BecLetterData {
   bodyParagraphs?: BodyParagraph[];
   chairmanName: string;
   chairmanDesignation: string;
+  chairmanUnit?: string;
+  chairmanEmail?: string;
+  chairmanStaffId?: string;
   member1Name: string;
   member1Designation: string;
+  member1Unit?: string;
+  member1Email?: string;
+  member1StaffId?: string;
   member2Name: string;
   member2Designation: string;
+  member2Unit?: string;
+  member2Email?: string;
+  member2StaffId?: string;
   member3Name: string;
   member3Designation: string;
+  member3Unit?: string;
+  member3Email?: string;
+  member3StaffId?: string;
+  section4Bec?: {
+    chairman?: BecMemberFields;
+    member1?: BecMemberFields;
+    member2?: BecMemberFields;
+    member3?: BecMemberFields;
+  };
+  becOverridden?: string[];
   paperNoticeDate: string | null;
   paperNoticeDateFormatted: string;
+  emailedDate?: string | null;
+  emailedDateFormatted?: string;
+  bidCallingVariant?: BidCallingVariant;
   closingTime: string;
   bidClosingDate: string | null;
   bidClosingDateFormatted: string;
+  closingDay?: string;
   closingWeekday: string;
   reportDueDate: string | null;
   reportDueDateFormatted: string;
@@ -128,15 +172,32 @@ const AVAILABLE_PLACEHOLDERS = [
   { label: 'Closing Time', code: '{closingTime}' },
   { label: 'Closing Day of Week', code: '{closingDay}' },
   { label: 'Paper Notice Date (dd.mm.yyyy)', code: '{paperNoticeDate}' },
+  { label: 'Letters Emailed Date (dd.mm.yyyy)', code: '{emailedDate}' },
   { label: 'Report Due Date (dd.mm.yyyy)', code: '{reportDueDate}' },
+  { label: 'Chairman (Formatted)', code: '{chairman}' },
   { label: 'Chairman Name', code: '{chairmanName}' },
   { label: 'Chairman Designation', code: '{chairmanDesignation}' },
+  { label: 'Chairman Unit', code: '{chairmanUnit}' },
   { label: 'Unit / Division', code: '{unitName}' }
 ];
+
+const WEEKDAY_OPTIONS = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday'
+] as const;
 
 export function BecLetterPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const canonicalRole = normalizeRole(user?.role);
+  const isClerk = canonicalRole === 'clerk1' || canonicalRole === 'clerk2' || canonicalRole === 'clerk3';
+  const canSave = canonicalRole === 'clerk1' || canonicalRole === 'admin' || canonicalRole === 'super_admin';
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -151,22 +212,101 @@ export function BecLetterPage() {
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   // UI collapsible state for Letter Body section (expanded by default)
   const [isLetterBodyExpanded, setIsLetterBodyExpanded] = useState<boolean>(true);
+  // Inline validation state for editable tender fields
+  const [tenderNoTouched, setTenderNoTouched] = useState(false);
+  const [closingDateTouched, setClosingDateTouched] = useState(false);
+  const [closingDateInputValid, setClosingDateInputValid] = useState(true);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [staffList, setStaffList] = useState<Staff[]>([]);
 
   const textareaRefs = useRef<{ [key: string]: HTMLTextAreaElement | null }>({});
+  const tenderDescRef = useRef<HTMLTextAreaElement | null>(null);
+  const letterSheetRef = useRef<HTMLDivElement | null>(null);
+  const letterFlowRef = useRef<HTMLDivElement | null>(null);
+  const [letterScale, setLetterScale] = useState<number>(1);
+  const [isOverflowingOnePage, setIsOverflowingOnePage] = useState<boolean>(false);
+  const [fitCompactLevel, setFitCompactLevel] = useState<0 | 1 | 2 | 3>(0);
+
+  const adjustDescriptionHeight = useCallback(() => {
+    const el = tenderDescRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const lineHeight = 18;
+    const minHeight = lineHeight * 2 + 16; // 2 rows + vertical padding
+    const maxHeight = lineHeight * 4 + 16; // 4 rows + vertical padding
+    const nextHeight = Math.min(Math.max(el.scrollHeight, minHeight), maxHeight);
+    el.style.height = `${nextHeight}px`;
+  }, []);
+
+  useEffect(() => {
+    if (isClerk) {
+      adjustDescriptionHeight();
+    }
+  }, [formData?.tenderDescription, isClerk, adjustDescriptionHeight]);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
   };
 
-  // Debounce formData -> previewData by 300ms
+  // Debounce formData -> previewData by 150ms
   useEffect(() => {
     if (!formData) return;
     const timer = setTimeout(() => {
       setPreviewData(formData);
-    }, 300);
+    }, 150);
     return () => clearTimeout(timer);
   }, [formData]);
+
+  // Scale-to-fit 1 A4 page measurement (ResizeObserver + document.fonts.ready + 100ms debounce)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const measureFit = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const sheet = letterSheetRef.current;
+        const flow = letterFlowRef.current;
+        if (!sheet || !flow) return;
+        const sheetStyle = window.getComputedStyle(sheet);
+        const padTop = parseFloat(sheetStyle.paddingTop) || 0;
+        const padBottom = parseFloat(sheetStyle.paddingBottom) || 0;
+        const footerEl = sheet.querySelector('.letter-page-footer') as HTMLElement | null;
+        const footerH = footerEl ? footerEl.offsetHeight + 8 : 32;
+        const availableHeight = sheet.clientHeight - padTop - padBottom - footerH;
+        const contentHeight = flow.scrollHeight;
+        if (availableHeight > 0 && contentHeight > availableHeight) {
+          if (fitCompactLevel < 3) {
+            setFitCompactLevel(prev => (prev < 3 ? ((prev + 1) as 0 | 1 | 2 | 3) : prev));
+            return;
+          }
+          const rawScale = availableHeight / contentHeight;
+          setLetterScale(Math.max(0.92, rawScale));
+          setIsOverflowingOnePage(contentHeight * 0.92 > availableHeight);
+        } else {
+          setLetterScale(1);
+          setIsOverflowingOnePage(false);
+        }
+      }, 100);
+    };
+
+    measureFit();
+    if (typeof document !== 'undefined' && (document as any).fonts?.ready) {
+      (document as any).fonts.ready.then(measureFit).catch(() => {});
+    }
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && letterFlowRef.current) {
+      observer = new ResizeObserver(measureFit);
+      observer.observe(letterFlowRef.current);
+    }
+    return () => {
+      if (timer) clearTimeout(timer);
+      if (observer) observer.disconnect();
+    };
+  }, [previewData, fitCompactLevel]);
+
+  useEffect(() => {
+    setFitCompactLevel(0);
+  }, [previewData]);
 
   // Format Helper: date to YYYY-MM-DD for input[type="date"] (safe timezone handling)
   const toDateInputString = (dateVal: any): string => {
@@ -186,11 +326,22 @@ export function BecLetterPage() {
     }
   };
 
+  // Parse ISO YYYY-MM-DD safely in local time to prevent UTC timezone day shifts
+  const toLocalCalendarDate = (dateVal: string | null | undefined): Date | null => {
+    if (!dateVal) return null;
+    const trimmed = String(dateVal).trim();
+    if (/^\d{4}-\d{2}-\d{2}(?:T00:00:00(?:\.0+)?Z?)?$/.test(trimmed)) {
+      return parseIsoToLocalDate(trimmed);
+    }
+    const d = new Date(trimmed);
+    return isNaN(d.getTime()) ? null : d;
+  };
+
   // Format Helper: date to "September 30, 2026"
   const formatLongDate = (dateVal: string): string => {
     if (!dateVal) return '';
-    const d = new Date(dateVal);
-    if (isNaN(d.getTime())) return dateVal;
+    const d = toLocalCalendarDate(dateVal);
+    if (!d) return dateVal;
     return d.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'long',
@@ -201,8 +352,8 @@ export function BecLetterPage() {
   // Format Helper: date to "dd.mm.yyyy"
   const formatDotDate = (dateVal: string | null): string => {
     if (!dateVal) return '';
-    const d = new Date(dateVal);
-    if (isNaN(d.getTime())) return '';
+    const d = toLocalCalendarDate(dateVal);
+    if (!d) return '';
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const year = d.getFullYear();
@@ -211,18 +362,20 @@ export function BecLetterPage() {
 
   const getWeekday = (dateVal: string | null): string => {
     if (!dateVal) return '';
-    const d = new Date(dateVal);
-    if (isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('en-US', { weekday: 'long' });
+    const d = toLocalCalendarDate(dateVal);
+    if (!d) return '';
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    return days[d.getDay()];
   };
 
   // Helper to replace placeholders for live preview cleanly without dangling text like "on ."
   const replacePreviewPlaceholders = (text: string, data: BecLetterData): string => {
     if (!text) return '';
     const paperDate = data.paperNoticeDateFormatted || formatDotDate(data.paperNoticeDate) || '';
+    const emailedDate = data.emailedDateFormatted || formatDotDate(data.emailedDate || null) || '';
     const closingDate = data.bidClosingDateFormatted || formatDotDate(data.bidClosingDate) || '';
-    const closingTime = data.closingTime ? String(data.closingTime).trim() : '10.00 a.m.';
-    const closingDay = data.closingWeekday || getWeekday(data.bidClosingDate) || '';
+    const closingTime = formatClosingTimeForVariant(data.closingTime, data.bidCallingVariant);
+    const closingDay = data.closingDay || data.closingWeekday || getWeekday(data.bidClosingDate) || '';
     const reportDueDate = data.reportDueDateFormatted || formatDotDate(data.reportDueDate) || '';
 
     let res = text;
@@ -246,6 +399,12 @@ export function BecLetterPage() {
       res = res.replace(/on or before \{reportDueDate\}\./gi, '');
     }
 
+    const formattedChairman = formatBecMember({
+      name: data.chairmanName,
+      designation: data.chairmanDesignation,
+      unit: data.chairmanUnit
+    });
+
     res = res
       .replace(/\{tenderNumber\}/g, data.tenderNumber || '')
       .replace(/\{tenderDescription\}/g, data.tenderDescription || '')
@@ -253,9 +412,12 @@ export function BecLetterPage() {
       .replace(/\{closingTime\}/g, closingTime)
       .replace(/\{closingDay\}/g, closingDay)
       .replace(/\{paperNoticeDate\}/g, paperDate)
+      .replace(/\{emailedDate\}/g, emailedDate)
       .replace(/\{reportDueDate\}/g, reportDueDate)
+      .replace(/\{chairman\}/g, formattedChairman)
       .replace(/\{chairmanName\}/g, data.chairmanName || '')
       .replace(/\{chairmanDesignation\}/g, data.chairmanDesignation || '')
+      .replace(/\{chairmanUnit\}/g, data.chairmanUnit || '')
       .replace(/\{unitName\}/g, data.unitName || '');
 
     // Remove unparsed curly placeholders
@@ -297,6 +459,17 @@ export function BecLetterPage() {
       if (data.subjectLine2 === undefined) {
         data.subjectLine2 = `Tender for ${data.tenderDescription || ''}`;
       }
+      const normalizedClosingIso = toDateInputString(data.bidClosingDate);
+      data.bidClosingDate = normalizedClosingIso || null;
+      data.bidClosingDateFormatted = formatDotDate(normalizedClosingIso);
+      const resolvedDay = data.closingDay || data.closingWeekday || getWeekday(normalizedClosingIso);
+      data.closingDay = resolvedDay;
+      data.closingWeekday = resolvedDay;
+
+      setTenderNoTouched(false);
+      setClosingDateTouched(false);
+      setClosingDateInputValid(true);
+      setSubmitAttempted(false);
       setFormData(data);
       setPreviewData(data);
       if (resetToTender) {
@@ -314,6 +487,97 @@ export function BecLetterPage() {
     loadData(false);
   }, [loadData]);
 
+  useEffect(() => {
+    let active = true;
+    apiFetch('/api/staff')
+      .then(async res => {
+        if (!res || !res.ok) return;
+        const json = await res.json().catch(() => []);
+        if (active) {
+          const list = Array.isArray(json) ? json : (json?.staff || []);
+          setStaffList(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const getSlotFieldProp = (slotKey: BecSlotKey, field: BecFieldKey): keyof BecLetterData => {
+    const cap = field.charAt(0).toUpperCase() + field.slice(1);
+    return `${slotKey}${cap}` as keyof BecLetterData;
+  };
+
+  const handleBecFieldChange = (slotKey: BecSlotKey, field: BecFieldKey, value: string) => {
+    const prop = getSlotFieldProp(slotKey, field);
+    const overrideKey = `${slotKey}.${field}`;
+    setFormData(prev => {
+      if (!prev) return prev;
+      const nextOverridden = new Set(prev.becOverridden || []);
+      nextOverridden.add(overrideKey);
+      return {
+        ...prev,
+        [prop]: value,
+        becOverridden: Array.from(nextOverridden)
+      };
+    });
+  };
+
+  const handleResetBecField = (slotKey: BecSlotKey, field: BecFieldKey) => {
+    const prop = getSlotFieldProp(slotKey, field);
+    const overrideKey = `${slotKey}.${field}`;
+    setFormData(prev => {
+      if (!prev) return prev;
+      const s4Slot = prev.section4Bec?.[slotKey];
+      const syncedVal = s4Slot ? (s4Slot[field] || '') : '';
+      const nextOverridden = (prev.becOverridden || []).filter(k => k !== overrideKey);
+      const updated: BecLetterData = {
+        ...prev,
+        [prop]: syncedVal,
+        becOverridden: nextOverridden
+      };
+      if (field === 'name' && s4Slot) {
+        (updated as any)[`${slotKey}Email`] = s4Slot.email || '';
+        (updated as any)[`${slotKey}StaffId`] = s4Slot.staffId || '';
+      }
+      return updated;
+    });
+  };
+
+  const handleSelectBecStaff = (slotKey: BecSlotKey, staff: Staff) => {
+    const staffId = staff.id || (staff as any)._id || '';
+    const name = (staff.name || '').trim();
+    const designation = (staff.designation || '').trim();
+    const unit = extractStaffUnit(staff);
+    const email = (staff.email || '').trim();
+
+    setFormData(prev => {
+      if (!prev) return prev;
+      const s4Slot = prev.section4Bec?.[slotKey];
+      const nextOverridden = new Set(prev.becOverridden || []);
+
+      if (s4Slot && s4Slot.name === name) nextOverridden.delete(`${slotKey}.name`);
+      else nextOverridden.add(`${slotKey}.name`);
+
+      if (s4Slot && (s4Slot.designation || '') === designation) nextOverridden.delete(`${slotKey}.designation`);
+      else nextOverridden.add(`${slotKey}.designation`);
+
+      if (s4Slot && (s4Slot.unit || '') === unit) nextOverridden.delete(`${slotKey}.unit`);
+      else nextOverridden.add(`${slotKey}.unit`);
+
+      return {
+        ...prev,
+        [`${slotKey}Name`]: name,
+        [`${slotKey}Designation`]: designation,
+        [`${slotKey}Unit`]: unit,
+        [`${slotKey}Email`]: email,
+        [`${slotKey}StaffId`]: staffId,
+        becOverridden: Array.from(nextOverridden)
+      };
+    });
+  };
+
   // Handle Form field changes
   const handleChange = (field: keyof BecLetterData, value: any) => {
     setFormData(prev => {
@@ -326,8 +590,33 @@ export function BecLetterPage() {
       if (field === 'paperNoticeDate') {
         updated.paperNoticeDateFormatted = formatDotDate(value);
       }
+      if (field === 'emailedDate') {
+        updated.emailedDateFormatted = formatDotDate(value);
+      }
       if (field === 'reportDueDate') {
         updated.reportDueDateFormatted = formatDotDate(value);
+      }
+      if (field === 'bidClosingDate') {
+        const iso = toDateInputString(value);
+        const computedDay = getWeekday(iso);
+        updated.bidClosingDate = iso || null;
+        updated.bidClosingDateFormatted = formatDotDate(iso);
+        updated.closingDay = computedDay;
+        updated.closingWeekday = computedDay;
+      }
+      if (field === 'closingDay') {
+        updated.closingDay = value;
+        updated.closingWeekday = value;
+      }
+      if (field === 'tenderDescription') {
+        const prevAutoSubj2 = prev.tenderDescription ? `Tender for ${prev.tenderDescription}` : '';
+        const isAutoSubj2 =
+          !prev.subjectLine2 ||
+          prev.subjectLine2 === prevAutoSubj2 ||
+          prev.subjectLine2 === `Tender for ${prev.tenderDescription || ''}`;
+        if (isAutoSubj2) {
+          updated.subjectLine2 = value ? `Tender for ${value}` : '';
+        }
       }
       return updated;
     });
@@ -419,10 +708,45 @@ export function BecLetterPage() {
     }
   };
 
+  const validateEditableTenderFields = (): boolean => {
+    if (!formData || !isClerk) return true;
+    setSubmitAttempted(true);
+
+    if (!formData.tenderNumber || !formData.tenderNumber.trim()) {
+      showToast('Tender No is required.', 'error');
+      return false;
+    }
+    const closingIso = toDateInputString(formData.bidClosingDate);
+    if (!closingDateInputValid || !closingIso) {
+      showToast('Please select a valid Bid Closing Date.', 'error');
+      return false;
+    }
+    return true;
+  };
+
+  const validateSelectedVariantDate = (): boolean => {
+    if (!formData) return true;
+    const activeVariant: BidCallingVariant = formData.bidCallingVariant === 'emailed' ? 'emailed' : 'paper';
+    if (activeVariant === 'emailed' && !toDateInputString(formData.emailedDate)) {
+      setSubmitAttempted(true);
+      showToast('Letters emailed on date is required.', 'error');
+      return false;
+    }
+    if (activeVariant === 'paper' && !toDateInputString(formData.paperNoticeDate)) {
+      setSubmitAttempted(true);
+      showToast('Paper notice published on date is required.', 'error');
+      return false;
+    }
+    return true;
+  };
+
   // Save Details
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData || !id) return;
+
+    if (!validateEditableTenderFields()) return;
+    if (!validateSelectedVariantDate()) return;
 
     if (!formData.chairmanName.trim()) {
       showToast('BEC Chairman name is required.', 'error');
@@ -431,7 +755,7 @@ export function BecLetterPage() {
 
     setIsSaving(true);
     try {
-      const payload = {
+      const payload: Record<string, any> = {
         letterDate: formData.letterDate,
         referenceNo: formData.referenceNo,
         subjectLine1: formData.subjectLine1,
@@ -441,14 +765,30 @@ export function BecLetterPage() {
         bodyParagraphs: formData.bodyParagraphs,
         chairmanName: formData.chairmanName,
         chairmanDesignation: formData.chairmanDesignation,
+        chairmanUnit: formData.chairmanUnit || '',
+        chairmanEmail: formData.chairmanEmail || '',
+        chairmanStaffId: formData.chairmanStaffId || '',
         member1Name: formData.member1Name,
         member1Designation: formData.member1Designation,
+        member1Unit: formData.member1Unit || '',
+        member1Email: formData.member1Email || '',
+        member1StaffId: formData.member1StaffId || '',
         member2Name: formData.member2Name,
         member2Designation: formData.member2Designation,
+        member2Unit: formData.member2Unit || '',
+        member2Email: formData.member2Email || '',
+        member2StaffId: formData.member2StaffId || '',
         member3Name: formData.member3Name,
         member3Designation: formData.member3Designation,
+        member3Unit: formData.member3Unit || '',
+        member3Email: formData.member3Email || '',
+        member3StaffId: formData.member3StaffId || '',
+        becOverridden: formData.becOverridden || [],
         paperNoticeDate: formData.paperNoticeDate,
+        emailedDate: formData.emailedDate || null,
+        bidCallingVariant: formData.bidCallingVariant || 'paper',
         closingTime: formData.closingTime,
+        closingDay: formData.closingDay || formData.closingWeekday || '',
         reportDueDate: formData.reportDueDate,
         signatoryName: formData.signatoryName,
         signatoryTitle: formData.signatoryTitle,
@@ -456,6 +796,12 @@ export function BecLetterPage() {
         footerRef: formData.footerRef,
         officeAddress: formData.officeAddress
       };
+
+      if (isClerk) {
+        payload.tenderNumber = formData.tenderNumber.trim();
+        payload.tenderDescription = formData.tenderDescription;
+        payload.bidClosingDate = toDateInputString(formData.bidClosingDate);
+      }
 
       const res = await apiFetch(`/api/tenders/${id}/bec-letter`, {
         method: 'PUT',
@@ -470,8 +816,15 @@ export function BecLetterPage() {
 
       const resData = await res.json();
       if (resData.data) {
-        setFormData(resData.data);
-        setPreviewData(resData.data);
+        const nextData: BecLetterData = resData.data;
+        const normalizedClosingIso = toDateInputString(nextData.bidClosingDate);
+        nextData.bidClosingDate = normalizedClosingIso || null;
+        nextData.bidClosingDateFormatted = formatDotDate(normalizedClosingIso);
+        const resolvedDay = nextData.closingDay || nextData.closingWeekday || getWeekday(normalizedClosingIso);
+        nextData.closingDay = resolvedDay;
+        nextData.closingWeekday = resolvedDay;
+        setFormData(nextData);
+        setPreviewData(nextData);
       }
       showToast('BEC Appointment Letter details saved successfully.');
     } catch (err: any) {
@@ -484,6 +837,8 @@ export function BecLetterPage() {
   // Export Download
   const handleDownload = async (format: 'pdf' | 'docx') => {
     if (!id || !formData) return;
+
+    if (!validateEditableTenderFields()) return;
 
     if (!formData.chairmanName || !formData.chairmanName.trim()) {
       showToast('Cannot export: BEC Chairman name is required.', 'error');
@@ -498,7 +853,17 @@ export function BecLetterPage() {
     if (format === 'docx') setIsExportingDocx(true);
 
     try {
-      const res = await apiFetch(`/api/tenders/${id}/bec-letter/download?format=${format}`);
+      const res = canSave
+        ? await apiFetch(`/api/tenders/${id}/bec-letter/download?format=${format}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...formData,
+              tenderNumber: formData.tenderNumber.trim(),
+              bidClosingDate: toDateInputString(formData.bidClosingDate)
+            })
+          })
+        : await apiFetch(`/api/tenders/${id}/bec-letter/download?format=${format}`);
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
         throw new Error(errJson.message || `Download failed (HTTP ${res.status})`);
@@ -508,7 +873,7 @@ export function BecLetterPage() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      const sanitizedNum = (formData?.tenderNumber || 'Tender').replace(/[\/\\:]/g, '-');
+      const sanitizedNum = (formData?.tenderNumber?.trim() || 'Tender').replace(/[\/\\:]/g, '-');
       a.download = `BEC_Letter_${sanitizedNum}.${format}`;
       document.body.appendChild(a);
       a.click();
@@ -558,6 +923,7 @@ export function BecLetterPage() {
   }, [formData?.tenderNumber]);
 
   const handlePrint = () => {
+    if (!validateEditableTenderFields()) return;
     if (!formData?.chairmanName || !formData.chairmanName.trim()) {
       showToast('Cannot print: BEC Chairman name is required.', 'error');
       return;
@@ -604,6 +970,15 @@ export function BecLetterPage() {
   // Active preview object
   const activePreview = previewData || formData;
   const hasNoCommittee = !formData.hasCommittee && !formData.chairmanName;
+  const tenderNoError =
+    isClerk && (tenderNoTouched || submitAttempted) && !formData.tenderNumber.trim()
+      ? 'Tender No is required.'
+      : '';
+  const bidClosingIso = toDateInputString(formData.bidClosingDate);
+  const bidClosingDateError =
+    isClerk && closingDateInputValid && (closingDateTouched || submitAttempted) && !bidClosingIso
+      ? 'Bid Closing Date is required.'
+      : undefined;
 
   return (
     <div className="space-y-6">
@@ -739,49 +1114,105 @@ export function BecLetterPage() {
             </div>
           </div>
 
-          <form onSubmit={handleSave} className="space-y-4 text-sm">
-            {/* Tender Info (Read-only from tender) */}
-            <div className="space-y-3 p-3.5 bg-slate-50/80 rounded-lg border border-slate-200/80">
-              <div className="flex items-center justify-between text-xs text-slate-500">
-                <span className="font-semibold uppercase tracking-wider text-slate-600">From Tender Record</span>
-                <span className="italic text-slate-400">read-only</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-500">Tender No</label>
-                  <input
-                    type="text"
-                    readOnly
-                    value={formData.tenderNumber}
-                    className="w-full mt-1 px-2.5 py-1.5 text-xs bg-slate-100 text-slate-600 border border-slate-200 rounded font-semibold cursor-not-allowed"
-                  />
+          <form onSubmit={handleSave} className="space-y-4 text-sm" noValidate>
+            {/* Tender Details: editable for clerks (letter-only), read-only for other roles */}
+            {isClerk ? (
+              <div className="space-y-3 p-3.5 bg-[#FFFDF9] rounded-lg border border-[#EADBC8]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold uppercase tracking-wider text-[#8B0A2B]">Tender Details</span>
+                  <span className="text-[11px] text-slate-500">Prefilled from tender record, you can edit</span>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-500">Bid Closing Date</label>
+                <div className="max-w-sm">
+                  <label htmlFor="bec-tender-number" className="block text-xs font-semibold text-slate-700">
+                    Tender No <span className="text-red-500">*</span>
+                  </label>
                   <input
+                    id="bec-tender-number"
+                    name="tenderNumber"
                     type="text"
-                    readOnly
-                    value={formData.bidClosingDateFormatted ? `${formData.bidClosingDateFormatted} (${formData.closingWeekday || '-'})` : 'Not set (-)'}
-                    className="w-full mt-1 px-2.5 py-1.5 text-xs bg-slate-100 text-slate-600 border border-slate-200 rounded cursor-not-allowed"
+                    required
+                    value={formData.tenderNumber}
+                    onChange={e => {
+                      setTenderNoTouched(true);
+                      handleChange('tenderNumber', e.target.value);
+                    }}
+                    onBlur={() => {
+                      setTenderNoTouched(true);
+                      const trimmed = formData.tenderNumber.trim();
+                      if (trimmed !== formData.tenderNumber) {
+                        handleChange('tenderNumber', trimmed);
+                      }
+                    }}
+                    placeholder="e.g. WPSII/T/2026/001"
+                    className={`w-full mt-1 px-3 py-2 text-xs bg-white text-slate-900 border rounded-lg font-semibold focus:outline-none focus:ring-2 ${
+                      tenderNoError
+                        ? 'border-red-500 focus:ring-red-500'
+                        : 'border-slate-300 focus:ring-[#8B0A2B] focus:border-[#8B0A2B]'
+                    }`}
                   />
-                  {!formData.bidClosingDate && (
-                    <span className="text-[11px] text-amber-600 flex items-center gap-1 mt-1 font-medium">
-                      <AlertTriangle className="w-3 h-3 shrink-0" />
-                      Bid closing date not set on tender.
-                    </span>
+                  {tenderNoError && (
+                    <p className="mt-1 text-xs text-red-500">{tenderNoError}</p>
                   )}
                 </div>
+                <div>
+                  <label htmlFor="bec-tender-description" className="block text-xs font-semibold text-slate-700">
+                    Tender Description
+                  </label>
+                  <textarea
+                    ref={tenderDescRef}
+                    id="bec-tender-description"
+                    name="tenderDescription"
+                    rows={2}
+                    value={formData.tenderDescription}
+                    onChange={e => handleChange('tenderDescription', e.target.value)}
+                    placeholder="Enter tender description..."
+                    className="w-full mt-1 px-3 py-2 text-xs bg-white text-slate-900 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] focus:border-[#8B0A2B] resize-none overflow-y-auto leading-[18px]"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-500">Tender Description</label>
-                <textarea
-                  readOnly
-                  rows={2}
-                  value={formData.tenderDescription}
-                  className="w-full mt-1 px-2.5 py-1.5 text-xs bg-slate-100 text-slate-600 border border-slate-200 rounded cursor-not-allowed resize-none"
-                />
+            ) : (
+              <div className="space-y-3 p-3.5 bg-slate-50/80 rounded-lg border border-slate-200/80">
+                <div className="flex items-center justify-between text-xs text-slate-500">
+                  <span className="font-semibold uppercase tracking-wider text-slate-600">From Tender Record</span>
+                  <span className="italic text-slate-400">read-only</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-500">Tender No</label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={formData.tenderNumber}
+                      className="w-full mt-1 px-2.5 py-1.5 text-xs bg-slate-100 text-slate-600 border border-slate-200 rounded font-semibold cursor-not-allowed"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-500">Bid Closing Date</label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={formData.bidClosingDateFormatted ? `${formData.bidClosingDateFormatted} (${formData.closingWeekday || '-'})` : 'Not set (-)'}
+                      className="w-full mt-1 px-2.5 py-1.5 text-xs bg-slate-100 text-slate-600 border border-slate-200 rounded cursor-not-allowed"
+                    />
+                    {!formData.bidClosingDate && (
+                      <span className="text-[11px] text-amber-600 flex items-center gap-1 mt-1 font-medium">
+                        <AlertTriangle className="w-3 h-3 shrink-0" />
+                        Bid closing date not set on tender.
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-500">Tender Description</label>
+                  <textarea
+                    readOnly
+                    rows={2}
+                    value={formData.tenderDescription}
+                    className="w-full mt-1 px-2.5 py-1.5 text-xs bg-slate-100 text-slate-600 border border-slate-200 rounded cursor-not-allowed resize-none"
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Letter Date, Reference, and Subject lines */}
             <div className="space-y-3 pt-2">
@@ -912,6 +1343,21 @@ export function BecLetterPage() {
                           </div>
 
                           <div className="flex items-center gap-1">
+                            <select
+                              aria-label="Space after members block"
+                              value={p.spaceAfter || 'normal'}
+                              onChange={e =>
+                                handleParagraphChange(index, 'spaceAfter', e.target.value as SpaceAfterOption)
+                              }
+                              className="text-[11px] px-1.5 py-0.5 rounded border border-amber-300 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                              title="Space after block"
+                            >
+                              <option value="none">Space: None</option>
+                              <option value="small">Space: 6pt</option>
+                              <option value="normal">Space: 12pt</option>
+                              <option value="large">Space: 18pt</option>
+                            </select>
+
                             <button
                               type="button"
                               onClick={() => handleChange('showMembersBlock', !formData.showMembersBlock)}
@@ -962,6 +1408,51 @@ export function BecLetterPage() {
                           </div>
                         </div>
                       );
+                    }
+
+                    const isBidCallingParagraph =
+                      p.type === 'text' &&
+                      (p.id === 'p3' ||
+                        p.text.includes('{paperNoticeDate}') ||
+                        p.text.includes('{emailedDate}') ||
+                        p.text.includes('{bidClosingDate}'));
+                    const activeVariant: BidCallingVariant =
+                      formData.bidCallingVariant === 'emailed' ? 'emailed' : 'paper';
+
+                    const handleVariantSwitch = (nextVariant: BidCallingVariant) => {
+                      if (nextVariant === activeVariant) return;
+                      const trimmedText = (p.text || '').trim();
+                      const isStandardTemplate =
+                        trimmedText === BID_CALLING_VARIANTS.emailed.template ||
+                        trimmedText === BID_CALLING_VARIANTS.paper.template;
+                      let nextText = p.text;
+                      if (
+                        isStandardTemplate ||
+                        window.confirm('Replace the edited text with the selected template?')
+                      ) {
+                        nextText = getBidCallingTemplate(nextVariant);
+                      }
+                      setFormData(prev => {
+                        if (!prev || !prev.bodyParagraphs) return prev;
+                        const nextList = [...prev.bodyParagraphs];
+                        nextList[index] = { ...nextList[index], text: nextText };
+                        return {
+                          ...prev,
+                          bidCallingVariant: nextVariant,
+                          bodyParagraphs: nextList
+                        };
+                      });
+                    };
+
+                    const unfilledPlaceholders: string[] = [];
+                    if (p.text.includes('{emailedDate}') && !toDateInputString(formData.emailedDate)) {
+                      unfilledPlaceholders.push('{emailedDate}');
+                    }
+                    if (p.text.includes('{paperNoticeDate}') && !toDateInputString(formData.paperNoticeDate)) {
+                      unfilledPlaceholders.push('{paperNoticeDate}');
+                    }
+                    if (p.text.includes('{bidClosingDate}') && !toDateInputString(formData.bidClosingDate)) {
+                      unfilledPlaceholders.push('{bidClosingDate}');
                     }
 
                     return (
@@ -1021,6 +1512,21 @@ export function BecLetterPage() {
                                 </option>
                               ))}
                             </select>
+
+                            <select
+                              aria-label={`Space after paragraph ${index + 1}`}
+                              value={p.spaceAfter || 'normal'}
+                              onChange={e =>
+                                handleParagraphChange(index, 'spaceAfter', e.target.value as SpaceAfterOption)
+                              }
+                              className="text-[11px] px-1.5 py-0.5 rounded border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                              title="Space after paragraph"
+                            >
+                              <option value="none">Space: None</option>
+                              <option value="small">Space: 6pt</option>
+                              <option value="normal">Space: 12pt</option>
+                              <option value="large">Space: 18pt</option>
+                            </select>
                           </div>
 
                           <div className="flex items-center gap-1">
@@ -1053,6 +1559,83 @@ export function BecLetterPage() {
                           </div>
                         </div>
 
+                        {/* Bid Calling Method Variant Selector (Block 4) */}
+                        {isBidCallingParagraph && (
+                          <div className="p-2.5 bg-white border border-slate-200 rounded-md space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-slate-700">
+                                Bid calling method
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleParagraphChange(index, 'text', getBidCallingTemplate(activeVariant))
+                                }
+                                className="text-[11px] font-medium text-[#8B0A2B] hover:underline"
+                              >
+                                Reset to template
+                              </button>
+                            </div>
+                            <div className="flex flex-wrap gap-4 text-xs">
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                <input
+                                  type="radio"
+                                  name={`bid-calling-method-${p.id}`}
+                                  value="emailed"
+                                  checked={activeVariant === 'emailed'}
+                                  onChange={() => handleVariantSwitch('emailed')}
+                                  className="accent-[#8B0A2B]"
+                                />
+                                <span>Letters emailed to vendors</span>
+                              </label>
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                <input
+                                  type="radio"
+                                  name={`bid-calling-method-${p.id}`}
+                                  value="paper"
+                                  checked={activeVariant === 'paper'}
+                                  onChange={() => handleVariantSwitch('paper')}
+                                  className="accent-[#8B0A2B]"
+                                />
+                                <span>Paper notice published</span>
+                              </label>
+                            </div>
+                            <div className="pt-1">
+                              {activeVariant === 'emailed' ? (
+                                <DatePicker
+                                  id="bec-emailed-date"
+                                  name="emailedDate"
+                                  label="Letters emailed on"
+                                  value={toDateInputString(formData.emailedDate)}
+                                  onChange={e => handleChange('emailedDate', e.target.value)}
+                                  required
+                                  error={
+                                    submitAttempted && !toDateInputString(formData.emailedDate)
+                                      ? 'Letters emailed on date is required.'
+                                      : undefined
+                                  }
+                                  className="!h-[34px] !text-xs"
+                                />
+                              ) : (
+                                <DatePicker
+                                  id="bec-paper-notice-date"
+                                  name="paperNoticeDate"
+                                  label="Paper notice published on"
+                                  value={toDateInputString(formData.paperNoticeDate)}
+                                  onChange={e => handleChange('paperNoticeDate', e.target.value)}
+                                  required
+                                  error={
+                                    submitAttempted && !toDateInputString(formData.paperNoticeDate)
+                                      ? 'Paper notice published on date is required.'
+                                      : undefined
+                                  }
+                                  className="!h-[34px] !text-xs"
+                                />
+                              )}
+                            </div>
+                          </div>
+                        )}
+
                         {/* Text box */}
                         <textarea
                           ref={el => (textareaRefs.current[p.id] = el)}
@@ -1065,6 +1648,15 @@ export function BecLetterPage() {
                             p.bold ? 'font-bold' : ''
                           } ${p.underline ? 'underline' : ''}`}
                         />
+                        {unfilledPlaceholders.length > 0 && (
+                          <div className="px-2 py-1 rounded bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            <span>
+                              Unfilled placeholder(s):{' '}
+                              <span className="font-mono font-semibold">{unfilledPlaceholders.join(', ')}</span>
+                            </span>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1073,136 +1665,141 @@ export function BecLetterPage() {
             </div>
 
             {/* ── 2. BEC COMMITTEE ── */}
-            <div className="space-y-3 pt-2 border-t border-slate-100">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">BEC Committee</h3>
-
-              {/* Chairman */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Chairman Name <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.chairmanName}
-                    onChange={e => handleChange('chairmanName', e.target.value)}
-                    placeholder="e.g. Eng. H.M.D.B. Herath"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Chairman Designation
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.chairmanDesignation}
-                    onChange={e => handleChange('chairmanDesignation', e.target.value)}
-                    placeholder="e.g. Chief Engineer (Commercial)"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none"
-                  />
-                  {formData.chairmanName && !formData.chairmanDesignation && (
-                    <span className="text-[11px] text-amber-600 flex items-center gap-1 mt-1 font-medium">
-                      <AlertTriangle className="w-3 h-3 shrink-0" />
-                      Chairman designation missing in staff record. Please enter above.
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Member 1 */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Member 1 Name</label>
-                  <input
-                    type="text"
-                    value={formData.member1Name}
-                    onChange={e => handleChange('member1Name', e.target.value)}
-                    placeholder="Member 1 name"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Member 1 Designation</label>
-                  <input
-                    type="text"
-                    value={formData.member1Designation}
-                    onChange={e => handleChange('member1Designation', e.target.value)}
-                    placeholder="Member 1 designation"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none"
-                  />
-                  {formData.member1Name && !formData.member1Designation && (
-                    <span className="text-[11px] text-amber-600 flex items-center gap-1 mt-1 font-medium">
-                      <AlertTriangle className="w-3 h-3 shrink-0" />
-                      Member 1 designation missing in staff record.
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Member 2 */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Member 2 Name</label>
-                  <input
-                    type="text"
-                    value={formData.member2Name}
-                    onChange={e => handleChange('member2Name', e.target.value)}
-                    placeholder="Member 2 name"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Member 2 Designation</label>
-                  <input
-                    type="text"
-                    value={formData.member2Designation}
-                    onChange={e => handleChange('member2Designation', e.target.value)}
-                    placeholder="Member 2 designation"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none"
-                  />
-                  {formData.member2Name && !formData.member2Designation && (
-                    <span className="text-[11px] text-amber-600 flex items-center gap-1 mt-1 font-medium">
-                      <AlertTriangle className="w-3 h-3 shrink-0" />
-                      Member 2 designation missing in staff record.
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Member 3 (Optional) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Member 3 Name <span className="text-slate-400 font-normal">(optional)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.member3Name}
-                    onChange={e => handleChange('member3Name', e.target.value)}
-                    placeholder="Leave empty if none"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Member 3 Designation <span className="text-slate-400 font-normal">(optional)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.member3Designation}
-                    onChange={e => handleChange('member3Designation', e.target.value)}
-                    placeholder="Member 3 designation"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none"
-                  />
-                </div>
-              </div>
+            <div className="pt-2 border-t border-slate-100">
+              <BecCommitteeFields
+                title="BEC Committee"
+                headerRight={<span className="text-[11px] text-slate-500">Auto-filled from Section 4</span>}
+                slots={{
+                  chairman: {
+                    name: formData.chairmanName,
+                    designation: formData.chairmanDesignation,
+                    unit: formData.chairmanUnit || ''
+                  },
+                  member1: {
+                    name: formData.member1Name,
+                    designation: formData.member1Designation,
+                    unit: formData.member1Unit || ''
+                  },
+                  member2: {
+                    name: formData.member2Name,
+                    designation: formData.member2Designation,
+                    unit: formData.member2Unit || ''
+                  },
+                  member3: {
+                    name: formData.member3Name,
+                    designation: formData.member3Designation,
+                    unit: formData.member3Unit || ''
+                  }
+                }}
+                requiredSlots={{ chairman: true, member1: false, member2: false, member3: false }}
+                staffList={staffList}
+                overriddenFields={new Set(formData.becOverridden || [])}
+                section4Bec={formData.section4Bec}
+                onFieldChange={handleBecFieldChange}
+                onSelectStaff={handleSelectBecStaff}
+                onResetFieldToSection4={handleResetBecField}
+                footerNote="Auto-filled from Section 4. Letter edits apply to this letter only."
+              />
             </div>
 
             {/* ── 3. NOTICE & TIMING ── */}
             <div className="space-y-3 pt-2 border-t border-slate-100">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">Notice & Timing</h3>
+
+              {/* Bid Closing Date (Day dropdown + Date picker) & Bid Closing Time */}
+              <div className="space-y-2 p-3 rounded-lg bg-slate-50/70 border border-slate-200/80">
+                <div className="text-xs font-semibold text-slate-700">
+                  Bid Closing Date <span className="text-red-500">*</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label htmlFor="bec-closing-day" className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Day
+                    </label>
+                    <select
+                      id="bec-closing-day"
+                      name="closingDay"
+                      value={formData.closingDay || formData.closingWeekday || ''}
+                      onChange={e => handleChange('closingDay', e.target.value)}
+                      className="w-full h-[34px] px-2.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-900 focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none"
+                    >
+                      <option value="">Select day</option>
+                      {WEEKDAY_OPTIONS.map(day => (
+                        <option key={day} value={day}>
+                          {day}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="bec-bid-closing-date" className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Date
+                    </label>
+                    <DatePicker
+                      id="bec-bid-closing-date"
+                      name="bidClosingDate"
+                      value={bidClosingIso}
+                      onChange={e => {
+                        setClosingDateTouched(true);
+                        handleChange('bidClosingDate', e.target.value);
+                      }}
+                      onBlur={() => setClosingDateTouched(true)}
+                      onValidityChange={setClosingDateInputValid}
+                      placeholder="dd/mm/yyyy"
+                      required
+                      error={bidClosingDateError}
+                      className="!h-[34px] !text-xs !rounded-lg"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="bec-closing-time" className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Bid Closing Time
+                    </label>
+                    <input
+                      id="bec-closing-time"
+                      type="text"
+                      value={formData.closingTime}
+                      onChange={e => handleChange('closingTime', e.target.value)}
+                      placeholder="10.00 a.m."
+                      className="w-full h-[34px] px-3 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Live preview line: "Wednesday 18.11.2026" */}
+                {formData.bidClosingDateFormatted && (
+                  <div
+                    data-testid="bid-closing-date-display"
+                    className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#FFF6E5] border border-[#FFE08A] text-[#7A5600] text-xs font-semibold"
+                  >
+                    {[formData.closingDay || formData.closingWeekday, formData.bidClosingDateFormatted]
+                      .filter(Boolean)
+                      .join(' ')}
+                  </div>
+                )}
+
+                {/* Day mismatch hint (non-blocking) */}
+                {(() => {
+                  const realWeekday = getWeekday(bidClosingIso);
+                  const selectedDay = formData.closingDay || formData.closingWeekday || '';
+                  if (!realWeekday || !selectedDay || selectedDay === realWeekday) return null;
+                  return (
+                    <div className="flex items-center gap-2 text-[11px] text-amber-700 font-medium">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <span>Day does not match the date ({realWeekday})</span>
+                      <button
+                        type="button"
+                        onClick={() => handleChange('closingDay', realWeekday)}
+                        className="text-[#8B0A2B] font-semibold hover:underline"
+                      >
+                        Use {realWeekday}
+                      </button>
+                    </div>
+                  );
+                })()}
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -1215,27 +1812,14 @@ export function BecLetterPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Bid Closing Time
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.closingTime}
-                    onChange={e => handleChange('closingTime', e.target.value)}
-                    placeholder="10.00 a.m."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none"
+                  <DatePicker
+                    label="Report Due Date"
+                    value={toDateInputString(formData.reportDueDate)}
+                    onChange={e => handleChange('reportDueDate', e.target.value)}
+                    required
                   />
+                  <span className="text-[11px] text-slate-400 mt-0.5 block">Date by which BEC report must be forwarded</span>
                 </div>
-              </div>
-
-              <div>
-                <DatePicker
-                  label="Report Due Date"
-                  value={toDateInputString(formData.reportDueDate)}
-                  onChange={e => handleChange('reportDueDate', e.target.value)}
-                  required
-                />
-                <span className="text-[11px] text-slate-400 mt-0.5 block">Date by which BEC report must be forwarded</span>
               </div>
             </div>
 
@@ -1323,95 +1907,129 @@ export function BecLetterPage() {
             <span className="text-xs font-semibold uppercase tracking-wider text-white drop-shadow">
               Live Letter Preview (A4 Portrait)
             </span>
-            <span className="text-xs text-white/80 italic">
-              Serif (Times New Roman)
-            </span>
+            <div className="flex items-center gap-2">
+              {isOverflowingOnePage && (
+                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-semibold">
+                  Letter is longer than one page
+                </span>
+              )}
+              <span className="text-xs text-white/80 italic">
+                Times New Roman {LETTER_FONT_PT}pt
+              </span>
+            </div>
           </div>
 
           {/* Letter Sheet */}
           <div
+            ref={letterSheetRef}
             id="bec-letter-print-area"
             className="bg-white rounded-xl shadow-xl border border-slate-200 text-slate-900 mx-auto transition-all flex flex-col justify-between"
             style={{
-              width: '210mm',
-              minHeight: '297mm',
-              height: '297mm',
-              paddingTop: '20mm',
-              paddingBottom: '12.5mm',
-              paddingLeft: '25mm',
-              paddingRight: '22mm',
+              width: `${LETTER_PAGE.widthMm}mm`,
+              minHeight: `${LETTER_PAGE.heightMm}mm`,
+              height: `${LETTER_PAGE.heightMm}mm`,
+              paddingTop: `${fitCompactLevel >= 3 ? LETTER_PAGE.paddingTopMm - 5 : LETTER_PAGE.paddingTopMm}mm`,
+              paddingBottom: `${fitCompactLevel >= 3 ? LETTER_PAGE.paddingBottomMm - 5 : LETTER_PAGE.paddingBottomMm}mm`,
+              paddingLeft: `${LETTER_PAGE.paddingLeftMm}mm`,
+              paddingRight: `${LETTER_PAGE.paddingRightMm}mm`,
               boxSizing: 'border-box',
               position: 'relative',
               overflow: 'hidden',
-              fontFamily: '"Times New Roman", Times, Georgia, serif',
-              fontSize: '12pt',
-              lineHeight: 1.35
+              fontFamily: LETTER_FONT_FAMILY,
+              fontSize: `${LETTER_FONT_PT}pt`,
+              lineHeight: LETTER_SPACING.lineHeight
             }}
           >
             {/* Top / Main Letter Content Container */}
-            <div className="flex-1 bec-content-flow">
+            <div
+              ref={letterFlowRef}
+              className="flex-1 bec-content-flow"
+              style={
+                letterScale < 1
+                  ? {
+                      transform: `scale(${letterScale})`,
+                      transformOrigin: 'top left',
+                      width: `${100 / letterScale}%`
+                    }
+                  : undefined
+              }
+            >
               {/* Top Block, Left: Office Address */}
-              <div className="mb-6 space-y-0.5 text-[14px]">
+              <div className="mb-3 space-y-0.5">
                 {(activePreview.officeAddress || []).map((line, idx) => (
                   <div key={idx}>{line}</div>
                 ))}
               </div>
 
             {/* Date */}
-            <div className="mb-4 text-[14px]">
+            <div className="mb-2">
               Date: {activePreview.letterDateLong || formatLongDate(activePreview.letterDate)}
             </div>
 
             {/* My No: */}
-            <div className="mb-4 text-[14px]">
+            <div className="mb-2">
               My No: {activePreview.referenceNo || 'Director(WPSII)/CE(COM)/BEC/02'}
             </div>
 
             {/* Chairman Block */}
-            <div className="mb-6 space-y-0.5 text-[14px]">
-              <div>{activePreview.chairmanName || ''}</div>
-              {activePreview.chairmanDesignation && activePreview.chairmanDesignation.trim() ? (
-                <div>{activePreview.chairmanDesignation.trim()}</div>
-              ) : null}
+            <div className="mb-3 space-y-0.5">
+              <div>
+                {formatBecMember({
+                  name: activePreview.chairmanName,
+                  designation: activePreview.chairmanDesignation,
+                  unit: activePreview.chairmanUnit
+                })}
+              </div>
             </div>
 
             {/* Subject Block (Bold) */}
-            <div className="mb-3 font-bold text-[15px]">
+            <div className="mb-2 font-bold">
               <div>{activePreview.subjectLine1 || 'Appointment of Bid Evaluation Committee'}</div>
-              <div>{activePreview.subjectLine2 || (activePreview.tenderDescription ? `Tender for ${activePreview.tenderDescription}` : '')}</div>
+              <div className="whitespace-pre-line">{activePreview.subjectLine2 || (activePreview.tenderDescription ? `Tender for ${activePreview.tenderDescription}` : '')}</div>
               <div>Tender No. {activePreview.tenderNumber || ''}</div>
             </div>
 
             {/* Horizontal rule under subject */}
-            <hr className="border-t border-black my-3" />
+            <hr className="border-t border-black my-2" />
 
             {/* Dynamic Body Paragraphs Rendering */}
-            <div className="space-y-3 mb-4">
+            <div>
               {(activePreview.bodyParagraphs || DEFAULT_PARAGRAPHS).map((p, idx) => {
+                const baseAfterPt = LETTER_SPACING.spaceAfterMapPt[p.spaceAfter || 'normal'] ?? LETTER_SPACING.paragraphAfterPt;
+                const effectiveAfterPt = fitCompactLevel >= 2 && baseAfterPt === 12 ? 10 : baseAfterPt;
+
                 if (p.type === 'membersBlock') {
                   if (activePreview.showMembersBlock === false) return null;
+                  const formattedMembers = [
+                    formatBecMember({
+                      name: activePreview.member1Name,
+                      designation: activePreview.member1Designation,
+                      unit: activePreview.member1Unit
+                    }),
+                    formatBecMember({
+                      name: activePreview.member2Name,
+                      designation: activePreview.member2Designation,
+                      unit: activePreview.member2Unit
+                    }),
+                    formatBecMember({
+                      name: activePreview.member3Name,
+                      designation: activePreview.member3Designation,
+                      unit: activePreview.member3Unit
+                    })
+                  ].filter(Boolean);
+
                   return (
-                    <div key={p.id || idx} className="my-1.5">
-                      <div className="space-y-1 pl-8">
-                        {activePreview.member1Name && (
-                          <div className="flex">
-                            <span className="inline-block w-64">{activePreview.member1Designation || ''}</span>
-                            <span>{activePreview.member1Designation ? `- ${activePreview.member1Name}` : activePreview.member1Name}</span>
-                          </div>
-                        )}
-                        {activePreview.member2Name && (
-                          <div className="flex">
-                            <span className="inline-block w-64">{activePreview.member2Designation || ''}</span>
-                            <span>{activePreview.member2Designation ? `- ${activePreview.member2Name}` : activePreview.member2Name}</span>
-                          </div>
-                        )}
-                        {activePreview.member3Name && (
-                          <div className="flex">
-                            <span className="inline-block w-64">{activePreview.member3Designation || ''}</span>
-                            <span>{activePreview.member3Designation ? `- ${activePreview.member3Name}` : activePreview.member3Name}</span>
-                          </div>
-                        )}
-                        {!activePreview.member1Name && !activePreview.member2Name && (
+                    <div
+                      key={p.id || idx}
+                      className="pl-8 print-avoid-break"
+                      style={{ marginTop: 0, marginBottom: `${effectiveAfterPt}pt`, breakInside: 'avoid' }}
+                    >
+                      <div className="space-y-0">
+                        {formattedMembers.length > 0 ? (
+                          formattedMembers.map((line, mIdx) => (
+                            <div key={mIdx}>{line}</div>
+                          ))
+                        ) : (
                           <div className="text-slate-400 italic text-sm">No additional members assigned</div>
                         )}
                       </div>
@@ -1428,6 +2046,7 @@ export function BecLetterPage() {
                     className={`text-justify whitespace-pre-line ${p.bold ? 'font-bold' : ''} ${
                       p.underline ? 'underline' : ''
                     }`}
+                    style={{ marginTop: 0, marginBottom: `${effectiveAfterPt}pt` }}
                   >
                     {renderedText}
                   </p>
@@ -1435,53 +2054,69 @@ export function BecLetterPage() {
               })}
             </div>
 
-            {/* Signatory Block */}
-            <div className="mb-4 space-y-0.5 print-avoid-break bec-signatory-block">
+            {/* Signatory Block (~36pt above for signature, tight lines) */}
+            <div
+              className="space-y-0 print-avoid-break bec-signatory-block"
+              style={{
+                marginTop: `${fitCompactLevel >= 1 ? 24 : LETTER_SPACING.signatureBeforePt}pt`,
+                marginBottom: 0,
+                breakInside: 'avoid'
+              }}
+            >
               <div>{activePreview.signatoryName || 'Eng. K.A.K. Jayathilake'}</div>
               <div className="font-bold">{activePreview.signatoryTitle || 'Actg. Chief Engineer (Commercial & Admin)'}</div>
               <div className="font-bold">({activePreview.signatoryOffice || 'Distribution Division 02'})</div>
             </div>
 
-            {/* Footer Reference */}
-            <div className="mb-3 text-[13px] print-avoid-break">
+            {/* Footer Reference (~12pt gap above) */}
+            <div
+              className="print-avoid-break"
+              style={{
+                marginTop: `${fitCompactLevel >= 2 ? 10 : LETTER_SPACING.footerRefBeforePt}pt`,
+                marginBottom: 0
+              }}
+            >
               {activePreview.footerRef || 'Clk1/CE(Com)'}
             </div>
 
-            {/* Copy To Block */}
-            <div className="text-[13px] print-avoid-break bec-copy-to-block">
+            {/* Copy To Block (~12pt gap above, tight lines) */}
+            <div
+              className="print-avoid-break bec-copy-to-block"
+              style={{
+                marginTop: `${fitCompactLevel >= 2 ? 10 : LETTER_SPACING.copyToBeforePt}pt`,
+                marginBottom: 0,
+                breakInside: 'avoid'
+              }}
+            >
               {activePreview.copyToText && activePreview.copyToText.trim() ? (
                 <div className="whitespace-pre-line">{activePreview.copyToText}</div>
               ) : (
                 <div className="flex items-start">
                   <span className="w-24 shrink-0">Copy to :</span>
                   <div className="space-y-1">
-                    {activePreview.member1Name && (
-                      <div>
-                        {activePreview.member1Name}
-                        {activePreview.member1Designation && activePreview.member1Designation.trim()
-                          ? ` – ${activePreview.member1Designation.trim()}`
-                          : ''}
-                      </div>
-                    )}
-                    {activePreview.member2Name && (
-                      <div>
-                        {activePreview.member2Name}
-                        {activePreview.member2Designation && activePreview.member2Designation.trim()
-                          ? ` – ${activePreview.member2Designation.trim()}`
-                          : ''}
-                      </div>
-                    )}
-                    {activePreview.member3Name && (
-                      <div>
-                        {activePreview.member3Name}
-                        {activePreview.member3Designation && activePreview.member3Designation.trim()
-                          ? ` – ${activePreview.member3Designation.trim()}`
-                          : ''}
-                      </div>
-                    )}
-                    {!activePreview.member1Name && !activePreview.member2Name && (
-                      <span className="italic text-slate-400">[None]</span>
-                    )}
+                    {(() => {
+                      const copyLines = [
+                        formatBecMember({
+                          name: activePreview.member1Name,
+                          designation: activePreview.member1Designation,
+                          unit: activePreview.member1Unit
+                        }),
+                        formatBecMember({
+                          name: activePreview.member2Name,
+                          designation: activePreview.member2Designation,
+                          unit: activePreview.member2Unit
+                        }),
+                        formatBecMember({
+                          name: activePreview.member3Name,
+                          designation: activePreview.member3Designation,
+                          unit: activePreview.member3Unit
+                        })
+                      ].filter(Boolean);
+                      if (copyLines.length === 0) {
+                        return <span className="italic text-slate-400">[None]</span>;
+                      }
+                      return copyLines.map((line, cIdx) => <div key={cIdx}>{line}</div>);
+                    })()}
                   </div>
                 </div>
               )}
@@ -1489,23 +2124,14 @@ export function BecLetterPage() {
 
             </div>
 
-            {/* EDL Official Office / Company Footer */}
-            <div className="letter-page-footer mt-auto pt-2 border-t border-slate-400 text-center font-serif text-[11px] leading-tight text-slate-700 print-avoid-break">
-              <div className="font-bold text-[12px] text-slate-900 leading-snug">
-                Office of the Director (Western Province South II)
-              </div>
-              <div className="font-semibold text-slate-800 leading-snug">
-                Electricity Distribution Lanka (Private) Limited
-              </div>
-              <div className="leading-snug">
-                01<sup>st</sup> Floor, No.644, Sri Jayawardhanapura Mawatha, Ethulkotte, Sri Lanka
-              </div>
-              <div className="leading-snug">
-                Tele: +94 11 288 0600 / Fax: +94 11 288 0694 &nbsp;|&nbsp; Website: www.edl.lk
-              </div>
-              <div className="leading-snug">
-                Company registration number: PV00338637
-              </div>
+            {/* BEC Letter Contact Footer (pinned to bottom, full text width) */}
+            <div
+              className="letter-page-footer mt-auto border-t border-b border-[#7A1F2B] py-[3px] flex items-center justify-between text-black print-avoid-break"
+              spellCheck={false}
+            >
+              <span>Tel: {BEC_LETTER_FOOTER.tel}</span>
+              <span>Fax: {BEC_LETTER_FOOTER.fax}</span>
+              <span>e-Mail: {BEC_LETTER_FOOTER.email}</span>
             </div>
           </div>
         </div>

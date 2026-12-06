@@ -2,11 +2,13 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { Search, AlertTriangle, UserPlus, X, Edit2 } from 'lucide-react';
 import { Staff } from '../../utils/types';
 import { validateEdlEmail } from '../../utils/edlEmailHelper';
+import { extractStaffUnit, formatBecMember } from '../../utils/becMember';
 
 export interface MemberSlot {
   staffId: string;
   name: string;
   designation: string;
+  unit?: string;
   email: string;
 }
 
@@ -55,17 +57,20 @@ export function BecMemberPicker({
   const filteredStaff = useMemo(() => {
     const q = search.trim().toLowerCase();
     return staffList.filter(s => {
+      const unit = extractStaffUnit(s).toLowerCase();
       const matchSearch =
         !q ||
         s.name.toLowerCase().includes(q) ||
         (s.email && s.email.toLowerCase().includes(q)) ||
-        (s.designation && s.designation.toLowerCase().includes(q));
+        (s.designation && s.designation.toLowerCase().includes(q)) ||
+        (unit && unit.includes(q));
       return matchSearch;
     });
   }, [staffList, search]);
 
   const hasSelected = Boolean(slot.name);
   const hasNoEmail = hasSelected && (!slot.email || !slot.email.trim());
+  const formattedSelected = formatBecMember(slot);
 
   return (
     <div className="space-y-1 relative" ref={wrapperRef}>
@@ -80,13 +85,8 @@ export function BecMemberPicker({
           }`}
         >
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-xs text-slate-800 truncate">{slot.name}</span>
-              {slot.designation && (
-                <span className="text-[10px] text-slate-500 bg-slate-200/60 px-1.5 py-0.5 rounded truncate">
-                  {slot.designation}
-                </span>
-              )}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-semibold text-xs text-slate-800">{formattedSelected}</span>
             </div>
             <div className="flex items-center gap-2 mt-0.5">
               {slot.email ? (
@@ -143,7 +143,7 @@ export function BecMemberPicker({
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search staff by name or email..."
+                  placeholder="Search staff by name, designation, unit, or email..."
                   className="w-full text-xs outline-none bg-transparent"
                   autoFocus
                 />
@@ -196,7 +196,11 @@ export function BecMemberPicker({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-semibold text-slate-800">
-                            {staff.name}{staff.designation ? ` - ${staff.designation}` : ''}
+                            {formatBecMember({
+                              name: staff.name,
+                              designation: staff.designation,
+                              unit: extractStaffUnit(staff)
+                            })}
                           </span>
                           {!hasEmail && (
                             <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-200">

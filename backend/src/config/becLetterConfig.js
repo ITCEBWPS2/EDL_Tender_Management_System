@@ -22,40 +22,56 @@ const BEC_LETTER_LAYOUT = {
   margins: {
     topMm: 20,
     bottomMm: 20,
-    leftMm: 25,
+    leftMm: 22,
     rightMm: 22,
 
     // PDF points: 72pt / 25.4mm
     topPt: 56.69,    // 20mm * 72 / 25.4
     bottomPt: 56.69, // 20mm * 72 / 25.4
-    leftPt: 70.87,   // 25mm * 72 / 25.4
+    leftPt: 62.36,   // 22mm * 72 / 25.4
     rightPt: 62.36,  // 22mm * 72 / 25.4
 
-    // DOCX twips: 20 twips/pt or 56.6929 twips/mm
-    topTwips: 1134,    // 20mm = 1134 twips
-    bottomTwips: 1134, // 20mm = 1134 twips
-    leftTwips: 1417,   // 25mm = 1417 twips
-    rightTwips: 1247,  // 22mm = 1247 twips
+    // DOCX twips: 56.6929 twips/mm
+    topTwips: 1134,    // 20mm
+    bottomTwips: 1134, // 20mm
+    leftTwips: 1247,   // 22mm
+    rightTwips: 1247,  // 22mm
     headerTwips: 708,
     footerTwips: 708,
 
-    // Printable width: 11906 - 1417 - 1247 = 9242 twips (163mm = 462.05 pt)
-    printableWidthTwips: 9242,
-    printableWidthPt: 462.05,
+    // Printable width: 11906 - 1247 - 1247 = 9412 twips (166mm = 470.55 pt)
+    printableWidthTwips: 9412,
+    printableWidthPt: 470.55,
     printableHeightPt: 728.51
   },
 
-  // Typography
+  // Typography (Single Source of Truth: Times New Roman 11pt)
   typography: {
     fontFamily: 'Times New Roman',
+    cssFontFamily: '"Times New Roman", Times, serif',
     pdfFontRegular: 'Times-Roman',
     pdfFontBold: 'Times-Bold',
-    fontSizePt: 12,
-    fontSizeHalfPt: 24, // DOCX size in half-points: 12pt = 24
-    lineSpacing: 1.35,  // Line height ~1.35
-    docxLineSpacing: 276, // 1.15 * 240 = 276 in 240ths of a point
-    paragraphSpacingAfterPt: 7, // ~7pt paragraph spacing
-    docxParagraphSpacingAfterTwips: 120 // ~120 twips
+    fontSizePt: 11,
+    fontSizeHalfPt: 22, // DOCX size in half-points: 11pt = 22
+    lineSpacing: 1.15,
+    docxLineSpacing: 276, // 1.15 * 240 = 276
+    paragraphSpacingAfterPt: 12,
+    docxParagraphSpacingAfterTwips: 240 // 12pt = 240 twips
+  },
+
+  // Unified Spacing Config (Single Source of Truth)
+  spacing: {
+    paragraphAfterPt: 12,
+    signatureBeforePt: 36,
+    footerRefBeforePt: 12,
+    copyToBeforePt: 12,
+    memberLineAfterPt: 0,
+    spaceAfterMapPt: {
+      none: 0,
+      small: 6,
+      normal: 12,
+      large: 18
+    }
   },
 
   // Office & Signatory defaults
@@ -72,13 +88,12 @@ const BEC_LETTER_LAYOUT = {
   defaultSignatoryOffice: 'Distribution Division 02',
   defaultFooterRef: 'Clk1/CE(Com)',
 
-  // Company Footer Information (Pinned to bottom of page)
-  companyFooter: {
-    line1: 'Office of the Director (Western Province South II)',
-    line2: 'Electricity Distribution Lanka (Private) Limited',
-    line3: '01st Floor, No.644, Sri Jayawardhanapura Mawatha, Ethulkotte, Sri Lanka',
-    line4: 'Tele: +94 11 288 0600 / Fax: +94 11 288 0694  |  Website: www.edl.lk',
-    line5: 'Company registration number: PV00338637'
+  // Contact Footer Information (Pinned to bottom of page)
+  contactFooter: {
+    tel: '(+94 11) 2880600',
+    fax: '(+94 11) 2880694',
+    email: 'director.wps2@edl.lk',
+    borderColor: '#7A1F2B'
   }
 };
 

@@ -43,6 +43,12 @@ const staffSchema = new mongoose.Schema(
       default: ''
     },
 
+    unit: {
+      type: String,
+      default: '',
+      trim: true
+    },
+
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

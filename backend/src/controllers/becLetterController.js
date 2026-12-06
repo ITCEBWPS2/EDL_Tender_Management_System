@@ -4,7 +4,10 @@ const Staff = require('../models/Staff');
 const BecLetter = require('../models/BecLetter');
 const Committee = require('../models/Committee');
 const AuditLog = require('../utils/auditLogger');
+const { normalizeRole } = require('../config/roles');
 const becConfig = require('../config/becLetterConfig');
+const { extractStaffUnit, formatBecMember } = require('../utils/becMemberFormatter');
+const { formatClosingTimeForVariant } = require('../utils/becBidParagraph');
 const { generateBecLetterPdf, formatLongDate, formatDotDate, getWeekday } = require('../utils/becLetterPdfGenerator');
 const { generateBecLetterDocx } = require('../utils/becLetterDocxGenerator');
 
@@ -58,6 +61,11 @@ function getDefaultBodyParagraphs() {
  */
 function replacePlaceholders(text, data) {
   if (!text || typeof text !== 'string') return '';
+  const formattedChairman = formatBecMember({
+    name: data.chairmanName,
+    designation: data.chairmanDesignation,
+    unit: data.chairmanUnit
+  });
   return text
     .replace(/\{tenderNumber\}/g, data.tenderNumber || '')
     .replace(/\{tenderDescription\}/g, data.tenderDescription || '')
@@ -66,8 +74,10 @@ function replacePlaceholders(text, data) {
     .replace(/\{closingDay\}/g, data.closingWeekday || '')
     .replace(/\{paperNoticeDate\}/g, data.paperNoticeDateFormatted || '')
     .replace(/\{reportDueDate\}/g, data.reportDueDateFormatted || '')
+    .replace(/\{chairman\}/g, formattedChairman)
     .replace(/\{chairmanName\}/g, data.chairmanName || '')
     .replace(/\{chairmanDesignation\}/g, data.chairmanDesignation || '')
+    .replace(/\{chairmanUnit\}/g, data.chairmanUnit || '')
     .replace(/\{unitName\}/g, data.unitName || '');
 }
 
@@ -107,7 +117,7 @@ async function lookupStaffMember(name) {
   // 3. Normalized alphanumeric match
   const normTarget = normalizePersonName(clean);
   if (normTarget.length >= 4) {
-    const allStaff = await Staff.find().select('name designation email phone').lean();
+    const allStaff = await Staff.find().select('name designation email phone area unit').lean();
     for (const s of allStaff) {
       if (normalizePersonName(s.name) === normTarget) {
         return s;
@@ -118,9 +128,42 @@ async function lookupStaffMember(name) {
   return null;
 }
 
-async function lookupStaffDesignation(name) {
-  const member = await lookupStaffMember(name);
-  return member?.designation || '';
+async function resolveSection4Slot(tender, committeeDoc, slotKey, legacyKey, commNameKey, commStaffKey) {
+  const rawSlot = tender.bec?.[slotKey] || {};
+  const commStaff = committeeDoc?.[commStaffKey] || null;
+  const legacyName = (tender[legacyKey] || '').trim();
+  const commName = (committeeDoc?.[commNameKey] || '').trim();
+  const resolvedName = (rawSlot.name || legacyName || commName || '').trim();
+
+  if (!resolvedName) {
+    return { staffId: '', name: '', designation: '', unit: '', email: '' };
+  }
+
+  // Only perform Staff lookup if any metadata is missing
+  let staffDoc = commStaff && typeof commStaff === 'object' ? commStaff : null;
+  if (!staffDoc && rawSlot.staffId && mongoose.Types.ObjectId.isValid(String(rawSlot.staffId).trim())) {
+    staffDoc = await Staff.findById(String(rawSlot.staffId).trim()).lean().catch(() => null);
+  }
+  if (!staffDoc && (!rawSlot.designation || !rawSlot.unit || !rawSlot.email)) {
+    staffDoc = await lookupStaffMember(resolvedName);
+  }
+
+  const staffId = (
+    rawSlot.staffId ||
+    (staffDoc?._id ? staffDoc._id.toString() : '') ||
+    ''
+  ).trim();
+  const designation = (rawSlot.designation || staffDoc?.designation || '').trim();
+  const unit = (rawSlot.unit || extractStaffUnit(staffDoc) || '').trim();
+  const email = (rawSlot.email || staffDoc?.email || '').trim();
+
+  return {
+    staffId,
+    name: resolvedName,
+    designation,
+    unit,
+    email
+  };
 }
 
 /**
@@ -141,43 +184,75 @@ async function getMergedLetterData(tenderId, options = {}) {
       .lean();
   }
 
-  // Names from tender, committeeDoc, or saved letter
-  const chairmanName = (saved?.chairman_name !== undefined && saved?.chairman_name !== '')
-    ? saved.chairman_name
-    : (tender.tec_chairman || committeeDoc?.member1 || '');
+  // Resolve current Section 4 BEC slots (Single Source of Truth)
+  const section4Bec = {
+    chairman: await resolveSection4Slot(tender, committeeDoc, 'chairman', 'tec_chairman', 'member1', 'member1_staff_id'),
+    member1: await resolveSection4Slot(tender, committeeDoc, 'member1', 'tec_member1', 'member2', 'member2_staff_id'),
+    member2: await resolveSection4Slot(tender, committeeDoc, 'member2', 'tec_member2', 'member3', 'member3_staff_id'),
+    member3: await resolveSection4Slot(tender, committeeDoc, 'member3', 'tec_member3', 'member4', 'member4_staff_id')
+  };
 
-  const member1Name = (saved?.member1_name !== undefined && saved?.member1_name !== '')
-    ? saved.member1_name
-    : (tender.tec_member1 || committeeDoc?.member2 || '');
+  // Merge Section 4 with saved BecLetter using per-field overridden flags
+  const overriddenSet = new Set();
+  const mergedSlots = {};
+  const useSyncTracking = Boolean(saved && saved.has_bec_sync_tracking && !options.resetToTender);
+  const savedOverridden = new Set(Array.isArray(saved?.overridden_fields) ? saved.overridden_fields : []);
 
-  const member2Name = (saved?.member2_name !== undefined && saved?.member2_name !== '')
-    ? saved.member2_name
-    : (tender.tec_member2 || committeeDoc?.member3 || '');
+  for (const slotKey of ['chairman', 'member1', 'member2', 'member3']) {
+    const s4 = section4Bec[slotKey];
+    if (!saved || options.resetToTender) {
+      mergedSlots[slotKey] = { ...s4 };
+    } else if (useSyncTracking) {
+      const nameOv = savedOverridden.has(`${slotKey}.name`);
+      const desigOv = savedOverridden.has(`${slotKey}.designation`);
+      const unitOv = savedOverridden.has(`${slotKey}.unit`);
+      if (nameOv) overriddenSet.add(`${slotKey}.name`);
+      if (desigOv) overriddenSet.add(`${slotKey}.designation`);
+      if (unitOv) overriddenSet.add(`${slotKey}.unit`);
 
-  const member3Name = (saved?.member3_name !== undefined && saved?.member3_name !== '')
-    ? saved.member3_name
-    : (tender.tec_member3 || committeeDoc?.member4 || '');
+      mergedSlots[slotKey] = {
+        staffId: nameOv ? (saved[`${slotKey}_staff_id`] || '') : s4.staffId,
+        name: nameOv ? (saved[`${slotKey}_name`] || '') : s4.name,
+        designation: desigOv ? (saved[`${slotKey}_designation`] || '') : s4.designation,
+        unit: unitOv ? (saved[`${slotKey}_unit`] || '') : s4.unit,
+        email: nameOv ? (saved[`${slotKey}_email`] || '') : s4.email
+      };
+    } else {
+      // Legacy saved letter without sync tracking: preserve stored text, fill missing unit when name matches
+      const savedName = (saved[`${slotKey}_name`] || '').trim();
+      const savedDesig = (saved[`${slotKey}_designation`] || '').trim();
+      const savedUnit = (saved[`${slotKey}_unit`] || '').trim();
+      const resolvedName = savedName || s4.name;
+      const resolvedDesig = savedDesig || s4.designation;
+      const samePerson = !savedName || savedName.toLowerCase() === s4.name.toLowerCase();
+      const resolvedUnit = savedUnit || (samePerson ? s4.unit : '');
 
-  // Designations: if saved is empty or reset requested, auto-lookup from committeeDoc staff or Staff collection
-  let chairmanDesig = saved?.chairman_designation;
-  if (!chairmanDesig || options.resetToTender) {
-    chairmanDesig = committeeDoc?.member1_staff_id?.designation || await lookupStaffDesignation(chairmanName);
+      if (savedName && s4.name && savedName !== s4.name) overriddenSet.add(`${slotKey}.name`);
+      if (savedDesig && s4.designation && savedDesig !== s4.designation) overriddenSet.add(`${slotKey}.designation`);
+      if (savedUnit && s4.unit && savedUnit !== s4.unit) overriddenSet.add(`${slotKey}.unit`);
+
+      mergedSlots[slotKey] = {
+        staffId: samePerson ? s4.staffId : (saved[`${slotKey}_staff_id`] || ''),
+        name: resolvedName,
+        designation: resolvedDesig,
+        unit: resolvedUnit,
+        email: samePerson ? s4.email : (saved[`${slotKey}_email`] || '')
+      };
+    }
   }
 
-  let member1Desig = saved?.member1_designation;
-  if (!member1Desig || options.resetToTender) {
-    member1Desig = committeeDoc?.member2_staff_id?.designation || await lookupStaffDesignation(member1Name);
-  }
-
-  let member2Desig = saved?.member2_designation;
-  if (!member2Desig || options.resetToTender) {
-    member2Desig = committeeDoc?.member3_staff_id?.designation || await lookupStaffDesignation(member2Name);
-  }
-
-  let member3Desig = saved?.member3_designation;
-  if (!member3Desig || options.resetToTender) {
-    member3Desig = committeeDoc?.member4_staff_id?.designation || await lookupStaffDesignation(member3Name);
-  }
+  const chairmanName = mergedSlots.chairman.name;
+  const chairmanDesig = mergedSlots.chairman.designation;
+  const chairmanUnit = mergedSlots.chairman.unit;
+  const member1Name = mergedSlots.member1.name;
+  const member1Desig = mergedSlots.member1.designation;
+  const member1Unit = mergedSlots.member1.unit;
+  const member2Name = mergedSlots.member2.name;
+  const member2Desig = mergedSlots.member2.designation;
+  const member2Unit = mergedSlots.member2.unit;
+  const member3Name = mergedSlots.member3.name;
+  const member3Desig = mergedSlots.member3.designation;
+  const member3Unit = mergedSlots.member3.unit;
 
   // Tender raw dates
   const bidStartDate = tender.bid_start_date || null;
@@ -185,14 +260,33 @@ async function getMergedLetterData(tenderId, options = {}) {
   const bidClosingDate = tender.bid_closing_date || null;
   const fileSentToTecDate = tender.file_sent_to_tec_date || null;
 
+  // Letter-level tender field overrides (saved only on BecLetter, never modifying Record)
+  const effectiveTenderNumber = (!options.resetToTender && saved?.tender_number !== undefined && saved?.tender_number !== null && saved?.tender_number !== '')
+    ? saved.tender_number
+    : (tender.tender_number || '');
+
+  const effectiveTenderDescription = (!options.resetToTender && saved?.tender_description !== undefined && saved?.tender_description !== null)
+    ? saved.tender_description
+    : (tender.description || '');
+
   // Paper Notice Date: defaults to bid_start_date
   const paperNoticeDate = (saved?.paper_notice_date && !options.resetToTender)
     ? saved.paper_notice_date
     : (tender.paper_notice_date || bidStartDate || null);
 
+  const bidCallingVariant = (!options.resetToTender && saved?.bid_calling_variant === 'emailed')
+    ? 'emailed'
+    : 'paper';
+
+  const emailedDate = (!options.resetToTender && saved?.emailed_date)
+    ? saved.emailed_date
+    : (bidStartDate || null);
+
   // Effective bid closing/opening date:
-  // If bid_closing_date is not set, use bid_open_date as fallback
-  const effectiveClosingDate = bidClosingDate || bidOpenDate || null;
+  // Prefer letter override if saved, else tender's bid_closing_date, else bid_open_date fallback
+  const effectiveClosingDate = (saved?.bid_closing_date && !options.resetToTender)
+    ? saved.bid_closing_date
+    : (bidClosingDate || bidOpenDate || null);
 
   // Report Due Date calculation:
   // Rule: closing date + 14 days, or file sent to tec + 14 days, or open date + 14 days, or today + 14 days
@@ -224,7 +318,7 @@ async function getMergedLetterData(tenderId, options = {}) {
     ? saved.subject_line1
     : 'Appointment of Bid Evaluation Committee';
 
-  const defaultSubj2 = `Tender for ${tender.description || ''}`;
+  const defaultSubj2 = `Tender for ${effectiveTenderDescription || ''}`;
   const subjectLine2 = (saved?.subject_line2 !== undefined && !options.resetToTender)
     ? saved.subject_line2
     : defaultSubj2;
@@ -239,8 +333,8 @@ async function getMergedLetterData(tenderId, options = {}) {
 
   return {
     tenderId: tender._id.toString(),
-    tenderNumber: tender.tender_number || '',
-    tenderDescription: tender.description || '',
+    tenderNumber: effectiveTenderNumber,
+    tenderDescription: effectiveTenderDescription,
     unitName: tender.relevant_to || '',
     category: tender.category || '',
     hasCommittee,
@@ -263,18 +357,36 @@ async function getMergedLetterData(tenderId, options = {}) {
     bodyParagraphs,
     chairmanName: chairmanName.trim(),
     chairmanDesignation: (chairmanDesig || '').trim(),
+    chairmanUnit: (chairmanUnit || '').trim(),
+    chairmanEmail: mergedSlots.chairman.email || '',
+    chairmanStaffId: mergedSlots.chairman.staffId || '',
     member1Name: member1Name.trim(),
     member1Designation: (member1Desig || '').trim(),
+    member1Unit: (member1Unit || '').trim(),
+    member1Email: mergedSlots.member1.email || '',
+    member1StaffId: mergedSlots.member1.staffId || '',
     member2Name: member2Name.trim(),
     member2Designation: (member2Desig || '').trim(),
+    member2Unit: (member2Unit || '').trim(),
+    member2Email: mergedSlots.member2.email || '',
+    member2StaffId: mergedSlots.member2.staffId || '',
     member3Name: member3Name.trim(),
     member3Designation: (member3Desig || '').trim(),
+    member3Unit: (member3Unit || '').trim(),
+    member3Email: mergedSlots.member3.email || '',
+    member3StaffId: mergedSlots.member3.staffId || '',
+    section4Bec,
+    becOverridden: Array.from(overriddenSet),
     paperNoticeDate: paperNoticeDate,
     paperNoticeDateFormatted: formatDotDate(paperNoticeDate),
+    emailedDate: emailedDate,
+    emailedDateFormatted: formatDotDate(emailedDate),
+    bidCallingVariant,
     closingTime: (saved?.closing_time && !options.resetToTender) ? saved.closing_time : becConfig.defaultClosingTime,
     bidClosingDate: effectiveClosingDate,
     bidClosingDateFormatted: formatDotDate(effectiveClosingDate),
-    closingWeekday: getWeekday(effectiveClosingDate),
+    closingDay: (!options.resetToTender && saved?.closing_day) ? saved.closing_day : getWeekday(effectiveClosingDate),
+    closingWeekday: (!options.resetToTender && saved?.closing_day) ? saved.closing_day : getWeekday(effectiveClosingDate),
     reportDueDate: reportDueDate,
     reportDueDateFormatted: formatDotDate(reportDueDate),
     signatoryName: (saved?.signatory_name && !options.resetToTender) ? saved.signatory_name : becConfig.defaultSignatoryName,
@@ -330,7 +442,14 @@ exports.saveBecLetter = async (req, res, next) => {
       return res.status(404).json({ message: 'Tender not found' });
     }
 
+    const canonicalRole = normalizeRole(req.user?.role);
+    const isClerk = ['clerk1', 'clerk2', 'clerk3'].includes(canonicalRole);
+    const existingLetter = await BecLetter.findOne({ tender_id: id }).lean();
+
     const {
+      tenderNumber,
+      tenderDescription,
+      bidClosingDate,
       letterDate,
       referenceNo,
       subjectLine1,
@@ -340,14 +459,30 @@ exports.saveBecLetter = async (req, res, next) => {
       bodyParagraphs,
       chairmanName,
       chairmanDesignation,
+      chairmanUnit,
+      chairmanEmail,
+      chairmanStaffId,
       member1Name,
       member1Designation,
+      member1Unit,
+      member1Email,
+      member1StaffId,
       member2Name,
       member2Designation,
+      member2Unit,
+      member2Email,
+      member2StaffId,
       member3Name,
       member3Designation,
+      member3Unit,
+      member3Email,
+      member3StaffId,
+      becOverridden,
       paperNoticeDate,
+      emailedDate,
+      bidCallingVariant,
       closingTime,
+      closingDay,
       reportDueDate,
       signatoryName,
       signatoryTitle,
@@ -362,7 +497,34 @@ exports.saveBecLetter = async (req, res, next) => {
       return res.status(400).json({ message: 'BEC Chairman is required.' });
     }
 
-    if (!tender.tender_number) {
+    let resolvedTenderNumber = existingLetter?.tender_number || tender.tender_number;
+    let resolvedTenderDescription = existingLetter?.tender_description;
+    let parsedBidClosingDate = null;
+
+    if (isClerk) {
+      if (tenderNumber !== undefined) {
+        const trimmedNo = String(tenderNumber).trim();
+        if (!trimmedNo) {
+          return res.status(400).json({ message: 'Tender Number is required.' });
+        }
+        resolvedTenderNumber = trimmedNo;
+      }
+      if (tenderDescription !== undefined) {
+        resolvedTenderDescription = String(tenderDescription).trim();
+      }
+      if (bidClosingDate !== undefined) {
+        const rawClosing = bidClosingDate ? String(bidClosingDate).trim() : '';
+        if (!rawClosing) {
+          return res.status(400).json({ message: 'Bid Closing Date is required.' });
+        }
+        parsedBidClosingDate = new Date(rawClosing);
+        if (isNaN(parsedBidClosingDate.getTime())) {
+          return res.status(400).json({ message: 'Invalid Bid Closing Date.' });
+        }
+      }
+    }
+
+    if (!resolvedTenderNumber) {
       return res.status(400).json({ message: 'Tender Number is required.' });
     }
 
@@ -377,14 +539,22 @@ exports.saveBecLetter = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid Paper Notice Date.' });
     }
 
+    let parsedEmailedDate = emailedDate ? new Date(emailedDate) : null;
+    if (emailedDate && isNaN(parsedEmailedDate.getTime())) {
+      return res.status(400).json({ message: 'Invalid Letters Emailed Date.' });
+    }
+
+    const resolvedVariant = bidCallingVariant === 'emailed' ? 'emailed' : 'paper';
+
     let parsedReportDueDate = reportDueDate ? new Date(reportDueDate) : null;
     if (reportDueDate && isNaN(parsedReportDueDate.getTime())) {
       return res.status(400).json({ message: 'Invalid Report Due Date.' });
     }
 
-    // If reportDueDate provided and tender has bidClosingDate, ensure logical date order
-    if (parsedReportDueDate && tender.bid_closing_date) {
-      const closingD = new Date(tender.bid_closing_date);
+    // If reportDueDate provided and effective bidClosingDate exists, ensure logical date order
+    const effectiveClosingForValidation = parsedBidClosingDate || existingLetter?.bid_closing_date || tender.bid_closing_date;
+    if (parsedReportDueDate && effectiveClosingForValidation) {
+      const closingD = new Date(effectiveClosingForValidation);
       // Strip hours for date-only comparison
       closingD.setHours(0, 0, 0, 0);
       const dueD = new Date(parsedReportDueDate);
@@ -421,12 +591,16 @@ exports.saveBecLetter = async (req, res, next) => {
             message: `Paragraph ${i + 1} exceeds maximum length of 2000 characters.`
           });
         }
+        const validSpaceAfter = ['none', 'small', 'normal', 'large'].includes(p.spaceAfter)
+          ? p.spaceAfter
+          : 'normal';
         validatedParagraphs.push({
           id: p.id ? String(p.id) : `p_${Date.now()}_${i}`,
           text: sanitizedText,
           bold: Boolean(p.bold),
           underline: Boolean(p.underline),
-          type: pType
+          type: pType,
+          spaceAfter: validSpaceAfter
         });
       }
     }
@@ -436,19 +610,37 @@ exports.saveBecLetter = async (req, res, next) => {
       letter_date: parsedLetterDate,
       reference_no: (referenceNo || becConfig.defaultReferenceNo).trim(),
       subject_line1: (subjectLine1 || 'Appointment of Bid Evaluation Committee').trim(),
-      subject_line2: subjectLine2 !== undefined ? String(subjectLine2).trim() : `Tender for ${tender.description || ''}`,
+      subject_line2: subjectLine2 !== undefined
+        ? String(subjectLine2).trim()
+        : `Tender for ${resolvedTenderDescription !== undefined ? resolvedTenderDescription : (tender.description || '')}`,
       copy_to_text: copyToText !== undefined ? String(copyToText).trim() : '',
       show_members_block: showMembersBlock !== undefined ? Boolean(showMembersBlock) : true,
       chairman_name: effectiveChairman,
       chairman_designation: (chairmanDesignation || '').trim(),
-      member1_name: (member1Name || tender.tec_member1 || '').trim(),
+      chairman_unit: (chairmanUnit || '').trim(),
+      chairman_email: (chairmanEmail || '').trim(),
+      chairman_staff_id: (chairmanStaffId || '').trim(),
+      member1_name: (member1Name !== undefined ? member1Name : (tender.tec_member1 || '')).trim(),
       member1_designation: (member1Designation || '').trim(),
-      member2_name: (member2Name || tender.tec_member2 || '').trim(),
+      member1_unit: (member1Unit || '').trim(),
+      member1_email: (member1Email || '').trim(),
+      member1_staff_id: (member1StaffId || '').trim(),
+      member2_name: (member2Name !== undefined ? member2Name : (tender.tec_member2 || '')).trim(),
       member2_designation: (member2Designation || '').trim(),
-      member3_name: (member3Name || tender.tec_member3 || '').trim(),
+      member2_unit: (member2Unit || '').trim(),
+      member2_email: (member2Email || '').trim(),
+      member2_staff_id: (member2StaffId || '').trim(),
+      member3_name: (member3Name !== undefined ? member3Name : (tender.tec_member3 || '')).trim(),
       member3_designation: (member3Designation || '').trim(),
+      member3_unit: (member3Unit || '').trim(),
+      member3_email: (member3Email || '').trim(),
+      member3_staff_id: (member3StaffId || '').trim(),
+      has_bec_sync_tracking: true,
       paper_notice_date: parsedPaperNoticeDate || tender.bid_start_date || null,
+      emailed_date: parsedEmailedDate || null,
+      bid_calling_variant: resolvedVariant,
       closing_time: (closingTime || becConfig.defaultClosingTime).trim(),
+      closing_day: closingDay !== undefined ? String(closingDay).trim() : (existingLetter?.closing_day || ''),
       report_due_date: parsedReportDueDate,
       signatory_name: (signatoryName || becConfig.defaultSignatoryName).trim(),
       signatory_title: (signatoryTitle || becConfig.defaultSignatoryTitle).trim(),
@@ -457,6 +649,28 @@ exports.saveBecLetter = async (req, res, next) => {
       generated_by: req.user?.email || req.user?.name || 'Clerk 1',
       generated_at: new Date()
     };
+
+    if (isClerk) {
+      if (tenderNumber !== undefined) {
+        updateDoc.tender_number = resolvedTenderNumber;
+      }
+      if (tenderDescription !== undefined) {
+        updateDoc.tender_description = resolvedTenderDescription;
+      }
+      if (parsedBidClosingDate) {
+        updateDoc.bid_closing_date = parsedBidClosingDate;
+      }
+    }
+
+    if (Array.isArray(becOverridden)) {
+      updateDoc.overridden_fields = becOverridden
+        .map(v => String(v || '').trim())
+        .filter(Boolean);
+    } else if (existingLetter && Array.isArray(existingLetter.overridden_fields)) {
+      updateDoc.overridden_fields = existingLetter.overridden_fields;
+    } else {
+      updateDoc.overridden_fields = [];
+    }
 
     if (validatedParagraphs !== undefined) {
       updateDoc.body_paragraphs = validatedParagraphs;
@@ -476,7 +690,7 @@ exports.saveBecLetter = async (req, res, next) => {
     await AuditLog.create({
       user: req.user?.name || req.user?.email || 'System',
       type: 'save',
-      message: `Saved BEC Appointment Letter for Tender ${tender.tender_number}`
+      message: `Saved BEC Appointment Letter for Tender ${resolvedTenderNumber}`
     }, req).catch(err => console.error('AuditLog error:', err.message));
 
     const merged = await getMergedLetterData(tender._id);
@@ -490,13 +704,14 @@ exports.saveBecLetter = async (req, res, next) => {
 };
 
 /**
- * GET /api/tenders/:id/bec-letter/download?format=pdf|docx
- * Generates and downloads the BEC letter in PDF or Word
+ * GET / POST /api/tenders/:id/bec-letter/download?format=pdf|docx
+ * Generates and downloads the BEC letter in PDF or Word.
+ * Supports unsaved form state via POST body, or saved/tender state via GET.
  */
 exports.downloadBecLetter = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const format = (req.query.format || 'pdf').toLowerCase();
+    const format = String(req.query.format || req.body?.format || 'pdf').toLowerCase();
 
     if (!['pdf', 'docx'].includes(format)) {
       return res.status(400).json({ message: 'Invalid format. Allowed formats: pdf, docx' });
@@ -506,9 +721,92 @@ exports.downloadBecLetter = async (req, res, next) => {
       return res.status(404).json({ message: 'Tender not found' });
     }
 
-    const letterData = await getMergedLetterData(id);
+    let letterData = await getMergedLetterData(id);
     if (!letterData) {
       return res.status(404).json({ message: 'Tender not found' });
+    }
+
+    if (req.method === 'POST' && req.body && typeof req.body === 'object') {
+      const canonicalRole = normalizeRole(req.user?.role);
+      const isClerk = ['clerk1', 'clerk2', 'clerk3'].includes(canonicalRole);
+      const b = req.body;
+
+      let effectiveTenderNumber = letterData.tenderNumber;
+      let effectiveTenderDescription = letterData.tenderDescription;
+      let effectiveBidClosingDate = letterData.bidClosingDate;
+
+      if (isClerk) {
+        if (b.tenderNumber !== undefined) {
+          const trimmedNo = String(b.tenderNumber).trim();
+          if (!trimmedNo) {
+            return res.status(400).json({ message: 'Tender Number is required.' });
+          }
+          effectiveTenderNumber = trimmedNo;
+        }
+        if (b.tenderDescription !== undefined) {
+          effectiveTenderDescription = String(b.tenderDescription).trim();
+        }
+        if (b.bidClosingDate !== undefined) {
+          const rawClosing = b.bidClosingDate ? String(b.bidClosingDate).trim() : '';
+          if (!rawClosing) {
+            return res.status(400).json({ message: 'Bid Closing Date is required.' });
+          }
+          const parsedClosing = new Date(rawClosing);
+          if (isNaN(parsedClosing.getTime())) {
+            return res.status(400).json({ message: 'Invalid Bid Closing Date.' });
+          }
+          effectiveBidClosingDate = rawClosing;
+        }
+      }
+
+      const nextLetterDate = b.letterDate !== undefined ? b.letterDate : letterData.letterDate;
+      const nextPaperNoticeDate = b.paperNoticeDate !== undefined ? b.paperNoticeDate : letterData.paperNoticeDate;
+      const nextEmailedDate = b.emailedDate !== undefined ? b.emailedDate : letterData.emailedDate;
+      const nextVariant = b.bidCallingVariant === 'emailed' ? 'emailed' : (b.bidCallingVariant === 'paper' ? 'paper' : letterData.bidCallingVariant);
+      const nextReportDueDate = b.reportDueDate !== undefined ? b.reportDueDate : letterData.reportDueDate;
+
+      letterData = {
+        ...letterData,
+        tenderNumber: effectiveTenderNumber,
+        tenderDescription: effectiveTenderDescription,
+        bidClosingDate: effectiveBidClosingDate,
+        bidClosingDateFormatted: formatDotDate(effectiveBidClosingDate),
+        closingDay: b.closingDay !== undefined ? String(b.closingDay).trim() : (b.closingWeekday !== undefined ? String(b.closingWeekday).trim() : letterData.closingDay),
+        closingWeekday: b.closingDay !== undefined ? String(b.closingDay).trim() : (b.closingWeekday !== undefined ? String(b.closingWeekday).trim() : letterData.closingWeekday),
+        letterDate: nextLetterDate,
+        letterDateLong: formatLongDate(nextLetterDate),
+        referenceNo: b.referenceNo !== undefined ? String(b.referenceNo).trim() : letterData.referenceNo,
+        subjectLine1: b.subjectLine1 !== undefined ? String(b.subjectLine1).trim() : letterData.subjectLine1,
+        subjectLine2: b.subjectLine2 !== undefined ? String(b.subjectLine2).trim() : letterData.subjectLine2,
+        copyToText: b.copyToText !== undefined ? String(b.copyToText).trim() : letterData.copyToText,
+        showMembersBlock: b.showMembersBlock !== undefined ? Boolean(b.showMembersBlock) : letterData.showMembersBlock,
+        bodyParagraphs: Array.isArray(b.bodyParagraphs) ? b.bodyParagraphs : letterData.bodyParagraphs,
+        chairmanName: b.chairmanName !== undefined ? String(b.chairmanName).trim() : letterData.chairmanName,
+        chairmanDesignation: b.chairmanDesignation !== undefined ? String(b.chairmanDesignation).trim() : letterData.chairmanDesignation,
+        chairmanUnit: b.chairmanUnit !== undefined ? String(b.chairmanUnit).trim() : letterData.chairmanUnit,
+        member1Name: b.member1Name !== undefined ? String(b.member1Name).trim() : letterData.member1Name,
+        member1Designation: b.member1Designation !== undefined ? String(b.member1Designation).trim() : letterData.member1Designation,
+        member1Unit: b.member1Unit !== undefined ? String(b.member1Unit).trim() : letterData.member1Unit,
+        member2Name: b.member2Name !== undefined ? String(b.member2Name).trim() : letterData.member2Name,
+        member2Designation: b.member2Designation !== undefined ? String(b.member2Designation).trim() : letterData.member2Designation,
+        member2Unit: b.member2Unit !== undefined ? String(b.member2Unit).trim() : letterData.member2Unit,
+        member3Name: b.member3Name !== undefined ? String(b.member3Name).trim() : letterData.member3Name,
+        member3Designation: b.member3Designation !== undefined ? String(b.member3Designation).trim() : letterData.member3Designation,
+        member3Unit: b.member3Unit !== undefined ? String(b.member3Unit).trim() : letterData.member3Unit,
+        paperNoticeDate: nextPaperNoticeDate,
+        paperNoticeDateFormatted: formatDotDate(nextPaperNoticeDate),
+        emailedDate: nextEmailedDate,
+        emailedDateFormatted: formatDotDate(nextEmailedDate),
+        bidCallingVariant: nextVariant,
+        closingTime: b.closingTime !== undefined ? String(b.closingTime).trim() : letterData.closingTime,
+        reportDueDate: nextReportDueDate,
+        reportDueDateFormatted: formatDotDate(nextReportDueDate),
+        signatoryName: b.signatoryName !== undefined ? String(b.signatoryName).trim() : letterData.signatoryName,
+        signatoryTitle: b.signatoryTitle !== undefined ? String(b.signatoryTitle).trim() : letterData.signatoryTitle,
+        signatoryOffice: b.signatoryOffice !== undefined ? String(b.signatoryOffice).trim() : letterData.signatoryOffice,
+        footerRef: b.footerRef !== undefined ? String(b.footerRef).trim() : letterData.footerRef,
+        officeAddress: Array.isArray(b.officeAddress) && b.officeAddress.length > 0 ? b.officeAddress : letterData.officeAddress
+      };
     }
 
     const sanitizedTenderNum = (letterData.tenderNumber || 'Tender').replace(/[\/\\:]/g, '-');

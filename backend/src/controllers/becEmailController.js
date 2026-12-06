@@ -48,10 +48,11 @@ exports.resendBecEmails = async (req, res, next) => {
 
     const committeeData = {
       committeeNumber: committeeNumber || '',
-      chairman: tender.tec_chairman || committeeDoc?.member1 || '',
-      member1: tender.tec_member1 || committeeDoc?.member2 || '',
-      member2: tender.tec_member2 || committeeDoc?.member3 || '',
-      member3: tender.tec_member3 || committeeDoc?.member4 || ''
+      chairman: tender.tec_chairman || tender.bec?.chairman?.name || committeeDoc?.member1 || '',
+      member1: tender.tec_member1 || tender.bec?.member1?.name || committeeDoc?.member2 || '',
+      member2: tender.tec_member2 || tender.bec?.member2?.name || committeeDoc?.member3 || '',
+      member3: tender.tec_member3 || tender.bec?.member3?.name || committeeDoc?.member4 || '',
+      becSlots: tender.bec || null
     };
 
     let onlySlots = null;

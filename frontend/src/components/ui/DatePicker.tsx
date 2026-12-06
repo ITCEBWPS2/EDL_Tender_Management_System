@@ -14,6 +14,9 @@ export interface DatePickerProps {
   error?: string;
   value?: string; // Standard format: YYYY-MM-DD (ISO)
   onChange?: (e: { target: { name?: string; value: string } }) => void;
+  onBlur?: () => void;
+  onValidityChange?: (isValid: boolean) => void;
+  openOnClick?: boolean;
   name?: string;
   id?: string;
   disabled?: boolean;
@@ -29,6 +32,9 @@ export function DatePicker({
   error,
   value,
   onChange,
+  onBlur,
+  onValidityChange,
+  openOnClick = true,
   name,
   id,
   disabled = false,
@@ -53,6 +59,8 @@ export function DatePicker({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
+  const onValidityChangeRef = useRef(onValidityChange);
+  onValidityChangeRef.current = onValidityChange;
   const [popupStyle, setPopupStyle] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
 
   const updatePosition = useCallback(() => {
@@ -85,6 +93,7 @@ export function DatePicker({
       }
     }
     setLocalInputError(null);
+    onValidityChangeRef.current?.(true);
   }, [value]);
 
   // Click outside & Escape to close calendar popup, plus scroll/resize repositioning
@@ -154,6 +163,7 @@ export function DatePicker({
 
     if (!clean.trim()) {
       setLocalInputError(null);
+      onValidityChangeRef.current?.(true);
       triggerChange('');
       return;
     }
@@ -167,10 +177,12 @@ export function DatePicker({
 
       if (!isValidDate(d, m, y)) {
         setLocalInputError('Invalid date (dd/mm/yyyy)');
+        onValidityChangeRef.current?.(false);
         return;
       }
 
       setLocalInputError(null);
+      onValidityChangeRef.current?.(true);
       const iso = displayToIsoDate(clean);
       if (iso) {
         triggerChange(iso);
@@ -179,17 +191,22 @@ export function DatePicker({
       }
     } else {
       setLocalInputError(null);
+      onValidityChangeRef.current?.(false);
     }
   };
 
   const handleBlur = () => {
     if (!displayText) {
       setLocalInputError(null);
+      onValidityChangeRef.current?.(true);
+      onBlur?.();
       return;
     }
     const match = displayText.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
     if (!match) {
       setLocalInputError('Please enter a complete date (dd/mm/yyyy)');
+      onValidityChangeRef.current?.(false);
+      onBlur?.();
       return;
     }
     const d = parseInt(match[1], 10);
@@ -197,14 +214,17 @@ export function DatePicker({
     const y = parseInt(match[3], 10);
     if (!isValidDate(d, m, y)) {
       setLocalInputError('Invalid date (e.g. 31/02/2026)');
+      onValidityChangeRef.current?.(false);
     } else {
       setLocalInputError(null);
+      onValidityChangeRef.current?.(true);
       // Format with leading zeroes
       const normalizedDisplay = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
       setDisplayText(normalizedDisplay);
       const iso = displayToIsoDate(normalizedDisplay);
       if (iso) triggerChange(iso);
     }
+    onBlur?.();
   };
 
   // Calendar click handlers
@@ -214,6 +234,7 @@ export function DatePicker({
     const display = isoToDisplayDate(iso);
     setDisplayText(display);
     setLocalInputError(null);
+    onValidityChangeRef.current?.(true);
     triggerChange(iso);
     setIsOpen(false);
   };
@@ -222,6 +243,7 @@ export function DatePicker({
     e.stopPropagation();
     setDisplayText('');
     setLocalInputError(null);
+    onValidityChangeRef.current?.(true);
     triggerChange('');
   };
 
@@ -253,6 +275,7 @@ export function DatePicker({
     setViewMonth(today.getMonth());
     setViewYear(today.getFullYear());
     setLocalInputError(null);
+    onValidityChangeRef.current?.(true);
     triggerChange(iso);
     setIsOpen(false);
   };
@@ -304,6 +327,9 @@ export function DatePicker({
           placeholder={placeholder}
           value={displayText}
           onChange={handleInputChange}
+          onClick={() => {
+            if (!disabled && openOnClick) setIsOpen(true);
+          }}
           onBlur={handleBlur}
           maxLength={10}
           autoComplete="off"

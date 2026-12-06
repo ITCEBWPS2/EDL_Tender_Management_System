@@ -1,13 +1,48 @@
 const PDFDocument = require('pdfkit');
 const layout = require('../config/becLetterConfig');
+const { formatBecMember } = require('./becMemberFormatter');
+const { formatClosingTimeForVariant } = require('./becBidParagraph');
+
+/**
+ * Parses a Date object or ISO string without timezone shifting for date-only (YYYY-MM-DD) values.
+ */
+function parseCalendarDate(dateVal) {
+  if (!dateVal) return null;
+  if (typeof dateVal === 'string') {
+    const trimmed = dateVal.trim();
+    const dateOnlyMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.0+)?Z?)?$/);
+    if (dateOnlyMatch) {
+      const y = parseInt(dateOnlyMatch[1], 10);
+      const m = parseInt(dateOnlyMatch[2], 10);
+      const d = parseInt(dateOnlyMatch[3], 10);
+      return new Date(y, m - 1, d);
+    }
+    const parsed = new Date(trimmed);
+    return isNaN(parsed.getTime()) ? null : parsed;
+  }
+  if (dateVal instanceof Date) {
+    if (isNaN(dateVal.getTime())) return null;
+    if (
+      dateVal.getUTCHours() === 0 &&
+      dateVal.getUTCMinutes() === 0 &&
+      dateVal.getUTCSeconds() === 0 &&
+      dateVal.getUTCMilliseconds() === 0
+    ) {
+      return new Date(dateVal.getUTCFullYear(), dateVal.getUTCMonth(), dateVal.getUTCDate());
+    }
+    return dateVal;
+  }
+  const parsed = new Date(dateVal);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
 
 /**
  * Formats a Date object or ISO string to e.g. "September 30, 2026"
  */
 function formatLongDate(dateVal) {
   if (!dateVal) return '';
-  const d = new Date(dateVal);
-  if (isNaN(d.getTime())) return String(dateVal);
+  const d = parseCalendarDate(dateVal);
+  if (!d) return String(dateVal);
   const months = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
@@ -20,8 +55,8 @@ function formatLongDate(dateVal) {
  */
 function formatDotDate(dateVal) {
   if (!dateVal) return '';
-  const d = new Date(dateVal);
-  if (isNaN(d.getTime())) return String(dateVal);
+  const d = parseCalendarDate(dateVal);
+  if (!d) return String(dateVal);
   const day = String(d.getDate()).padStart(2, '0');
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const year = d.getFullYear();
@@ -33,8 +68,8 @@ function formatDotDate(dateVal) {
  */
 function getWeekday(dateVal) {
   if (!dateVal) return '';
-  const d = new Date(dateVal);
-  if (isNaN(d.getTime())) return '';
+  const d = parseCalendarDate(dateVal);
+  if (!d) return '';
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   return days[d.getDay()];
 }
@@ -45,9 +80,10 @@ function getWeekday(dateVal) {
 function replacePlaceholdersInText(text, data) {
   if (!text || typeof text !== 'string') return '';
   const paperDateStr = data.paperNoticeDateFormatted || formatDotDate(data.paperNoticeDate);
+  const emailedDateStr = data.emailedDateFormatted || formatDotDate(data.emailedDate);
   const closingDateStr = data.bidClosingDateFormatted || formatDotDate(data.bidClosingDate);
-  const closingTimeStr = data.closingTime ? String(data.closingTime).trim() : layout.defaultClosingTime;
-  const closingDayStr = data.closingWeekday || getWeekday(data.bidClosingDate);
+  const closingTimeStr = formatClosingTimeForVariant(data.closingTime, data.bidCallingVariant);
+  const closingDayStr = data.closingDay || data.closingWeekday || getWeekday(data.bidClosingDate);
   const reportDueDateStr = data.reportDueDateFormatted || formatDotDate(data.reportDueDate);
 
   let res = text;
@@ -73,6 +109,12 @@ function replacePlaceholdersInText(text, data) {
     res = res.replace(/on or before \{reportDueDate\}\./gi, '');
   }
 
+  const formattedChairman = formatBecMember({
+    name: data.chairmanName,
+    designation: data.chairmanDesignation,
+    unit: data.chairmanUnit
+  });
+
   // 3. Normal replacements
   res = res
     .replace(/\{tenderNumber\}/g, data.tenderNumber || '')
@@ -81,9 +123,12 @@ function replacePlaceholdersInText(text, data) {
     .replace(/\{closingTime\}/g, closingTimeStr || '')
     .replace(/\{closingDay\}/g, closingDayStr || '')
     .replace(/\{paperNoticeDate\}/g, paperDateStr || '')
+    .replace(/\{emailedDate\}/g, emailedDateStr || '')
     .replace(/\{reportDueDate\}/g, reportDueDateStr || '')
+    .replace(/\{chairman\}/g, formattedChairman)
     .replace(/\{chairmanName\}/g, data.chairmanName || '')
     .replace(/\{chairmanDesignation\}/g, data.chairmanDesignation || '')
+    .replace(/\{chairmanUnit\}/g, data.chairmanUnit || '')
     .replace(/\{unitName\}/g, data.unitName || '');
 
   // 4. Remove unparsed curly placeholders
@@ -99,28 +144,22 @@ function replacePlaceholdersInText(text, data) {
 }
 
 /**
- * Filter and extract active committee members without empty strings or dangling dashes
+ * Filter and extract active committee members formatted as "Name - Designation (Unit)"
  */
 function getNormalizedMembers(data) {
-  const members = [];
-  const m1Name = (data.member1Name || '').trim();
-  const m1Desig = (data.member1Designation || '').trim();
-  if (m1Name || m1Desig) {
-    members.push({ name: m1Name, desig: m1Desig });
-  }
-
-  const m2Name = (data.member2Name || '').trim();
-  const m2Desig = (data.member2Designation || '').trim();
-  if (m2Name || m2Desig) {
-    members.push({ name: m2Name, desig: m2Desig });
-  }
-
-  const m3Name = (data.member3Name || '').trim();
-  const m3Desig = (data.member3Designation || '').trim();
-  if (m3Name || m3Desig) {
-    members.push({ name: m3Name, desig: m3Desig });
-  }
-  return members;
+  const rawSlots = [
+    { name: (data.member1Name || '').trim(), designation: (data.member1Designation || '').trim(), unit: (data.member1Unit || '').trim() },
+    { name: (data.member2Name || '').trim(), designation: (data.member2Designation || '').trim(), unit: (data.member2Unit || '').trim() },
+    { name: (data.member3Name || '').trim(), designation: (data.member3Designation || '').trim(), unit: (data.member3Unit || '').trim() }
+  ];
+  return rawSlots
+    .filter(m => Boolean(m.name))
+    .map(m => ({
+      name: m.name,
+      desig: m.designation,
+      unit: m.unit,
+      formatted: formatBecMember(m)
+    }));
 }
 
 /**
@@ -162,12 +201,14 @@ function renderLetterContent(doc, data, params) {
 
   doc.y += pSpacing * 0.9;
 
-  // 4. Chairman Name & Designation (skip empty lines)
-  if (data.chairmanName && data.chairmanName.trim()) {
-    doc.font(fontRegular).text(data.chairmanName.trim(), left, doc.y, { lineGap: 1.5, width: contentWidth });
-  }
-  if (data.chairmanDesignation && data.chairmanDesignation.trim()) {
-    doc.font(fontRegular).text(data.chairmanDesignation.trim(), left, doc.y, { lineGap: 1.5, width: contentWidth });
+  // 4. Chairman block ("Name - Designation (Unit)")
+  const chairmanFormatted = formatBecMember({
+    name: data.chairmanName,
+    designation: data.chairmanDesignation,
+    unit: data.chairmanUnit
+  });
+  if (chairmanFormatted) {
+    doc.font(fontRegular).text(chairmanFormatted, left, doc.y, { lineGap: 1.5, width: contentWidth });
   }
 
   doc.y += pSpacing * 1.0;
@@ -198,15 +239,22 @@ function renderLetterContent(doc, data, params) {
     : null;
 
   if (bodyParagraphs) {
+    const memberIndent = 24;
+    const spaceMap = layout.spacing?.spaceAfterMapPt || { none: 0, small: 6, normal: 12, large: 18 };
+    const ratio = pSpacing / 12;
     bodyParagraphs.forEach(p => {
+      const blockAfter = p.spaceAfter && spaceMap[p.spaceAfter] !== undefined
+        ? spaceMap[p.spaceAfter] * ratio
+        : pSpacing;
       if (p.type === 'membersBlock') {
         if (data.showMembersBlock !== false && members.length > 0) {
           members.forEach(m => {
-            const desigPart = m.desig ? `${m.desig}   - ` : '';
-            const memberLine = `        ${desigPart}${m.name}`;
-            doc.font(fontRegular).text(memberLine, left, doc.y, { lineGap: lineGap * 0.8, width: contentWidth });
+            doc.font(fontRegular).text(m.formatted, left + memberIndent, doc.y, {
+              lineGap: 0,
+              width: contentWidth - memberIndent
+            });
           });
-          doc.y += pSpacing * 0.8;
+          doc.y += blockAfter;
         }
       } else {
         const rawText = replacePlaceholdersInText(p.text, data);
@@ -218,7 +266,7 @@ function renderLetterContent(doc, data, params) {
             underline: Boolean(p.underline),
             width: contentWidth
           });
-          doc.y += pSpacing;
+          doc.y += blockAfter;
         }
       }
     });
@@ -233,12 +281,14 @@ function renderLetterContent(doc, data, params) {
     doc.y += pSpacing;
 
     if (data.showMembersBlock !== false && members.length > 0) {
+      const memberIndent = 24;
       doc.text('The other members of the BEC are as follows:', left, doc.y, { lineGap: lineGap, width: contentWidth });
       doc.y += 4;
       members.forEach(m => {
-        const desigPart = m.desig ? `${m.desig}   - ` : '';
-        const memberLine = `        ${desigPart}${m.name}`;
-        doc.text(memberLine, left, doc.y, { lineGap: lineGap * 0.8, width: contentWidth });
+        doc.text(m.formatted, left + memberIndent, doc.y, {
+          lineGap: lineGap * 0.8,
+          width: contentWidth - memberIndent
+        });
       });
       doc.y += pSpacing;
     }
@@ -288,18 +338,22 @@ function renderLetterContent(doc, data, params) {
     doc.addPage();
   }
 
-  // 7. Signatory Block (Keep together)
-  doc.y += pSpacing * 0.6;
-  doc.font(fontRegular).text(data.signatoryName || layout.defaultSignatoryName, left, doc.y, { lineGap: 1.5, width: contentWidth });
-  doc.font(fontBold).text(data.signatoryTitle || layout.defaultSignatoryTitle, left, doc.y, { lineGap: 1.5, width: contentWidth });
-  doc.font(fontBold).text(`(${data.signatoryOffice || layout.defaultSignatoryOffice})`, left, doc.y, { lineGap: 1.5, width: contentWidth });
+  // 7. Signatory Block (36pt / 24pt space above for signature, tight lines)
+  const sigGap = params.signatureBeforePt ?? layout.spacing?.signatureBeforePt ?? 36;
+  const refGap = params.footerRefBeforePt ?? layout.spacing?.footerRefBeforePt ?? 12;
+  const copyGap = params.copyToBeforePt ?? layout.spacing?.copyToBeforePt ?? 12;
 
-  doc.y += pSpacing * 0.9;
+  doc.y += sigGap;
+  doc.font(fontRegular).text(data.signatoryName || layout.defaultSignatoryName, left, doc.y, { lineGap: 0, width: contentWidth });
+  doc.font(fontBold).text(data.signatoryTitle || layout.defaultSignatoryTitle, left, doc.y, { lineGap: 0, width: contentWidth });
+  doc.font(fontBold).text(`(${data.signatoryOffice || layout.defaultSignatoryOffice})`, left, doc.y, { lineGap: 0, width: contentWidth });
+
+  doc.y += refGap;
 
   // 8. Footer Reference
-  doc.font(fontRegular).text(data.footerRef || layout.defaultFooterRef, left, doc.y, { lineGap: 1.5, width: contentWidth });
+  doc.font(fontRegular).text(data.footerRef || layout.defaultFooterRef, left, doc.y, { lineGap: 0, width: contentWidth });
 
-  doc.y += pSpacing * 0.9;
+  doc.y += copyGap;
 
   // 9. Copy To Block (Keep together with members cleanly formatted)
   if (data.copyToText && data.copyToText.trim()) {
@@ -308,72 +362,53 @@ function renderLetterContent(doc, data, params) {
       doc.font(fontRegular).text(l, left, doc.y, { lineGap: 2.0, width: contentWidth });
     });
   } else if (members.length > 0) {
-    doc.font(fontRegular).text('Copy to :   ', left, doc.y, { continued: true, lineGap: 2.0, width: contentWidth });
-    const firstM = members[0];
-    const firstLine = firstM.desig ? `${firstM.name} – ${firstM.desig}` : firstM.name;
-    doc.text(firstLine, { lineGap: 2.0, width: contentWidth });
-
-    for (let i = 1; i < members.length; i++) {
+    const copyColWidth = 65;
+    const copyStartY = doc.y;
+    doc.font(fontRegular).text('Copy to :', left, copyStartY, { lineGap: 2.0, width: copyColWidth });
+    doc.y = copyStartY;
+    for (let i = 0; i < members.length; i++) {
       const m = members[i];
-      const mLine = m.desig ? `${m.name} – ${m.desig}` : m.name;
-      doc.text(`            ${mLine}`, left, doc.y, { lineGap: 2.0, width: contentWidth });
+      doc.text(m.formatted, left + copyColWidth, doc.y, {
+        lineGap: 2.0,
+        width: contentWidth - copyColWidth
+      });
     }
   }
 
-  // 10. Official Office / Company Footer Block
-  // Height reserved for footer is ~55pt.
-  // Pinned to the bottom of the page (12-15mm above the bottom edge, just above layout.margins.bottomPt).
-  const footerHeight = 55;
+  // 10. BEC Letter Contact Footer (pinned to bottom of page, full text width)
+  const footerHeight = 22;
   const bottomMargin = layout.margins.bottomPt;
   const pageHeight = layout.pageSize.heightPt;
   const footerTargetY = pageHeight - bottomMargin - footerHeight;
 
-  // If content exceeded the footer start area, add a new page for footer or let it flow
   if (doc.y > footerTargetY) {
     doc.addPage();
   }
-  doc.y = footerTargetY;
 
-  // Horizontal divider rule
-  doc.strokeColor('#64748b').lineWidth(0.5);
-  doc.moveTo(left, doc.y).lineTo(left + contentWidth, doc.y).stroke();
-  doc.strokeColor('#000000'); // reset
-  doc.y += 6;
-
-  const footerData = layout.companyFooter || {
-    line1: 'Office of the Director (Western Province South II)',
-    line2: 'Electricity Distribution Lanka (Private) Limited',
-    line3: '01st Floor, No.644, Sri Jayawardhanapura Mawatha, Ethulkotte, Sri Lanka',
-    line4: 'Tele: +94 11 288 0600 / Fax: +94 11 288 0694  |  Website: www.edl.lk',
-    line5: 'Company registration number: PV00338637'
+  const footerCfg = layout.contactFooter || {
+    tel: '(+94 11) 2880600',
+    fax: '(+94 11) 2880694',
+    email: 'director.wps2@edl.lk',
+    borderColor: '#7A1F2B'
   };
+  const borderColor = footerCfg.borderColor || '#7A1F2B';
 
-  // Footer lines centered and small (8-8.5pt)
-  doc.font(fontBold).fontSize(8.5).text(footerData.line1, left, doc.y, {
-    align: 'center',
-    width: contentWidth,
-    lineGap: 1.5
-  });
-  doc.font(fontRegular).fontSize(8).text(footerData.line2, left, doc.y, {
-    align: 'center',
-    width: contentWidth,
-    lineGap: 1.5
-  });
-  doc.text(footerData.line3, left, doc.y, {
-    align: 'center',
-    width: contentWidth,
-    lineGap: 1.5
-  });
-  doc.text(footerData.line4, left, doc.y, {
-    align: 'center',
-    width: contentWidth,
-    lineGap: 1.5
-  });
-  doc.text(footerData.line5, left, doc.y, {
-    align: 'center',
-    width: contentWidth,
-    lineGap: 1.5
-  });
+  // Top maroon horizontal line (1pt)
+  doc.strokeColor(borderColor).lineWidth(1);
+  doc.moveTo(left, footerTargetY).lineTo(left + contentWidth, footerTargetY).stroke();
+
+  // Single row of text: Tel (left), Fax (center), e-Mail (right) in Times-Roman 11pt black
+  const textY = footerTargetY + 4;
+  doc.fillColor('#000000').font(fontRegular).fontSize(layout.typography.fontSizePt || 11);
+  doc.text(`Tel: ${footerCfg.tel}`, left, textY, { width: contentWidth, align: 'left', lineBreak: false });
+  doc.text(`Fax: ${footerCfg.fax}`, left, textY, { width: contentWidth, align: 'center', lineBreak: false });
+  doc.text(`e-Mail: ${footerCfg.email}`, left, textY, { width: contentWidth, align: 'right', lineBreak: false });
+
+  // Bottom maroon horizontal line (1pt)
+  const bottomLineY = footerTargetY + 18;
+  doc.strokeColor(borderColor).lineWidth(1);
+  doc.moveTo(left, bottomLineY).lineTo(left + contentWidth, bottomLineY).stroke();
+  doc.strokeColor('#000000');
 }
 
 /**
@@ -398,20 +433,13 @@ function generateBecLetterPdf(data) {
       // Signature block (~45pt) + footerRef (~18pt) + copy-to header & lines (~16pt * lines) = ~120 - 150pt
       const spaceNeededForSig = 75 + (copyToLineCount * 16);
 
-      // Strategy for fitting on 1 page:
-      // Try parameter configurations in order:
-      // 1. Standard: 12pt, lineGap 3.6, pSpacing 7
-      // 2. Tighter spacing: 12pt, lineGap 3.0, pSpacing 5.5
-      // 3. Compact: 11.5pt, lineGap 2.8, pSpacing 4.8
-      // 4. Compact 11pt: 11pt, lineGap 2.5, pSpacing 4.2
-      // 5. Min 10.5pt: 10.5pt, lineGap 2.3, pSpacing 3.8
-      // If it still doesn't fit on 1 page with 10.5pt, let it flow to page 2 naturally with 11pt.
+      // Strategy for fitting on 1 page at 11pt (reduction order: sig 36->24, gaps 12->10):
+      const basePt = layout.typography.fontSizePt || 11;
       const paramCandidates = [
-        { fontSize: 12, lineGap: 3.6, pSpacing: 7.0, spaceNeededForSig },
-        { fontSize: 12, lineGap: 3.0, pSpacing: 5.5, spaceNeededForSig },
-        { fontSize: 11.5, lineGap: 2.8, pSpacing: 4.8, spaceNeededForSig },
-        { fontSize: 11.0, lineGap: 2.5, pSpacing: 4.2, spaceNeededForSig },
-        { fontSize: 10.5, lineGap: 2.3, pSpacing: 3.8, spaceNeededForSig }
+        { fontSize: basePt, lineGap: 1.65, pSpacing: 12.0, signatureBeforePt: 36, footerRefBeforePt: 12, copyToBeforePt: 12, spaceNeededForSig },
+        { fontSize: basePt, lineGap: 1.5, pSpacing: 12.0, signatureBeforePt: 24, footerRefBeforePt: 12, copyToBeforePt: 12, spaceNeededForSig },
+        { fontSize: basePt, lineGap: 1.2, pSpacing: 10.0, signatureBeforePt: 24, footerRefBeforePt: 10, copyToBeforePt: 10, spaceNeededForSig },
+        { fontSize: basePt, lineGap: 0.8, pSpacing: 8.0, signatureBeforePt: 20, footerRefBeforePt: 8, copyToBeforePt: 8, spaceNeededForSig }
       ];
 
       // Measure using dry-runs to pick the optimal 1-page candidate

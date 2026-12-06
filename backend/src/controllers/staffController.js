@@ -4,6 +4,7 @@ const User = require('../models/user');
 const Department = require('../models/Department');
 const AuditLog = require('../utils/auditLogger');
 const { validateEdlEmail, getEdlDomain } = require('../utils/edlEmailHelper');
+const { extractStaffUnit } = require('../utils/becMemberFormatter');
 
 const formatDepartment = (department) => {
   if (!department) return null;
@@ -49,6 +50,7 @@ const formatStaff = (staff) => {
     createdBy: staff.created_by || null,
     createdByRole: staff.created_by_role || '',
     area: staff.area || '',
+    unit: extractStaffUnit(staff),
     designation: staff.designation || '',
     department_id: departmentId,
     department: populatedDepartment

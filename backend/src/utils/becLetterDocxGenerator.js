@@ -7,9 +7,12 @@ const {
   UnderlineType,
   BorderStyle,
   PageOrientation,
-  Footer
+  Footer,
+  TabStopType
 } = require('docx');
 const layout = require('../config/becLetterConfig');
+const { formatBecMember } = require('./becMemberFormatter');
+const { formatClosingTimeForVariant } = require('./becBidParagraph');
 const { formatLongDate, formatDotDate, getWeekday } = require('./becLetterPdfGenerator');
 
 /**
@@ -18,9 +21,10 @@ const { formatLongDate, formatDotDate, getWeekday } = require('./becLetterPdfGen
 function replacePlaceholdersInText(text, data) {
   if (!text || typeof text !== 'string') return '';
   const paperDateStr = data.paperNoticeDateFormatted || formatDotDate(data.paperNoticeDate);
+  const emailedDateStr = data.emailedDateFormatted || formatDotDate(data.emailedDate);
   const closingDateStr = data.bidClosingDateFormatted || formatDotDate(data.bidClosingDate);
-  const closingTimeStr = data.closingTime ? String(data.closingTime).trim() : layout.defaultClosingTime;
-  const closingDayStr = data.closingWeekday || getWeekday(data.bidClosingDate);
+  const closingTimeStr = formatClosingTimeForVariant(data.closingTime, data.bidCallingVariant);
+  const closingDayStr = data.closingDay || data.closingWeekday || getWeekday(data.bidClosingDate);
   const reportDueDateStr = data.reportDueDateFormatted || formatDotDate(data.reportDueDate);
 
   let res = text;
@@ -46,6 +50,12 @@ function replacePlaceholdersInText(text, data) {
     res = res.replace(/on or before \{reportDueDate\}\./gi, '');
   }
 
+  const formattedChairman = formatBecMember({
+    name: data.chairmanName,
+    designation: data.chairmanDesignation,
+    unit: data.chairmanUnit
+  });
+
   // 3. Normal replacements
   res = res
     .replace(/\{tenderNumber\}/g, data.tenderNumber || '')
@@ -54,9 +64,12 @@ function replacePlaceholdersInText(text, data) {
     .replace(/\{closingTime\}/g, closingTimeStr || '')
     .replace(/\{closingDay\}/g, closingDayStr || '')
     .replace(/\{paperNoticeDate\}/g, paperDateStr || '')
+    .replace(/\{emailedDate\}/g, emailedDateStr || '')
     .replace(/\{reportDueDate\}/g, reportDueDateStr || '')
+    .replace(/\{chairman\}/g, formattedChairman)
     .replace(/\{chairmanName\}/g, data.chairmanName || '')
     .replace(/\{chairmanDesignation\}/g, data.chairmanDesignation || '')
+    .replace(/\{chairmanUnit\}/g, data.chairmanUnit || '')
     .replace(/\{unitName\}/g, data.unitName || '');
 
   // 4. Clean unparsed curly braces
@@ -72,28 +85,22 @@ function replacePlaceholdersInText(text, data) {
 }
 
 /**
- * Filter and extract active committee members
+ * Filter and extract active committee members formatted as "Name - Designation (Unit)"
  */
 function getNormalizedMembers(data) {
-  const members = [];
-  const m1Name = (data.member1Name || '').trim();
-  const m1Desig = (data.member1Designation || '').trim();
-  if (m1Name || m1Desig) {
-    members.push({ name: m1Name, desig: m1Desig });
-  }
-
-  const m2Name = (data.member2Name || '').trim();
-  const m2Desig = (data.member2Designation || '').trim();
-  if (m2Name || m2Desig) {
-    members.push({ name: m2Name, desig: m2Desig });
-  }
-
-  const m3Name = (data.member3Name || '').trim();
-  const m3Desig = (data.member3Designation || '').trim();
-  if (m3Name || m3Desig) {
-    members.push({ name: m3Name, desig: m3Desig });
-  }
-  return members;
+  const rawSlots = [
+    { name: (data.member1Name || '').trim(), designation: (data.member1Designation || '').trim(), unit: (data.member1Unit || '').trim() },
+    { name: (data.member2Name || '').trim(), designation: (data.member2Designation || '').trim(), unit: (data.member2Unit || '').trim() },
+    { name: (data.member3Name || '').trim(), designation: (data.member3Designation || '').trim(), unit: (data.member3Unit || '').trim() }
+  ];
+  return rawSlots
+    .filter(m => Boolean(m.name))
+    .map(m => ({
+      name: m.name,
+      desig: m.designation,
+      unit: m.unit,
+      formatted: formatBecMember(m)
+    }));
 }
 
 /**
@@ -104,9 +111,13 @@ function getNormalizedMembers(data) {
  */
 async function generateBecLetterDocx(data) {
   const fontName = layout.typography.fontFamily;
-  const normalSize = 22; // 11pt in half-points to comfortably guarantee 1 page
-  const lineSpacing = 240; // Single line spacing (240 in 240ths of a pt)
-  const pSpacingAfter = 60; // 3pt spacing after paragraph
+  const normalSize = layout.typography.fontSizeHalfPt || 22; // 11pt = 22 half-points
+  const lineSpacing = layout.typography.docxLineSpacing || 276; // 1.15 line height
+  const pSpacingAfter = (layout.spacing?.paragraphAfterPt ?? 12) * 20; // 12pt = 240 twips
+  const spaceMapPt = layout.spacing?.spaceAfterMapPt || { none: 0, small: 6, normal: 12, large: 18 };
+  const sigBeforeTwips = (layout.spacing?.signatureBeforePt ?? 36) * 20; // 36pt = 720 twips
+  const refBeforeTwips = (layout.spacing?.footerRefBeforePt ?? 12) * 20; // 12pt = 240 twips
+  const copyBeforeTwips = (layout.spacing?.copyToBeforePt ?? 12) * 20; // 12pt = 240 twips
 
   const officeLines = Array.isArray(data.officeAddress) && data.officeAddress.length > 0
     ? data.officeAddress.filter(l => l && String(l).trim())
@@ -160,28 +171,19 @@ async function generateBecLetterDocx(data) {
     })
   );
 
-  // 4. Chairman Name & Designation (only if provided, no dangling empty lines)
-  if (data.chairmanName && data.chairmanName.trim()) {
+  // 4. Chairman block ("Name - Designation (Unit)")
+  const chairmanFormatted = formatBecMember({
+    name: data.chairmanName,
+    designation: data.chairmanDesignation,
+    unit: data.chairmanUnit
+  });
+  if (chairmanFormatted) {
     paragraphs.push(
       new Paragraph({
-        spacing: { before: 40, after: data.chairmanDesignation && data.chairmanDesignation.trim() ? 30 : pSpacingAfter, line: lineSpacing },
+        spacing: { before: 40, after: pSpacingAfter, line: lineSpacing },
         children: [
           new TextRun({
-            text: data.chairmanName.trim(),
-            font: fontName,
-            size: normalSize
-          })
-        ]
-      })
-    );
-  }
-  if (data.chairmanDesignation && data.chairmanDesignation.trim()) {
-    paragraphs.push(
-      new Paragraph({
-        spacing: { before: 0, after: pSpacingAfter, line: lineSpacing },
-        children: [
-          new TextRun({
-            text: data.chairmanDesignation.trim(),
+            text: chairmanFormatted,
             font: fontName,
             size: normalSize
           })
@@ -199,7 +201,9 @@ async function generateBecLetterDocx(data) {
     new TextRun({ text: subjectLine1, bold: true, font: fontName, size: normalSize })
   ];
   if (subjectLine2) {
-    subjectRuns.push(new TextRun({ break: 1, text: subjectLine2, bold: true, font: fontName, size: normalSize }));
+    subjectLine2.split(/\r?\n/).forEach((line) => {
+      subjectRuns.push(new TextRun({ break: 1, text: line, bold: true, font: fontName, size: normalSize }));
+    });
   }
   subjectRuns.push(new TextRun({ break: 1, text: tenderNoLine, bold: true, font: fontName, size: normalSize }));
 
@@ -230,19 +234,24 @@ async function generateBecLetterDocx(data) {
 
   if (bodyParagraphs) {
     bodyParagraphs.forEach(p => {
+      const blockAfterTwips = (p.spaceAfter && spaceMapPt[p.spaceAfter] !== undefined
+        ? spaceMapPt[p.spaceAfter]
+        : (layout.spacing?.paragraphAfterPt ?? 12)) * 20;
       if (p.type === 'membersBlock') {
         if (data.showMembersBlock !== false && members.length > 0) {
           members.forEach((m, mIdx) => {
-            const desigPart = m.desig ? `${m.desig}   - ` : '';
-            const memberText = `${desigPart}${m.name}`;
             paragraphs.push(
               new Paragraph({
-                spacing: { before: 20, after: mIdx === members.length - 1 ? pSpacingAfter : 30, line: lineSpacing },
+                spacing: {
+                  before: 0,
+                  after: mIdx === members.length - 1 ? blockAfterTwips : 0,
+                  line: 240
+                },
                 indent: { left: 720 },
                 keepLines: true,
                 children: [
                   new TextRun({
-                    text: memberText,
+                    text: m.formatted,
                     font: fontName,
                     size: normalSize
                   })
@@ -257,7 +266,7 @@ async function generateBecLetterDocx(data) {
           paragraphs.push(
             new Paragraph({
               alignment: AlignmentType.JUSTIFIED,
-              spacing: { before: 40, after: pSpacingAfter, line: lineSpacing },
+              spacing: { before: 0, after: blockAfterTwips, line: lineSpacing },
               children: [
                 new TextRun({
                   text: rawText,
@@ -304,8 +313,6 @@ async function generateBecLetterDocx(data) {
       );
 
       members.forEach((m, mIdx) => {
-        const desigPart = m.desig ? `${m.desig}   - ` : '';
-        const memberText = `${desigPart}${m.name}`;
         paragraphs.push(
           new Paragraph({
             spacing: { before: 20, after: mIdx === members.length - 1 ? pSpacingAfter : 30, line: lineSpacing },
@@ -313,7 +320,7 @@ async function generateBecLetterDocx(data) {
             keepLines: true,
             children: [
               new TextRun({
-                text: memberText,
+                text: m.formatted,
                 font: fontName,
                 size: normalSize
               })
@@ -391,10 +398,10 @@ async function generateBecLetterDocx(data) {
     }
   }
 
-  // 7. Signatory Block (keepTogether with keepNext & keepLines)
+  // 7. Signatory Block (36pt space above for signature, tight lines)
   paragraphs.push(
     new Paragraph({
-      spacing: { before: 80, after: 20, line: lineSpacing },
+      spacing: { before: sigBeforeTwips, after: 0, line: 240 },
       keepNext: true,
       keepLines: true,
       children: [
@@ -406,7 +413,7 @@ async function generateBecLetterDocx(data) {
       ]
     }),
     new Paragraph({
-      spacing: { before: 0, after: 20, line: lineSpacing },
+      spacing: { before: 0, after: 0, line: 240 },
       keepNext: true,
       keepLines: true,
       children: [
@@ -419,7 +426,7 @@ async function generateBecLetterDocx(data) {
       ]
     }),
     new Paragraph({
-      spacing: { before: 0, after: pSpacingAfter, line: lineSpacing },
+      spacing: { before: 0, after: 0, line: 240 },
       keepNext: true,
       keepLines: true,
       children: [
@@ -433,10 +440,10 @@ async function generateBecLetterDocx(data) {
     })
   );
 
-  // 8. Footer Reference
+  // 8. Footer Reference (12pt gap above)
   paragraphs.push(
     new Paragraph({
-      spacing: { before: 40, after: pSpacingAfter, line: lineSpacing },
+      spacing: { before: refBeforeTwips, after: 0, line: 240 },
       keepNext: true,
       keepLines: true,
       children: [
@@ -449,13 +456,13 @@ async function generateBecLetterDocx(data) {
     })
   );
 
-  // 9. Copy To Block (keepLines, borderless table or tab stops no wider than 9242 twips)
+  // 9. Copy To Block (12pt gap above, tight lines)
   if (data.copyToText && data.copyToText.trim()) {
     const copyLines = data.copyToText.trim().split('\n').filter(Boolean);
     copyLines.forEach((cLine, idx) => {
       paragraphs.push(
         new Paragraph({
-          spacing: { before: idx === 0 ? 40 : 20, after: idx === copyLines.length - 1 ? 0 : 20, line: lineSpacing },
+          spacing: { before: idx === 0 ? copyBeforeTwips : 0, after: 0, line: 240 },
           keepLines: true,
           children: [
             new TextRun({
@@ -469,19 +476,19 @@ async function generateBecLetterDocx(data) {
     });
   } else if (members.length > 0) {
     const firstM = members[0];
-    const firstLine = firstM.desig ? `${firstM.name} – ${firstM.desig}` : firstM.name;
     paragraphs.push(
       new Paragraph({
-        spacing: { before: 40, after: 20, line: lineSpacing },
+        spacing: { before: copyBeforeTwips, after: 0, line: 240 },
+        indent: { left: 1080, hanging: 1080 },
         keepLines: true,
         children: [
           new TextRun({
-            text: 'Copy to :   ',
+            text: 'Copy to :\t',
             font: fontName,
             size: normalSize
           }),
           new TextRun({
-            text: firstLine,
+            text: firstM.formatted,
             font: fontName,
             size: normalSize
           })
@@ -491,15 +498,14 @@ async function generateBecLetterDocx(data) {
 
     for (let i = 1; i < members.length; i++) {
       const m = members[i];
-      const mLine = m.desig ? `${m.name} – ${m.desig}` : m.name;
       paragraphs.push(
         new Paragraph({
-          spacing: { before: 20, after: i === members.length - 1 ? 0 : 20, line: lineSpacing },
-          indent: { left: 900 },
+          spacing: { before: 0, after: 0, line: 240 },
+          indent: { left: 1080 },
           keepLines: true,
           children: [
             new TextRun({
-              text: mLine,
+              text: m.formatted,
               font: fontName,
               size: normalSize
             })
@@ -509,78 +515,44 @@ async function generateBecLetterDocx(data) {
     }
   }
 
-  // 10. Official Office / Company Footer Block defined as docx Footer
-  const footerData = layout.companyFooter || {
-    line1: 'Office of the Director (Western Province South II)',
-    line2: 'Electricity Distribution Lanka (Private) Limited',
-    line3: '01st Floor, No.644, Sri Jayawardhanapura Mawatha, Ethulkotte, Sri Lanka',
-    line4: 'Tele: +94 11 288 0600 / Fax: +94 11 288 0694  |  Website: www.edl.lk',
-    line5: 'Company registration number: PV00338637'
+  // 10. BEC Letter Contact Footer defined as real docx section Footer
+  const footerCfg = layout.contactFooter || {
+    tel: '(+94 11) 2880600',
+    fax: '(+94 11) 2880694',
+    email: 'director.wps2@edl.lk',
+    borderColor: '#7A1F2B'
   };
+  const borderHex = String(footerCfg.borderColor || '#7A1F2B').replace(/^#/, '');
+  const printableTwips = layout.margins.printableWidthTwips || 9242;
 
   const sectionFooter = new Footer({
     children: [
       new Paragraph({
-        spacing: { before: 0, after: 30, line: 240 },
+        spacing: { before: 40, after: 40, line: 240 },
         border: {
           top: {
-            color: '94A3B8',
-            space: 6,
+            color: borderHex,
+            space: 4,
+            style: BorderStyle.SINGLE,
+            size: 6
+          },
+          bottom: {
+            color: borderHex,
+            space: 4,
             style: BorderStyle.SINGLE,
             size: 6
           }
         },
-        alignment: AlignmentType.CENTER,
+        tabStops: [
+          { type: TabStopType.CENTER, position: Math.round(printableTwips / 2) },
+          { type: TabStopType.RIGHT, position: printableTwips }
+        ],
         children: [
           new TextRun({
-            text: footerData.line1,
-            bold: true,
+            text: `Tel: ${footerCfg.tel}\tFax: ${footerCfg.fax}\te-Mail: ${footerCfg.email}`,
             font: fontName,
-            size: 18 // 9pt
-          })
-        ]
-      }),
-      new Paragraph({
-        spacing: { before: 10, after: 10, line: 240 },
-        alignment: AlignmentType.CENTER,
-        children: [
-          new TextRun({
-            text: footerData.line2,
-            font: fontName,
-            size: 16 // 8pt
-          })
-        ]
-      }),
-      new Paragraph({
-        spacing: { before: 10, after: 10, line: 240 },
-        alignment: AlignmentType.CENTER,
-        children: [
-          new TextRun({
-            text: footerData.line3,
-            font: fontName,
-            size: 16 // 8pt
-          })
-        ]
-      }),
-      new Paragraph({
-        spacing: { before: 10, after: 10, line: 240 },
-        alignment: AlignmentType.CENTER,
-        children: [
-          new TextRun({
-            text: footerData.line4,
-            font: fontName,
-            size: 16 // 8pt
-          })
-        ]
-      }),
-      new Paragraph({
-        spacing: { before: 10, after: 10, line: 240 },
-        alignment: AlignmentType.CENTER,
-        children: [
-          new TextRun({
-            text: footerData.line5,
-            font: fontName,
-            size: 16 // 8pt
+            size: normalSize, // 11pt in half-points
+            color: '000000'
           })
         ]
       })

@@ -152,17 +152,32 @@ async function sendBecCommitteeEmails(tender, committee, options = {}) {
   // Filter which members to send to (if options.onlySlots provided)
   const onlySlots = options.onlySlots ? new Set(options.onlySlots.map(s => s.toLowerCase())) : null;
 
-  // Member names
-  const chairmanName = (committee.chairman || tender.tec_chairman || '').trim();
-  const member1Name = (committee.member1 || tender.tec_member1 || '').trim();
-  const member2Name = (committee.member2 || tender.tec_member2 || '').trim();
-  const member3Name = (committee.member3 || tender.tec_member3 || '').trim();
+  // Member names & Section 4 structured slots
+  const becSlots = committee.becSlots || tender.bec || {};
+  const chairmanName = (committee.chairman || becSlots?.chairman?.name || tender.tec_chairman || '').trim();
+  const member1Name = (committee.member1 || becSlots?.member1?.name || tender.tec_member1 || '').trim();
+  const member2Name = (committee.member2 || becSlots?.member2?.name || tender.tec_member2 || '').trim();
+  const member3Name = (committee.member3 || becSlots?.member3?.name || tender.tec_member3 || '').trim();
 
-  // Look up contacts
-  const chairmanContact = await lookupMemberContact(chairmanName);
-  const member1Contact = await lookupMemberContact(member1Name);
-  const member2Contact = await lookupMemberContact(member2Name);
-  const member3Contact = member3Name ? await lookupMemberContact(member3Name) : null;
+  // Look up contacts (prefer Section 4 staffId/email when present)
+  const resolveSlotContact = async (name, slot) => {
+    const lookupKey = (slot?.staffId && /^[0-9a-fA-F]{24}$/.test(String(slot.staffId).trim()))
+      ? String(slot.staffId).trim()
+      : name;
+    const contact = await lookupMemberContact(lookupKey);
+    return {
+      ...contact,
+      name: name || slot?.name || contact.name,
+      email: (contact.email || slot?.email || '').trim(),
+      designation: (slot?.designation || contact.designation || '').trim(),
+      staffId: contact.staffId || (slot?.staffId || null)
+    };
+  };
+
+  const chairmanContact = await resolveSlotContact(chairmanName, becSlots?.chairman);
+  const member1Contact = await resolveSlotContact(member1Name, becSlots?.member1);
+  const member2Contact = await resolveSlotContact(member2Name, becSlots?.member2);
+  const member3Contact = member3Name ? await resolveSlotContact(member3Name, becSlots?.member3) : null;
 
   // Chairman's email for CC
   const chairmanEmailValidation = validateEdlEmail(chairmanContact.email, {
