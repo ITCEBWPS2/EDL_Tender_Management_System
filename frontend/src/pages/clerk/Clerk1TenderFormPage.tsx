@@ -175,6 +175,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
   const [bidBondBank, setBidBondBank] = useState<string>('');
   const [bidBondBranch, setBidBondBranch] = useState<string>('');
   const [bidValidityDate, setBidValidityDate] = useState<string>('');
+  const [bidBondSource, setBidBondSource] = useState<'manual' | 'opening_sheet'>('manual');
   const [bidBondVerificationStatus, setBidBondVerificationStatus] = useState<string>('pending');
   const [bidBondVerifiedBy, setBidBondVerifiedBy] = useState<string>('');
   const [bidBondVerifiedAt, setBidBondVerifiedAt] = useState<string>('');
@@ -608,6 +609,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       setBidBondBranch(data.bidBondBranch || data.bid_bond_branch || '');
       const valDate = data.bidValidityDate || data.bidValidityPeriod || data.bid_validity_period;
       setBidValidityDate(valDate ? String(valDate).slice(0, 10) : '');
+      setBidBondSource(data.bidBondSource === 'opening_sheet' ? 'opening_sheet' : 'manual');
       setBidBondVerificationStatus(data.bidBondVerificationStatus || data.bid_bond_verification_status || 'pending');
       setBidBondVerifiedBy(data.bidBondVerifiedBy || data.bid_bond_verified_by || '');
       setBidBondVerifiedAt(data.bidBondVerifiedAt || data.bid_bond_verified_at || '');
@@ -1366,6 +1368,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       bidBondBranch: bidBonds[0]?.branch ? bidBonds[0].branch.trim() : (bidBondBranch ? bidBondBranch.trim() : ''),
       bidValidityDate: bidBonds[0]?.expiryDate || bidValidityDate || null,
       bidValidityPeriod: bidBonds[0]?.expiryDate || bidValidityDate || null,
+      bidBondSource,
       workflowStage: 'clerk1_pending',
       isDraft
     };

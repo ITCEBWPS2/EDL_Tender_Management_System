@@ -77,6 +77,11 @@ const recordSchema = new mongoose.Schema(
     bid_bond_remarks: { type: String, default: '' },
 
     // Bid Bonds per Bidder
+    bidBondSource: {
+      type: String,
+      enum: ['manual', 'opening_sheet'],
+      default: 'manual'
+    },
     bid_bonds: {
       type: [
         {

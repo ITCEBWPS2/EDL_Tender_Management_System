@@ -8,6 +8,7 @@ const MaterialRecord = require('../models/MaterialRecord');
 const PoleRecord = require('../models/PoleRecord');
 const TenderOpeningSheet = require('../models/TenderOpeningSheet');
 const AuditLog = require('../utils/auditLogger');
+const { syncBidBondToTender } = require('../utils/bidBondSync');
 const openingConfig = require('../config/openingSheetConfig');
 const { formatPlCodeDisplay } = require('../utils/plCodeRule');
 const { generateOpeningSheetPdf, formatDotDate, formatSpacedTenderNumber, formatTenderNumberForSheet } = require('../utils/openingSheetPdfGenerator');
@@ -741,9 +742,20 @@ exports.saveOpeningSheet = async (req, res, next) => {
     }, req).catch(err => console.error('AuditLog error:', err.message));
 
     const merged = await getMergedOpeningSheetData(tender._id);
+    const bidBondSync = await syncBidBondToTender({
+      tenderId: tender._id,
+      bidders: merged?.bidders || req.body?.bidders || [],
+      user: req.user,
+      ip: req.ip,
+    }).catch((err) => {
+      console.error('[saveOpeningSheet] bidBondSync error:', err.message);
+      return { synced: false };
+    });
+
     return res.json({
       message: 'Tender Opening Sheet saved successfully.',
-      data: merged
+      data: merged,
+      bidBondSync,
     });
   } catch (err) {
     next(err);
