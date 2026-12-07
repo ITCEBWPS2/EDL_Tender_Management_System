@@ -1088,7 +1088,7 @@ export function BecLetterPage() {
       {/* Main Grid: Left Form Card + Right Live Preview Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN: Letter Details Form */}
-        <div id="bec-letter-form-col" className="lg:col-span-6 bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-6 print-hide">
+        <div id="bec-letter-form-col" className="lg:col-span-6 min-w-0 overflow-x-hidden bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-6 print-hide">
           <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-slate-900">Letter Details</h2>
@@ -1342,7 +1342,7 @@ export function BecLetterPage() {
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
                             <select
                               aria-label="Space after members block"
                               value={p.spaceAfter || 'normal'}
@@ -1529,7 +1529,7 @@ export function BecLetterPage() {
                             </select>
                           </div>
 
-                          <div className="flex items-center gap-1">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
                             <button
                               type="button"
                               disabled={isFirst}
@@ -2126,12 +2126,28 @@ export function BecLetterPage() {
 
             {/* BEC Letter Contact Footer (pinned to bottom, full text width) */}
             <div
-              className="letter-page-footer mt-auto border-t border-b border-[#7A1F2B] py-[3px] flex items-center justify-between text-black print-avoid-break"
+              className="letter-page-footer mt-auto print-avoid-break"
+              style={{
+                borderTop: `1px solid ${BEC_LETTER_FOOTER.borderColor}`,
+                borderBottom: `1px solid ${BEC_LETTER_FOOTER.borderColor}`,
+                padding: '4px 0',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                color: '#000000',
+                textDecoration: 'none',
+                fontFamily: LETTER_FONT_FAMILY,
+                fontSize: `${LETTER_FONT_PT}pt`,
+                fontWeight: 'normal',
+                whiteSpace: 'nowrap',
+                WebkitPrintColorAdjust: 'exact',
+                printColorAdjust: 'exact',
+              }}
               spellCheck={false}
             >
-              <span>Tel: {BEC_LETTER_FOOTER.tel}</span>
-              <span>Fax: {BEC_LETTER_FOOTER.fax}</span>
-              <span>e-Mail: {BEC_LETTER_FOOTER.email}</span>
+              <span style={{ color: '#000000', textDecoration: 'none' }}>Tel: {BEC_LETTER_FOOTER.tel}</span>
+              <span style={{ color: '#000000', textDecoration: 'none' }}>Fax: {BEC_LETTER_FOOTER.fax}</span>
+              <span style={{ color: '#000000', textDecoration: 'none' }}>e-Mail: {BEC_LETTER_FOOTER.email}</span>
             </div>
           </div>
         </div>

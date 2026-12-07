@@ -1,5 +1,5 @@
 const Record = require('../models/Record');
-const { createAuditLog } = require('./auditLog');
+const AuditLog = require('./auditLogger');
 
 /**
  * Parse dd.mm.yyyy, yyyy-mm-dd, mm/dd/yyyy, or Excel serial number into { valid, date, iso, display }.
@@ -231,21 +231,11 @@ async function syncBidBondToTender({ tenderId, bidders, user, ip }) {
 
   await tender.save();
 
-  if (typeof createAuditLog === 'function') {
-    await createAuditLog({
-      action: 'BID_BOND_SYNCED_FROM_OPENING_SHEET',
-      entityType: 'Record',
-      entityId: tender._id,
-      userId: user?._id || user?.id,
-      username: user?.username || 'system',
-      ip,
-      details: {
-        bidValidityDate: parsed.iso,
-        bidBondNumber: tender.bidBondNumber,
-        bidBondBank: tender.bidBondBank,
-      },
-    }).catch(() => {});
-  }
+  await AuditLog.create({
+    user: user?.name || user?.email || user?.username || 'System',
+    type: 'save',
+    message: `BID_BOND_SYNCED_FROM_OPENING_SHEET for Tender ${tender.tender_number || tender._id} (expiry: ${parsed.iso})`,
+  }).catch(() => {});
 
   return {
     synced: true,
