@@ -196,10 +196,16 @@ export function BidBondTabs({
       {bidBonds.length === 0 ? (
         <div className="p-8 text-center bg-slate-50 border-2 border-dashed border-slate-200 rounded-xl space-y-3">
           <Shield className="w-10 h-10 text-slate-400 mx-auto" />
-          <div className="text-sm font-medium text-slate-700">No bidders yet.</div>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Add bidders in Section 2 (Opening Sheet) or use the button below to add a manual bidder tab.
-          </p>
+          <div className="text-sm font-medium text-slate-700">
+            {readOnly
+              ? 'No bid bond details have been entered by Clerk 1 for this tender.'
+              : 'No bidders yet.'}
+          </div>
+          {!readOnly && (
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              Add bidders in Section 2 (Opening Sheet) or use the button below to add a manual bidder tab.
+            </p>
+          )}
           {!readOnly && (
             <Button
               type="button"
