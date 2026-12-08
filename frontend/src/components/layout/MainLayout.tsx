@@ -24,10 +24,15 @@ export function MainLayout({
 
           {/* main: overflow-y-auto creates the scroll context; background-attachment:fixed
               makes the image stay put relative to the viewport even as content scrolls */}
-          <main className="flex-1 overflow-y-auto relative app-background-cover" style={APP_BACKGROUND_STYLE}>
+          <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] relative bg-[#3a0a10]">
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 z-0 pointer-events-none app-background-cover"
+              style={APP_BACKGROUND_STYLE}
+            />
             {/* Page content */}
-            <div className="relative px-3 sm:px-5 lg:px-[28px] py-2.5 sm:py-3.5 lg:py-[20px] min-h-full">
-              <div className="w-full max-w-[1370px] mx-auto animate-in fade-in duration-300">
+            <div className="relative z-10 p-[10px] min-[1100px]:p-[14px] min-[1600px]:p-[16px]">
+              <div className="w-full min-w-0 animate-in fade-in duration-300">
                 <ErrorBoundary>
                   {children}
                 </ErrorBoundary>

@@ -13,6 +13,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Textarea } from '../../components/ui/Textarea';
 import { Clerk3Sections } from '../../components/records/sections/Clerk3Sections';
+import { getSectionTitle } from '../../config/partSections';
 import { FormActionBar } from '../../components/shared/FormBottomArea';
 import { Record as TmsRecord } from '../../utils/types';
 import { apiFetch } from '../../utils/api';
@@ -646,7 +647,7 @@ export function Clerk3TenderManagePage({
           bidBonds={bidBonds}
           readOnly={true}
           isVerificationMode={true}
-          sectionTitle="Section 1: Bid Bond Verification"
+          sectionTitle={getSectionTitle('part3', 0)}
           isVerifying={isVerifying}
           onVerify={(bidderId, status, note) => handleVerifyBidBond(status, note, bidderId)}
           activeTabIndex={activeBidBondTabIndex}
@@ -657,7 +658,7 @@ export function Clerk3TenderManagePage({
         <Clerk3Sections
           readOnly={isFormDisabled}
           sectionTitles={{
-            performanceBond: 'Section 2: Performance Bond'
+            performanceBond: getSectionTitle('part3', 1)
           }}
           performanceBondNumber={performanceBondNumber}
           onPerformanceBondNumberChange={setPerformanceBondNumber}

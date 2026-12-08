@@ -90,7 +90,7 @@ export function AppRoutes() {
       <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin']} />}>
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
         <Route path="/admin/records" element={<RecordsPage />} />
-        <Route path="/admin/records/add" element={<Clerk1TenderFormPage />} />
+        <Route path="/admin/records/add" element={<AdminCombinedRecordPage initialMode="create" />} />
         <Route path="/admin/records/edit/:id" element={<AdminCombinedRecordPage initialMode="edit" />} />
         <Route path="/admin/records/:id/opening-sheet" element={<OpeningSheetPage />} />
         <Route path="/admin/records/:id/edit" element={<AdminCombinedRecordPage initialMode="edit" />} />

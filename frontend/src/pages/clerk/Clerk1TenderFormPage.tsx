@@ -1854,7 +1854,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4 pb-8">
+    <div className={embeddedInAdmin ? 'w-full space-y-4 pb-8' : 'max-w-5xl mx-auto space-y-4 pb-8'}>
       {/* Toast Notification with link to record view */}
       {emailToast && (
         <div className="fixed bottom-6 right-6 z-50 max-w-md bg-slate-900 text-white rounded-xl p-4 shadow-2xl border border-slate-700 flex items-start gap-3 animate-in slide-in-from-bottom-5">
@@ -2025,7 +2025,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
                 <FileText className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-[16px] font-semibold text-slate-900 leading-snug">Section 1: Tender Information</h2>
+                <h2 className="text-[16px] font-bold text-slate-900 leading-snug">Section 1: Tender Information</h2>
                 <p className="text-[11px] text-slate-500">Core tender classification and identifying metadata</p>
               </div>
             </div>
@@ -2333,7 +2333,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
                 <Calendar className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-[16px] font-semibold text-slate-900 leading-snug">Section 3: Time Schedule</h2>
+                <h2 className="text-[16px] font-bold text-slate-900 leading-snug">Section 3: Time Schedule</h2>
                 <p className="text-[11px] text-slate-500">Auto-calculated bid timeline</p>
               </div>
             </div>
@@ -2384,7 +2384,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
               <Gavel className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-[16px] font-semibold text-slate-900 leading-snug">Section 4: BEC Committee</h2>
+              <h2 className="text-[16px] font-bold text-slate-900 leading-snug">Section 4: BEC Committee</h2>
               <p className="text-[11px] text-slate-500">Select committee members with verified emails for BEC notification</p>
             </div>
           </div>
@@ -2410,7 +2410,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
             {committeeNumberManuallyEdited && autoCommitteeNumber ? (
               <p className="text-xs text-slate-500 mt-1">
                 Tender number is <span className="font-medium text-slate-700">{autoCommitteeNumber}</span>.{' '}
-                {!isReadOnlyStage && (
+                {!embeddedInAdmin && !isReadOnlyStage && (
                   <button
                     type="button"
                     onClick={() => {
@@ -2504,7 +2504,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         )}
 
         {/* Action Bar (Cancel / Save Draft / Submit to Clerk 2) */}
-        {!isReadOnlyStage && (
+        {!embeddedInAdmin && !isReadOnlyStage && (
           <FormActionBar
             onCancel={() => navigate(CLERK1_TENDER_RECORDS_PATH)}
             cancelLabel="Cancel"

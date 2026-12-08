@@ -13,7 +13,8 @@ import { Clerk1Sections } from '../../components/records/sections/Clerk1Sections
 import { Clerk2Sections } from '../../components/records/sections/Clerk2Sections';
 import { Clerk3Sections } from '../../components/records/sections/Clerk3Sections';
 import { FormStatusRemarkSection, FormActionBar } from '../../components/shared/FormBottomArea';
-import { Department, CategoryItem, BidOpeningCommittee, Supplier, Record as TmsRecord } from '../../utils/types';
+import { Department, CategoryItem, BidOpeningCommittee, Supplier, BidBondItem, Record as TmsRecord } from '../../utils/types';
+import { BidBondTabs } from '../../components/clerk/BidBondTabs';
 import { apiFetch } from '../../utils/api';
 import { isPlCodeRequired, PL_CODE_REGEX, normalizePlCode } from '../../config/plCodeRule';
 import { useCan } from '../../hooks/useCan';
@@ -24,6 +25,7 @@ import { Clerk2TenderManagePage } from '../clerk/Clerk2TenderManagePage';
 import { Clerk3TenderManagePage } from '../clerk/Clerk3TenderManagePage';
 import { ReturnNoteModal } from '../../components/shared/ReturnNoteModal';
 import { AdminRecordProgressHeader, PartStatusBanner } from '../../components/shared/AdminRecordProgressHeader';
+import { getSectionTitle } from '../../config/partSections';
 import {
   TimeScheduleData,
   createDefaultTimeSchedule,
@@ -77,7 +79,7 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
 
   const canEditBonds = useCan('bonds', 'edit');
   const canEditRemarks = useCan('remarks_status', 'edit');
-  const canEditPart3 = (canEditBonds || canEditRemarks) && !isViewOnlyPage;
+  const canEditPart3 = !isViewOnlyPage;
 
   const canAnyEdit = canEditPart1Perm || canEditPart2Perm || canEditBonds;
 
@@ -145,6 +147,7 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
   const [deliveryPeriod, setDeliveryPeriod] = useState<string>('');
 
   // PART 3 (Clerk 3) Field States
+  const [bidBonds, setBidBonds] = useState<BidBondItem[]>([]);
   const [performanceBondNumber, setPerformanceBondNumber] = useState<string>('');
   const [performanceBondBank, setPerformanceBondBank] = useState<string>('');
   const [performanceBondBranch, setPerformanceBondBranch] = useState<string>('');
@@ -325,6 +328,7 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
       setDeliveryPeriod(rec.deliveryPeriod || (rec as any).delivery_period || '');
 
       // Populate Part 3
+      setBidBonds(Array.isArray(data.bid_bonds) ? data.bid_bonds : []);
       setPerformanceBondNumber(rec.performanceBondNumber || '');
       setPerformanceBondBank(rec.performanceBondBank || '');
       setPerformanceBondBranch(rec.performanceBondBranch || '');
@@ -863,7 +867,7 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
   const effectiveRecordId = recordId || fullRecord?.id;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-24">
+    <div className="w-full max-w-[1600px] mx-auto space-y-6 pb-24">
       {/* ─────────────────────────────────────────────────────────────
           PAGE HEADER
           ───────────────────────────────────────────────────────────── */}
@@ -1068,22 +1072,22 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
       {/* ─────────────────────────────────────────────────────────────
           3 TABS NAVIGATION
           ───────────────────────────────────────────────────────────── */}
-      <div className="flex border-b border-white/20 gap-2 overflow-x-auto pb-1">
+      <div className="flex w-full border-b border-white/20 gap-2 overflow-x-auto pb-1">
         {/* TAB 1 */}
         {canViewPart1 && (
           <button
             type="button"
             onClick={() => setActiveTab('part1')}
-            className={`flex items-center gap-2.5 px-5 py-3 rounded-t-xl font-semibold text-sm transition-all shadow-sm ${activeTab === 'part1'
+            className={`flex-1 min-w-[220px] min-[900px]:min-w-0 flex items-center justify-center gap-2.5 px-4 py-3 rounded-t-xl font-semibold text-sm transition-all shadow-sm ${activeTab === 'part1'
                 ? 'bg-white text-slate-900 border-t-2 border-[#bd5d2a]'
                 : 'bg-white/70 hover:bg-white text-slate-600 hover:text-slate-900'
               }`}
           >
-            <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-amber-100 text-[#bd5d2a] border border-amber-200">
+            <span className="shrink-0 px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-amber-100 text-[#bd5d2a] border border-amber-200">
               Clerk 1
             </span>
-            <span>Part 1: Tender Details</span>
-            {renderBadge(part1BadgeStatus)}
+            <span title="Part 1: Tender Details" className="truncate">Part 1: Tender Details</span>
+            <span className="shrink-0">{renderBadge(part1BadgeStatus)}</span>
           </button>
         )}
 
@@ -1092,16 +1096,16 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
           <button
             type="button"
             onClick={() => setActiveTab('part2')}
-            className={`flex items-center gap-2.5 px-5 py-3 rounded-t-xl font-semibold text-sm transition-all shadow-sm ${activeTab === 'part2'
+            className={`flex-1 min-w-[220px] min-[900px]:min-w-0 flex items-center justify-center gap-2.5 px-4 py-3 rounded-t-xl font-semibold text-sm transition-all shadow-sm ${activeTab === 'part2'
                 ? 'bg-white text-slate-900 border-t-2 border-[#bd5d2a]'
                 : 'bg-white/70 hover:bg-white text-slate-600 hover:text-slate-900'
               }`}
           >
-            <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-blue-100 text-blue-700 border border-blue-200">
+            <span className="shrink-0 px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-blue-100 text-blue-700 border border-blue-200">
               Clerk 2
             </span>
-            <span>Part 2: Award & Bidder Details</span>
-            {renderBadge(part2BadgeStatus)}
+            <span title="Part 2: Award & Bidder Details" className="truncate">Part 2: Award & Bidder Details</span>
+            <span className="shrink-0">{renderBadge(part2BadgeStatus)}</span>
           </button>
         )}
 
@@ -1110,16 +1114,16 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
           <button
             type="button"
             onClick={() => setActiveTab('part3')}
-            className={`flex items-center gap-2.5 px-5 py-3 rounded-t-xl font-semibold text-sm transition-all shadow-sm ${activeTab === 'part3'
+            className={`flex-1 min-w-[220px] min-[900px]:min-w-0 flex items-center justify-center gap-2.5 px-4 py-3 rounded-t-xl font-semibold text-sm transition-all shadow-sm ${activeTab === 'part3'
                 ? 'bg-white text-slate-900 border-t-2 border-[#bd5d2a]'
                 : 'bg-white/70 hover:bg-white text-slate-600 hover:text-slate-900'
               }`}
           >
-            <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
+            <span className="shrink-0 px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
               Clerk 3
             </span>
-            <span>Part 3: Bonds & Status</span>
-            {renderBadge(part3BadgeStatus)}
+            <span title="Part 3: Bonds & Status" className="truncate">Part 3: Bonds & Status</span>
+            <span className="shrink-0">{renderBadge(part3BadgeStatus)}</span>
           </button>
         )}
       </div>
@@ -1156,8 +1160,8 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
               readOnly={!canEditPart2}
               category={category}
               sectionTitles={{
-                importantDates: 'Section 4: Important Dates',
-                bidderDetails: 'Section 5: Bidder Details'
+                importantDates: getSectionTitle('part2', 0),
+                bidderDetails: getSectionTitle('part2', 1)
               }}
               bidderTenderType={bidderTenderType}
               onBidderTenderTypeChange={(t) => {
@@ -1222,10 +1226,21 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
               <Clerk3TenderManagePage embeddedInAdmin={true} recordId={recordId} />
             ) : (
               <>
+                <BidBondTabs
+                  bidBonds={bidBonds}
+                  onChange={(next) => {
+                    setBidBonds(next);
+                    setIsPart3Dirty(true);
+                  }}
+                  readOnly={!canEditPart3}
+                  sectionTitle={getSectionTitle('part3', 0)}
+                />
+
                 <Clerk3Sections
                   readOnly={!canEditPart3}
                   sectionTitles={{
-                    performanceBond: 'Section 6: Performance Bond'
+                    bidBond: getSectionTitle('part3', 0),
+                    performanceBond: getSectionTitle('part3', 1)
                   }}
                   performanceBondNumber={performanceBondNumber}
                   onPerformanceBondNumberChange={(v) => {
@@ -1247,29 +1262,6 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
                     setPerformanceBondExpiryDate(v);
                     setIsPart3Dirty(true);
                   }}
-                />
-
-                {/* Status & Remarks Section */}
-                <FormStatusRemarkSection
-                  status={status}
-                  onStatusChange={(s) => {
-                    setStatus(s);
-                    setIsPart3Dirty(true);
-                  }}
-                  statusOptions={statusOptions}
-                  statusDisabled={!canEditPart3}
-                  remark={remark}
-                  onRemarkChange={(r) => {
-                    setRemark(r);
-                    setIsPart3Dirty(true);
-                  }}
-                  remarkDisabled={!canEditPart3}
-                  finalRemark={finalRemark}
-                  onFinalRemarkChange={(fr) => {
-                    setFinalRemark(fr);
-                    setIsPart3Dirty(true);
-                  }}
-                  finalRemarkDisabled={!canEditPart3}
                 />
               </>
             )}

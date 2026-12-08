@@ -1,4 +1,5 @@
 import { ShieldCheck, Building2, AlertTriangle } from 'lucide-react';
+import { getSectionTitle } from '../../../config/partSections';
 import { Input } from '../../ui/Input';
 import { DatePicker } from '../../ui/DatePicker';
 import { BankSelect } from '../../clerk/BankSelect';
@@ -69,7 +70,7 @@ export function Clerk3Sections({
               </div>
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
-                  {sectionTitles?.bidBond || 'Section 1: Bid Bond'}
+                  {sectionTitles?.bidBond || getSectionTitle('part3', 0)}
                 </h2>
                 <p className="text-xs text-slate-500">Bid bond number, bank and validity period</p>
               </div>
@@ -119,7 +120,7 @@ export function Clerk3Sections({
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                {sectionTitles?.performanceBond || 'Section 2: Performance Bond'}
+                {sectionTitles?.performanceBond || getSectionTitle('part3', 1)}
               </h2>
               <p className="text-xs text-slate-500">Performance bond number and bank</p>
             </div>

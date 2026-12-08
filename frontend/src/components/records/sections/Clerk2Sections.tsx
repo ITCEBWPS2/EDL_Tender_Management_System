@@ -1,5 +1,6 @@
 import React from 'react';
 import { Calendar } from 'lucide-react';
+import { getSectionTitle } from '../../../config/partSections';
 import { DatePicker } from '../../ui/DatePicker';
 import { Supplier } from '../../../utils/types';
 import { BidderFormType } from '../../../config/bidderFormType';
@@ -85,7 +86,7 @@ export function Clerk2Sections({
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                {sectionTitles?.importantDates || 'Section 1: Important Dates'}
+                {sectionTitles?.importantDates || getSectionTitle('part2', 0)}
               </h2>
               <p className="text-xs text-slate-500">Approval and second-round BEC milestones</p>
             </div>
@@ -120,7 +121,7 @@ export function Clerk2Sections({
       {/* Shared Bidder Details Section */}
       <BidderDetailsSection
         category={category}
-        title={sectionTitles?.bidderDetails || 'Section 2: Bidder Details'}
+        title={sectionTitles?.bidderDetails || getSectionTitle('part2', 1)}
         readOnly={readOnly}
         bidderTenderType={bidderTenderType}
         onBidderTenderTypeChange={onBidderTenderTypeChange}

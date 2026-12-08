@@ -7,7 +7,9 @@ import {
   Eye,
   Paperclip,
   Upload,
-  FileText
+  FileText,
+  Search,
+  X
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Select } from '../components/ui/Select';
@@ -576,20 +578,33 @@ export function RecordsPage() {
       </div>
 
       {/* Filters Section */}
-      <div className="flex-shrink-0 bg-white rounded-lg shadow-sm border border-slate-200 p-3 space-y-2.5">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="flex-1 min-w-0 sm:min-w-[240px]">
+      <div className="flex-shrink-0 bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_auto] gap-3 items-center">
+          <div className="relative min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Search by Tender Number..."
-              className="w-full h-[38px] rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-[#8B0A2B] focus:border-transparent outline-none bg-white"
+              aria-label="Search records"
+              placeholder="Search by tender number, description or unit..."
+              className="w-full h-10 rounded-[10px] border border-[#D1D5DB] pl-9 pr-8 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B0A2B] bg-white"
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
             />
+            {searchTerm && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
           <Select
-            className="w-full sm:w-44"
+            aria-label="Filter by status"
+            className={`w-full h-10 rounded-[10px] ${statusFilter !== 'All' ? 'bg-[#8B0A2B]/5' : ''}`}
             options={[
               { value: 'All', label: 'All Status' },
               { value: 'Awarded', label: 'Awarded' },
@@ -607,11 +622,40 @@ export function RecordsPage() {
           />
 
           <Select
-            className="w-full sm:w-44"
+            aria-label="Filter by category"
+            className={`w-full h-10 rounded-[10px] ${categoryFilter !== 'All' ? 'bg-[#8B0A2B]/5' : ''}`}
             options={categoryOptions}
             value={categoryFilter}
             onChange={e => setCategoryFilter(e.target.value)}
           />
+
+          <button
+            type="button"
+            disabled={
+              !searchTerm &&
+              statusFilter === 'All' &&
+              categoryFilter === 'All' &&
+              !showDrafts &&
+              !incompleteOnlyFilter &&
+              part1Filter === 'all' &&
+              part2Filter === 'all' &&
+              part3Filter === 'all'
+            }
+            onClick={() => {
+              setSearchTerm('');
+              setStatusFilter('All');
+              setCategoryFilter('All');
+              setShowDrafts(false);
+              setIncompleteOnlyFilter(false);
+              setPart1Filter('all');
+              setPart2Filter('all');
+              setPart3Filter('all');
+            }}
+            className="h-10 px-3 rounded-[10px] inline-flex items-center justify-center gap-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+          >
+            <X className="w-4 h-4" />
+            Clear
+          </button>
         </div>
 
         {/* Part Completion Specific Filters */}

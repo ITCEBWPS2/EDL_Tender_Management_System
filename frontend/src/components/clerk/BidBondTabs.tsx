@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getSectionTitle } from '../../config/partSections';
 import {
   Shield,
   ShieldCheck,
@@ -26,7 +27,7 @@ export interface BidBondTabsProps {
   isVerificationMode?: boolean;
   onVerify?: (bidderId: string, status: 'verified' | 'rejected', note?: string) => Promise<void>;
   isVerifying?: boolean;
-  // Section Title override (default: "Section 4: Bid Bond")
+  // Section Title override (default from PART_SECTIONS: "Section 5: Bid Bond")
   sectionTitle?: string;
   errors?: Record<string, string>; // e.g. "bidBonds[0].bidBondNumber": "..."
   activeTabIndex?: number;
@@ -40,7 +41,7 @@ export function BidBondTabs({
   isVerificationMode = false,
   onVerify,
   isVerifying = false,
-  sectionTitle = 'Section 4: Bid Bond',
+  sectionTitle = getSectionTitle('part1', 4),
   errors = {},
   activeTabIndex: controlledTabIndex,
   onTabChange
@@ -151,7 +152,7 @@ export function BidBondTabs({
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-[16px] font-semibold text-slate-900 leading-snug">
+              <h2 className="text-[16px] font-bold text-slate-900 leading-snug">
                 {sectionTitle}
               </h2>
               {isVerificationMode && (
