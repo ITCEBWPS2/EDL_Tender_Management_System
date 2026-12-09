@@ -13,35 +13,44 @@ const formatWithCommas = (n) => {
 };
 
 const DEFAULT_JANITORIAL_LOCATIONS = [
-  { name: 'Office of Area Engineer', janitors: '02', supervisors: '-', daysPerMonth: '26' },
-  { name: 'Area Maintenance Unit', janitors: '01', supervisors: '', daysPerMonth: '26' },
-  { name: 'Avissawell CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
-  { name: 'Hanwella CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
-  { name: 'Padukka CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
-  { name: 'Avissawella Area', janitors: '-', supervisors: '01', daysPerMonth: '26' }
+  { name: 'Office of Electrical Engineer (Horana)', janitors: '2', supervisors: '' },
+  { name: 'Horana Consumer Service Centre', janitors: '1', supervisors: '' },
+  { name: 'Ingiriya Consumer Service Centre', janitors: '1', supervisors: '' },
+  { name: 'Bulathsinghala Consumer Service Centre', janitors: '1', supervisors: '' },
+  { name: 'Moragahahena Consumer Service Centre', janitors: '1', supervisors: '' },
+  { name: 'Horana Area', janitors: '', supervisors: '1' }
 ];
 
 function calcLocationTotal(loc) {
   if (!loc || typeof loc !== 'object') return '';
-  if (loc.isManualTotal) {
-    const manual = parseNum(loc.totalPricePerMonth);
-    return manual !== null ? String(Math.round(manual * 100) / 100) : '';
+
+  const manual = parseNum(loc.totalPricePerMonth);
+  if (manual !== null) {
+    return formatWithCommas(manual);
   }
-  const rateWith = parseNum(loc.rateWithCommission);
-  const rateWithout = parseNum(loc.rateWithoutCommission);
-  const rate = rateWith !== null ? rateWith : rateWithout;
-  if (rate === null) return '';
 
-  const jan = parseNum(loc.janitors) ?? 0;
-  const sup = parseNum(loc.supervisors) ?? 0;
-  const days = parseNum(loc.daysPerMonth) ?? 0;
-  if (jan + sup === 0 || days === 0) return '';
+  // Legacy fallback if older saved data used daily rates * days
+  if (!loc.isManualTotal) {
+    const rateWith = parseNum(loc.rateWithCommission);
+    const rateWithout = parseNum(loc.rateWithoutCommission);
+    const rate = rateWith !== null ? rateWith : rateWithout;
+    if (rate !== null) {
+      const jan = parseNum(loc.janitors) ?? 0;
+      const sup = parseNum(loc.supervisors) ?? 0;
+      const days = parseNum(loc.daysPerMonth) ?? 0;
+      if (jan + sup > 0 && days > 0) {
+        return formatWithCommas((jan + sup) * rate * days);
+      }
+    }
+  }
 
-  return String(Math.round((jan + sup) * rate * days * 100) / 100);
+  return '';
 }
 
 function getBidderJanitorialLocations(bidder, fallbackRows) {
-  const baseRows = Array.isArray(fallbackRows) && fallbackRows.length > 0 ? fallbackRows : DEFAULT_JANITORIAL_LOCATIONS;
+  const baseRows = Array.isArray(fallbackRows) && fallbackRows.length > 0
+      ? fallbackRows
+      : DEFAULT_JANITORIAL_LOCATIONS;
 
   if (bidder && Array.isArray(bidder.locations) && bidder.locations.length > 0) {
     return bidder.locations.map((loc) => {
@@ -51,15 +60,16 @@ function getBidderJanitorialLocations(bidder, fallbackRows) {
         supervisors: String(loc.supervisors ?? ''),
         rateWithCommission: String(loc.rateWithCommission ?? ''),
         rateWithoutCommission: String(loc.rateWithoutCommission ?? ''),
-        daysPerMonth: String(loc.daysPerMonth ?? '26'),
+        daysPerMonth: String(loc.daysPerMonth ?? ''),
         totalPricePerMonth: String(loc.totalPricePerMonth ?? ''),
-        isManualTotal: Boolean(loc.isManualTotal)
+        isManualTotal: loc.isManualTotal !== undefined ? Boolean(loc.isManualTotal) : true
       };
       row.totalPricePerMonth = calcLocationTotal(row);
       return row;
     });
   }
 
+  // Legacy migration on read: map single bidder-level values into locations[0]
   const vals = bidder?.values && typeof bidder.values === 'object' ? bidder.values : {};
   const legacyRateWith = String(vals.rateWithComm ?? bidder?.rateWithComm ?? '');
   const legacyRateWithout = String(vals.rateWithoutComm ?? bidder?.rateWithoutComm ?? '');
@@ -72,11 +82,13 @@ function getBidderJanitorialLocations(bidder, fallbackRows) {
       supervisors: String(l.supervisors ?? ''),
       rateWithCommission: idx === 0 ? legacyRateWith : '',
       rateWithoutCommission: idx === 0 ? legacyRateWithout : '',
-      daysPerMonth: String(l.daysPerMonth ?? '26'),
+      daysPerMonth: String(l.daysPerMonth ?? ''),
       totalPricePerMonth: idx === 0 ? legacyTotal : '',
-      isManualTotal: Boolean(idx === 0 && legacyTotal && !legacyRateWith && !legacyRateWithout)
+      isManualTotal: Boolean(idx === 0 && legacyTotal)
     };
-    if (!row.isManualTotal && (row.rateWithCommission || row.rateWithoutCommission)) {
+    if (!row.totalPricePerMonth && (row.rateWithCommission || row.rateWithoutCommission)) {
+      row.totalPricePerMonth = calcLocationTotal(row);
+    } else if (row.totalPricePerMonth) {
       row.totalPricePerMonth = calcLocationTotal(row);
     }
     return row;
@@ -90,8 +102,8 @@ function calcJanitorialTotals(bidder) {
   let d = null;
   if (Array.isArray(row.locations) && row.locations.length > 0) {
     const locNums = row.locations
-      .map((l) => parseNum(calcLocationTotal(l)))
-      .filter((n) => n !== null);
+        .map((l) => parseNum(calcLocationTotal(l)))
+        .filter((n) => n !== null);
     if (locNums.length > 0) {
       d = Math.round(locNums.reduce((a, b) => a + b, 0) * 100) / 100;
     }
@@ -102,7 +114,7 @@ function calcJanitorialTotals(bidder) {
   const e = parseNum(vals.materialsPricePerMonth ?? row.materialsPricePerMonth);
   const g = parseNum(vals.vatPerMonth ?? row.vatPerMonth);
   const legacyYear = parseNum(
-    vals.totalPricePerYearWithVat ?? vals.totalPerYearWithVat ?? row.totalPricePerYearWithVat ?? row.totalPerYearWithVat
+      vals.totalPricePerYearWithVat ?? vals.totalPerYearWithVat ?? row.totalPricePerYearWithVat ?? row.totalPerYearWithVat
   );
 
   if (d === null && e === null && g === null) {
@@ -138,6 +150,7 @@ function calcJanitorialTotals(bidder) {
 }
 
 module.exports = {
+  DEFAULT_JANITORIAL_LOCATIONS,
   calcLocationTotal,
   getBidderJanitorialLocations,
   calcJanitorialTotals
