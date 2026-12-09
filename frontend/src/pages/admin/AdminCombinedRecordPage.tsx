@@ -155,7 +155,6 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
   const [status, setStatus] = useState<string>('Under Evaluation');
   const [remark, setRemark] = useState<string>('');
   const [finalRemark, setFinalRemark] = useState<string>('');
-  const [skipWorkflowToCompleted, setSkipWorkflowToCompleted] = useState<boolean>(false);
 
   // Dropdown reference datasets
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -795,19 +794,6 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
         await savePart3(currentId);
       }
 
-      // Optional: If admin checked "Mark parts as completed (skip clerk workflow)"
-      if (currentId && skipWorkflowToCompleted) {
-        setSaveAllProgress('Completing record...');
-        await apiFetch(`/api/records/${currentId}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            workflowStage: 'completed',
-            _adminPartUpdate: 'Workflow status set to completed'
-          })
-        });
-      }
-
       setSuccessMessage('All parts saved successfully.');
       if (currentId) {
         await loadRecord(currentId);
@@ -1268,21 +1254,6 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
           </div>
         )}
       </div>
-
-      {/* Optional: Skip workflow to completed checkbox when all parts completed or in progress */}
-      {!isViewOnlyPage && (
-        <div className="flex items-center justify-end px-2">
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-700 bg-white/80 backdrop-blur-sm px-3.5 py-2 rounded-lg border border-slate-200 shadow-sm cursor-pointer hover:bg-white transition-colors">
-            <input
-              type="checkbox"
-              checked={skipWorkflowToCompleted}
-              onChange={(e) => setSkipWorkflowToCompleted(e.target.checked)}
-              className="rounded border-slate-300 text-[#bd5d2a] focus:ring-[#bd5d2a] h-4 w-4"
-            />
-            <span>Mark parts as completed (skip clerk workflow)</span>
-          </label>
-        </div>
-      )}
 
       {/* ─────────────────────────────────────────────────────────────
           STICKY BOTTOM ACTION BAR (Matching width of cards)
