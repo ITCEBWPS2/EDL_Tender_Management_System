@@ -63,7 +63,9 @@ const recordSchema = new mongoose.Schema(
     bid_security_validity_to: { type: Date, default: null },
 
     // Opening Sheet
+    opening_sheet_category_id: { type: String, default: '' },
     opening_sheet_type: { type: String, default: '' },
+    opening_sheet_type_source: { type: String, enum: ['auto', 'manual', ''], default: '' },
     opening_sheet_remarks: { type: String, default: '' },
     opening_sheet_overridden: { type: Boolean, default: false },
     opening_sheet_data: { type: mongoose.Schema.Types.Mixed, default: null },

@@ -905,7 +905,15 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
             </button>
             <button
               type="button"
-              onClick={() => navigate(`/clerk/clerk1/tenders/${effectiveRecordId}/opening-sheet`)}
+              onClick={() =>
+                navigate(
+                  `/clerk/clerk1/tenders/${effectiveRecordId}/opening-sheet${
+                    fullRecord?.openingSheetType
+                      ? `?template=${encodeURIComponent(fullRecord.openingSheetType)}`
+                      : ''
+                  }`
+                )
+              }
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-sm font-semibold shadow-sm border border-white/40 transition-colors"
             >
               <ClipboardList className="w-4 h-4 text-[#bd5d2a]" />

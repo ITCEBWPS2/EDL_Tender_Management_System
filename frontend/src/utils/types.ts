@@ -98,7 +98,9 @@ export interface Record {
   bidSecurityValidityTo?: string;
 
   // Opening Sheet
+  openingSheetCategoryId?: string;
   openingSheetType?: string;
+  openingSheetTypeSource?: 'auto' | 'manual' | '';
   openingSheetRemarks?: string;
 
   // Bid Bond Requirements

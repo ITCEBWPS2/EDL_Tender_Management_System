@@ -316,8 +316,15 @@ const formatRecord = (
     bidSecurityValidityFrom: formatDate(row.bid_security_validity_from),
     bidSecurityValidityTo: formatDate(row.bid_security_validity_to),
 
+    openingSheetCategoryId:
+      row.opening_sheet_category_id || '',
+
     openingSheetType:
       row.opening_sheet_type || '',
+
+    openingSheetTypeSource:
+      row.opening_sheet_type_source ||
+      (row.opening_sheet_overridden === true ? 'manual' : (row.opening_sheet_type ? 'auto' : '')),
 
     openingSheetRemarks:
       row.opening_sheet_remarks || '',
@@ -803,10 +810,32 @@ const mapRecordInput = (body) => {
   if (bsvt !== undefined) result.bid_security_validity_to = bsvt;
 
   if (
+    body.openingSheetCategoryId !== undefined ||
+    body.opening_sheet_category_id !== undefined
+  ) {
+    result.opening_sheet_category_id = String(
+      body.openingSheetCategoryId ?? body.opening_sheet_category_id ?? ''
+    ).trim();
+  }
+
+  if (
     body.openingSheetType !== undefined
   ) {
     result.opening_sheet_type =
       body.openingSheetType || '';
+  }
+
+  if (
+    body.openingSheetTypeSource !== undefined ||
+    body.opening_sheet_type_source !== undefined
+  ) {
+    const srcVal = body.openingSheetTypeSource ?? body.opening_sheet_type_source;
+    if (srcVal === 'auto' || srcVal === 'manual' || srcVal === '') {
+      result.opening_sheet_type_source = srcVal;
+      if (body.openingSheetOverridden === undefined && body.opening_sheet_overridden === undefined) {
+        result.opening_sheet_overridden = srcVal === 'manual';
+      }
+    }
   }
 
   if (
