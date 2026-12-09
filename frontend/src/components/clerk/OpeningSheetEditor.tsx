@@ -308,6 +308,10 @@ export function OpeningSheetEditor({
       }
       const data: OpeningSheetData = await res.json();
 
+      if ((data as any).security_config) {
+        setSecurityConfig((data as any).security_config);
+      }
+
       // Normalize legacy aliases (e.g. civil / civil_boq_named -> civil_boq_numbered)
       if (data.sheetType && SHEET_SLUG_TO_TYPE_KEY[data.sheetType]) {
         data.sheetType = SHEET_SLUG_TO_TYPE_KEY[data.sheetType] as any;
@@ -887,16 +891,6 @@ export function OpeningSheetEditor({
       return [
         { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
         { key: 'duplicateReceived', label: 'DUPLICATE RECEIVED', type: 'yes_no' },
-
-        { key: 'ratesShiftWithoutFirearms', label: 'Price per person per 12-hr. shift (with commission)', type: 'currency' },
-        { key: 'priceC', label: 'Price Per 12 hour shift (c)', type: 'currency' },
-        { key: 'epfEmployeeD', label: 'EPF (Paid to employee) (d)', type: 'currency' },
-        { key: 'etfEmployeeE', label: 'ETF (Paid to employee) (e)', type: 'currency' },
-        { key: 'epfShiftF', label: 'EPF (Paid from shift) (f)', type: 'currency' },
-        { key: 'priceInclEpfCF', label: 'Price Per 12 hr shift (Including EPF) (c-f)', type: 'currency' },
-        { key: 'commission12Hr', label: 'Commission for 12 hrs shift (per 1 day) (b-(c+d+e))', type: 'currency' },
-        { key: 'totalCostExclVat', label: 'Total Cost excluding VAT', type: 'currency' },
-        { key: 'vatComponent', label: 'VAT Component', type: 'currency' },
         { key: 'bankPiv', label: 'Bank / PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'Bond No:', type: 'text' },
         { key: 'bidBondExpiredOn', label: 'Bid Bond Expired On', type: 'date' },
@@ -1266,6 +1260,99 @@ export function OpeningSheetEditor({
     setFormData(prev => prev ? { ...prev, bidders: updated } : prev);
   };
 
+  const handleSecurityRowFieldChange = (
+      index: number,
+      rIdx: number,
+      colId: string,
+      value: string,
+      isMergedTotal = false
+  ) => {
+    if (!formData || !formData.bidders) return;
+    const updated = [...formData.bidders];
+    const b = { ...(updated[index] || {}) };
+    if (!b.values) b.values = {};
+
+    if (isMergedTotal) {
+      const totalKey = `row_${rIdx}_total`;
+      b[totalKey] = value;
+      b.values[totalKey] = value;
+      updated[index] = b;
+      setFormData(prev => (prev ? { ...prev, bidders: updated } : prev));
+      return;
+    }
+
+    const rowKey = `row_${rIdx}_${colId}`;
+    b[rowKey] = value;
+    b.values[rowKey] = value;
+
+    // Keep legacy Row 0 keys in sync for backward compatibility
+    const legacyRow0Map: Record<string, string> = {
+      price_with_comm: 'ratesShiftWithoutFirearms',
+      price_c: 'priceC',
+      epf_paid_to_emp: 'epfEmployeeD',
+      etf_paid_to_emp: 'etfEmployeeE',
+      epf_paid_from_emp: 'epfShiftF',
+      price_incl_epf: 'priceInclEpfCF',
+      commission_12hr: 'commission12Hr',
+      total_excl_vat: 'totalCostExclVat',
+      vat_component: 'vatComponent'
+    };
+
+    if (rIdx === 0 && legacyRow0Map[colId]) {
+      const legKey = legacyRow0Map[colId];
+      b[legKey] = value;
+      b.values[legKey] = value;
+    }
+
+    // Auto-calculate (c - f) and b - (c + d + e) for this row
+    if (['price_with_comm', 'price_c', 'epf_paid_to_emp', 'etf_paid_to_emp', 'epf_paid_from_emp'].includes(colId)) {
+      const parseNum = (v: unknown) => {
+        const s = String(v ?? '').replace(/,/g, '').trim();
+        if (!s) return null;
+        const n = Number(s);
+        return Number.isFinite(n) ? n : null;
+      };
+
+      const readRowCol = (cId: string) => {
+        const direct = b[`row_${rIdx}_${cId}`] ?? b.values?.[`row_${rIdx}_${cId}`];
+        if (direct !== undefined && direct !== '') return direct;
+        if (rIdx === 0 && legacyRow0Map[cId]) {
+          return b[legacyRow0Map[cId]] ?? b.values?.[legacyRow0Map[cId]];
+        }
+        return '';
+      };
+
+      const bVal = parseNum(readRowCol('price_with_comm'));
+      const cVal = parseNum(readRowCol('price_c'));
+      const dVal = parseNum(readRowCol('epf_paid_to_emp'));
+      const eVal = parseNum(readRowCol('etf_paid_to_emp'));
+      const fVal = parseNum(readRowCol('epf_paid_from_emp'));
+
+      const cfStr = cVal !== null || fVal !== null
+          ? String(Math.round(((cVal ?? 0) - (fVal ?? 0)) * 100) / 100)
+          : '';
+      b[`row_${rIdx}_price_incl_epf`] = cfStr;
+      b.values[`row_${rIdx}_price_incl_epf`] = cfStr;
+      if (rIdx === 0) {
+        b.priceInclEpfCF = cfStr;
+        b.values.priceInclEpfCF = cfStr;
+      }
+
+      const commStr = bVal !== null || cVal !== null || dVal !== null || eVal !== null
+          ? String(Math.round(((bVal ?? 0) - ((cVal ?? 0) + (dVal ?? 0) + (eVal ?? 0))) * 100) / 100)
+          : '';
+      b[`row_${rIdx}_commission_12hr`] = commStr;
+      b.values[`row_${rIdx}_commission_12hr`] = commStr;
+      if (rIdx === 0) {
+        b.commission12Hr = commStr;
+        b.values.commission12Hr = commStr;
+      }
+    }
+
+    updated[index] = b;
+    setFormData(prev => (prev ? { ...prev, bidders: updated } : prev));
+  };
+
   const handleBidderBankPivChange = (
     index: number,
     fieldKey: string,
@@ -1413,6 +1500,7 @@ export function OpeningSheetEditor({
         civilShowDuplicate: formData.civilShowDuplicate,
         civilShowRemarks: formData.civilShowRemarks,
         bidders: formData.bidders,
+        security_config: securityConfig,
         overriddenFields: Array.from(overriddenSet)
       };
 
@@ -1500,7 +1588,8 @@ export function OpeningSheetEditor({
         civilShowBidBond: formData.civilShowBidBond,
         civilShowDuplicate: formData.civilShowDuplicate,
         civilShowRemarks: formData.civilShowRemarks,
-        bidders: formData.bidders
+        bidders: formData.bidders,
+        security_config: securityConfig
       };
 
       const res = await apiFetch(`/api/tenders/${effectiveId}/opening-sheet/download?format=${format}`, {
@@ -4212,6 +4301,96 @@ export function OpeningSheetEditor({
                               );
                             })}
                           </div>
+                          {isSecurity && (() => {
+                            const rateCols = securityConfig.columns.filter(
+                                (c) => !c.hidden && !c.mergeAcrossBlock && c.id !== 'description'
+                            );
+                            const legacyRow0Map: Record<string, string> = {
+                              price_with_comm: 'ratesShiftWithoutFirearms',
+                              price_c: 'priceC',
+                              epf_paid_to_emp: 'epfEmployeeD',
+                              etf_paid_to_emp: 'etfEmployeeE',
+                              epf_paid_from_emp: 'epfShiftF',
+                              price_incl_epf: 'priceInclEpfCF',
+                              commission_12hr: 'commission12Hr',
+                              total_excl_vat: 'totalCostExclVat',
+                              vat_component: 'vatComponent'
+                            };
+
+                            return (
+                                <div className="pt-2 border-t border-slate-100 space-y-3">
+                                  {securityConfig.rowTemplates.map((rt, rIdx) => {
+                                    const descLabel = rt.description
+                                        .replace(/\{days\}/gi, String(securityConfig.labels.daysCount || 366))
+                                        .replace(/366/g, String(securityConfig.labels.daysCount || 366));
+
+                                    if (rt.layout === 'merged') {
+                                      const totalVal = String(
+                                          bidder[`row_${rIdx}_total`] ?? bidder.values?.[`row_${rIdx}_total`] ?? ''
+                                      );
+                                      return (
+                                          <div
+                                              key={rt.id || rIdx}
+                                              className="p-2.5 bg-amber-50/50 border border-amber-200/80 rounded-lg space-y-1"
+                                          >
+                                            <label className="text-[11px] font-bold text-slate-800 flex items-center justify-between">
+                                              <span>Row {rIdx + 1}: {descLabel}</span>
+                                              <span className="text-[10px] text-slate-400 font-normal">LKR</span>
+                                            </label>
+                                            <AmountInput
+                                                value={totalVal}
+                                                onValueChange={(raw) =>
+                                                    handleSecurityRowFieldChange(bIdx, rIdx, 'total', raw, true)
+                                                }
+                                                placeholder="e.g. 1,250,000.00"
+                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                            />
+                                          </div>
+                                      );
+                                    }
+
+                                    return (
+                                        <div
+                                            key={rt.id || rIdx}
+                                            className="p-2.5 bg-slate-50/70 border border-slate-200 rounded-lg space-y-2"
+                                        >
+                                          <div className="text-[11px] font-bold text-slate-800 border-b border-slate-200 pb-1">
+                                            Row {rIdx + 1}: {descLabel}
+                                          </div>
+                                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            {rateCols.map((col) => {
+                                              let cellVal =
+                                                  bidder[`row_${rIdx}_${col.id}`] ??
+                                                  bidder.values?.[`row_${rIdx}_${col.id}`];
+                                              if ((cellVal === undefined || cellVal === '') && rIdx === 0 && legacyRow0Map[col.id]) {
+                                                cellVal =
+                                                    bidder[legacyRow0Map[col.id]] ??
+                                                    bidder.values?.[legacyRow0Map[col.id]];
+                                              }
+                                              return (
+                                                  <div key={col.id} className="space-y-1">
+                                                    <label className="text-[10.5px] font-semibold text-slate-700 flex items-center justify-between">
+                                                      <span>{col.header}</span>
+                                                      <span className="text-[10px] text-slate-400 font-normal">LKR</span>
+                                                    </label>
+                                                    <AmountInput
+                                                        value={cellVal !== undefined && cellVal !== null ? String(cellVal) : ''}
+                                                        onValueChange={(raw) =>
+                                                            handleSecurityRowFieldChange(bIdx, rIdx, col.id, raw, false)
+                                                        }
+                                                        placeholder="0.00"
+                                                        className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                                    />
+                                                  </div>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                    );
+                                  })}
+                                </div>
+                            );
+                          })()}
                           {formData.sheetType === 'janitorial_services' && (() => {
                             const bidderLocs = getBidderJanitorialLocations(bidder, formData.locationRows);
                             const updateLocations = (nextLocs: JanitorialLocationRow[]) => {
