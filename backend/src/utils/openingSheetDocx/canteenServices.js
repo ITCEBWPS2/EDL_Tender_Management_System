@@ -13,7 +13,10 @@ const {
   formatCanteenDate,
   formatCanteenTime,
   buildCanteenTitleLine1,
-  splitBidderNameAddress
+  splitBidderNameAddress,
+  getCanteenBidderKey,
+  getCanteenPriceDisplay,
+  computeCanteenApplicantTotal
 } = require('../../config/canteenItemsData');
 const {
   Paragraph,
@@ -323,18 +326,83 @@ function buildCanteenServicesDocx(data) {
       }
 
       for (let a = 0; a < 3; a++) {
+        const b = setBidders[a];
+        const bKey = b ? getCanteenBidderKey(b, baseAppNo + a) : '';
+        const disp = bKey ? getCanteenPriceDisplay(data.prices, bKey, item.sn ?? item.no) : { display: '', isNumeric: false };
+        const fontSize = disp.display.length > 11 ? 13 : 15;
         rowCells.push(
           new TableCell({
             width: { size: colDxa[3 + a], type: WidthType.DXA },
             borders: cellBorders,
             verticalAlign: VerticalAlign.CENTER,
             margins: { top: 20, bottom: 20, left: 30, right: 30 },
-            children: [new Paragraph({ spacing: { before: 0, after: 0 }, children: [] })]
+            children: [
+              new Paragraph({
+                alignment: disp.isNumeric ? AlignmentType.RIGHT : AlignmentType.CENTER,
+                spacing: { before: 0, after: 0 },
+                children: disp.display ? [makeRun(disp.display, { size: fontSize })] : []
+              })
+            ]
           })
         );
       }
 
       tableRows.push(new TableRow({ cantSplit: true, children: rowCells }));
+    }
+
+    if (data.canteenShowTotalRow) {
+      const totalCells = [
+        new TableCell({
+          width: { size: colDxa[0], type: WidthType.DXA },
+          borders: cellBorders,
+          verticalAlign: VerticalAlign.CENTER,
+          margins: { top: 25, bottom: 25, left: 30, right: 30 },
+          children: [new Paragraph({ children: [] })]
+        }),
+        new TableCell({
+          width: { size: colDxa[1], type: WidthType.DXA },
+          borders: cellBorders,
+          verticalAlign: VerticalAlign.CENTER,
+          margins: { top: 25, bottom: 25, left: 45, right: 35 },
+          children: [
+            new Paragraph({
+              alignment: AlignmentType.LEFT,
+              spacing: { before: 0, after: 0 },
+              children: [makeRun('Total', { size: 15, bold: true })]
+            })
+          ]
+        }),
+        new TableCell({
+          width: { size: colDxa[2], type: WidthType.DXA },
+          borders: cellBorders,
+          verticalAlign: VerticalAlign.CENTER,
+          margins: { top: 25, bottom: 25, left: 30, right: 30 },
+          children: [new Paragraph({ children: [] })]
+        })
+      ];
+
+      for (let a = 0; a < 3; a++) {
+        const b = setBidders[a];
+        const bKey = b ? getCanteenBidderKey(b, baseAppNo + a) : '';
+        const totalStr = bKey ? computeCanteenApplicantTotal(data.prices, bKey, items) : '';
+        totalCells.push(
+          new TableCell({
+            width: { size: colDxa[3 + a], type: WidthType.DXA },
+            borders: cellBorders,
+            verticalAlign: VerticalAlign.CENTER,
+            margins: { top: 25, bottom: 25, left: 30, right: 30 },
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                spacing: { before: 0, after: 0 },
+                children: totalStr ? [makeRun(totalStr, { size: totalStr.length > 11 ? 13 : 15, bold: true })] : []
+              })
+            ]
+          })
+        );
+      }
+
+      tableRows.push(new TableRow({ cantSplit: true, children: totalCells }));
     }
 
     children.push(

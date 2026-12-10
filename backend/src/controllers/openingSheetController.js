@@ -407,6 +407,22 @@ async function getMergedOpeningSheetData(tenderId) {
     civilShowBidBond: saved?.civil_show_bid_bond !== undefined ? Boolean(saved.civil_show_bid_bond) : true,
     civilShowDuplicate: saved?.civil_show_duplicate !== undefined ? Boolean(saved.civil_show_duplicate) : true,
     civilShowRemarks: saved?.civil_show_remarks !== undefined ? Boolean(saved.civil_show_remarks) : true,
+    prices: saved?.prices && typeof saved.prices === 'object' ? saved.prices : {},
+    canteenShowTotalRow: Boolean(saved?.canteen_show_total_row),
+    canteenShowApplicantNamesInHeader: Boolean(saved?.canteen_show_applicant_names_in_header),
+    canteen: saved?.canteen || (sheetType === 'canteen_services' ? {
+      tenderNo: finalTenderNumber,
+      tenderNoSource: Array.isArray(saved?.overridden_fields) && saved.overridden_fields.includes('tender_number') ? 'manual' : 'auto',
+      description: finalSheetDescription,
+      openingDate: openingDate ? new Date(openingDate).toISOString().slice(0, 10) : '',
+      openingTime: openingTime || '10.00 A.M.',
+      applicants: normalizedBidders.map((b, idx) => ({
+        id: String(b.id || b.bidderId || `b_${idx}`),
+        supplierId: b.supplierId || (b.bidderId && !String(b.bidderId).startsWith('b_') ? String(b.bidderId) : null),
+        name: b.applicantName || b.name || '',
+        address: b.applicantAddress || b.address || ''
+      }))
+    } : null),
     generatedBy: saved?.generated_by || '',
     generatedAt: saved?.generated_at || null,
     overriddenFields: saved?.overridden_fields || [],
@@ -421,7 +437,8 @@ async function getMergedOpeningSheetData(tenderId) {
       description: tender.description || '',
       bidOpenDate: tender.bid_open_date || null,
       category: tender.category || '',
-      openingSheetType: tender.opening_sheet_type || ''
+      openingSheetType: tender.opening_sheet_type || '',
+      bidders: Array.isArray(tender.bidders) ? tender.bidders : []
     },
     isSaved: Boolean(saved)
   };
@@ -488,7 +505,11 @@ exports.saveOpeningSheet = async (req, res, next) => {
       civilRemarksHeight,
       civilShowBidBond,
       civilShowDuplicate,
-      civilShowRemarks
+      civilShowRemarks,
+      prices,
+      canteenShowTotalRow,
+      canteenShowApplicantNamesInHeader,
+      canteen
     } = req.body;
 
     // 1. Sheet Type validation
@@ -706,6 +727,10 @@ exports.saveOpeningSheet = async (req, res, next) => {
       ...(civilShowBidBond !== undefined ? { civil_show_bid_bond: Boolean(civilShowBidBond) } : {}),
       ...(civilShowDuplicate !== undefined ? { civil_show_duplicate: Boolean(civilShowDuplicate) } : {}),
       ...(civilShowRemarks !== undefined ? { civil_show_remarks: Boolean(civilShowRemarks) } : {}),
+      ...(prices !== undefined && prices && typeof prices === 'object' ? { prices } : {}),
+      ...(canteenShowTotalRow !== undefined ? { canteen_show_total_row: Boolean(canteenShowTotalRow) } : {}),
+      ...(canteenShowApplicantNamesInHeader !== undefined ? { canteen_show_applicant_names_in_header: Boolean(canteenShowApplicantNamesInHeader) } : {}),
+      ...(canteen !== undefined && canteen && typeof canteen === 'object' ? { canteen } : {}),
       last_synced_values: {
         tender_number: tender.tender_number || '',
         tender_description: tender.description || '',
@@ -839,7 +864,10 @@ function buildOpeningSheetDataFromInput(baseData, input = {}) {
     civilShowDuplicate: input.civilShowDuplicate !== undefined ? Boolean(input.civilShowDuplicate) : (baseData.civilShowDuplicate !== undefined ? baseData.civilShowDuplicate : true),
     civilShowRemarks: input.civilShowRemarks !== undefined ? Boolean(input.civilShowRemarks) : (baseData.civilShowRemarks !== undefined ? baseData.civilShowRemarks : true),
     mergeSecurityColumns: input.mergeSecurityColumns !== undefined ? Boolean(input.mergeSecurityColumns) : Boolean(baseData.mergeSecurityColumns),
-    canteenShowApplicantNamesInHeader: input.canteenShowApplicantNamesInHeader !== undefined ? Boolean(input.canteenShowApplicantNamesInHeader) : Boolean(baseData.canteenShowApplicantNamesInHeader)
+    canteenShowApplicantNamesInHeader: input.canteenShowApplicantNamesInHeader !== undefined ? Boolean(input.canteenShowApplicantNamesInHeader) : Boolean(baseData.canteenShowApplicantNamesInHeader),
+    canteenShowTotalRow: input.canteenShowTotalRow !== undefined ? Boolean(input.canteenShowTotalRow) : Boolean(baseData.canteenShowTotalRow),
+    prices: input.prices !== undefined && input.prices && typeof input.prices === 'object' ? input.prices : (baseData.prices || {}),
+    canteen: input.canteen !== undefined && input.canteen && typeof input.canteen === 'object' ? input.canteen : (baseData.canteen || null)
   };
 }
 

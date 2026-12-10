@@ -90,7 +90,85 @@ function splitBidderNameAddress(bidder) {
   return { name: lines[0], address: lines.slice(1).join(', ') };
 }
 
-function paginateCanteenItems(items, firstPageBudgetPt = 493, nextPageBudgetPt = 696, lineHeightPt = 9.4, baseRowPadPt = 2.5) {
+function getCanteenBidderKey(bidder, index) {
+  if (!bidder) return `bidder_${index}`;
+  return String(bidder.id || bidder.bidderId || `bidder_${index}`);
+}
+
+function parseCanteenPriceCell(rawInput) {
+  const str = rawInput === null || rawInput === undefined ? '' : String(rawInput).trim();
+  if (!str) {
+    return { raw: '', isNumeric: false, isNegative: false };
+  }
+  const normalizedNumStr = str.replace(/,/g, '');
+  if (/^-?\d+(?:\.\d+)?$/.test(normalizedNumStr)) {
+    const num = Number(normalizedNumStr);
+    if (Number.isFinite(num)) {
+      const formatted = num.toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+      return {
+        raw: formatted,
+        value: num,
+        isNumeric: true,
+        isNegative: num < 0
+      };
+    }
+  }
+  return { raw: str, isNumeric: false, isNegative: false };
+}
+
+function getCanteenPriceDisplay(prices, bidderKey, itemSn) {
+  if (!prices || !bidderKey) return { display: '', isNumeric: false, isNegative: false };
+  const bidderPrices = prices[bidderKey];
+  if (!bidderPrices || typeof bidderPrices !== 'object') {
+    return { display: '', isNumeric: false, isNegative: false };
+  }
+  const cell = bidderPrices[itemSn] ?? bidderPrices[String(itemSn)];
+  if (!cell || typeof cell !== 'object') {
+    return { display: '', isNumeric: false, isNegative: false };
+  }
+  if (typeof cell.value === 'number' && Number.isFinite(cell.value)) {
+    return {
+      display: cell.value.toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }),
+      isNumeric: true,
+      isNegative: cell.value < 0
+    };
+  }
+  const raw = String(cell.raw || '').trim();
+  if (!raw) return { display: '', isNumeric: false, isNegative: false };
+  const parsed = parseCanteenPriceCell(raw);
+  if (parsed.isNumeric) {
+    return { display: parsed.raw, isNumeric: true, isNegative: parsed.isNegative };
+  }
+  return { display: raw, isNumeric: false, isNegative: false };
+}
+
+function computeCanteenApplicantTotal(prices, bidderKey, items) {
+  if (!prices || !bidderKey) return '';
+  const bidderPrices = prices[bidderKey];
+  if (!bidderPrices || typeof bidderPrices !== 'object') return '';
+  let sum = 0;
+  let hasNumeric = false;
+  for (const it of items) {
+    const cell = bidderPrices[it.sn] ?? bidderPrices[String(it.sn)];
+    if (cell && typeof cell.value === 'number' && Number.isFinite(cell.value)) {
+      sum += cell.value;
+      hasNumeric = true;
+    }
+  }
+  if (!hasNumeric) return '';
+  return sum.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
+function paginateCanteenItems(items, firstPageBudgetPt = 493, nextPageBudgetPt = 696, lineHeightPt = 9.4, baseRowPadPt = 2.5, prices = null, bidderKeys = []) {
   const pages = [];
   let current = [];
   let used = 0;
@@ -103,7 +181,17 @@ function paginateCanteenItems(items, firstPageBudgetPt = 493, nextPageBudgetPt =
     let groupHeight = 0;
     for (const row of group) {
       const len = String(row.description || '').length;
-      const lines = len > 46 ? 2 : 1;
+      let lines = len > 46 ? 2 : 1;
+      if (prices && bidderKeys.length > 0) {
+        for (const bKey of bidderKeys) {
+          const disp = getCanteenPriceDisplay(prices, bKey, row.sn);
+          if (disp.display && !disp.isNumeric && disp.display.length > 13) {
+            lines = Math.max(lines, Math.ceil(disp.display.length / 13));
+          } else if (disp.display && disp.isNumeric && disp.display.length > 15) {
+            lines = Math.max(lines, Math.ceil(disp.display.length / 15));
+          }
+        }
+      }
       groupHeight += lines * lineHeightPt + baseRowPadPt;
     }
     if (span > 1 && group[0].qty && group[0].qty.length > 35) {
@@ -135,5 +223,9 @@ module.exports = {
   formatCanteenTime,
   buildCanteenTitleLine1,
   splitBidderNameAddress,
+  getCanteenBidderKey,
+  parseCanteenPriceCell,
+  getCanteenPriceDisplay,
+  computeCanteenApplicantTotal,
   paginateCanteenItems
 };

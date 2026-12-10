@@ -211,6 +211,22 @@ const tenderOpeningSheetSchema = new mongoose.Schema(
     security_config: {
       type: mongoose.Schema.Types.Mixed,
       default: null
+    },
+    prices: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {}
+    },
+    canteen_show_total_row: {
+      type: Boolean,
+      default: false
+    },
+    canteen_show_applicant_names_in_header: {
+      type: Boolean,
+      default: false
+    },
+    canteen: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null
     }
   },
   {
