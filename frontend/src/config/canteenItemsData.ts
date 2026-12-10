@@ -104,10 +104,110 @@ export function splitBidderNameAddress(bidder: any): { name: string; address: st
   return { name: lines[0], address: lines.slice(1).join(', ') };
 }
 
+export interface CanteenPriceCell {
+  raw: string;
+  value?: number;
+}
+
+export type CanteenPricesMap = Record<string, Record<string, CanteenPriceCell>>;
+
+export function getCanteenBidderKey(bidder: any, index: number): string {
+  if (!bidder) return `bidder_${index}`;
+  return String(bidder.id || bidder.bidderId || `bidder_${index}`);
+}
+
+export function parseCanteenPriceCell(rawInput: string | number | null | undefined): {
+  raw: string;
+  value?: number;
+  isNumeric: boolean;
+  isNegative: boolean;
+} {
+  const str = rawInput === null || rawInput === undefined ? '' : String(rawInput).trim();
+  if (!str) {
+    return { raw: '', isNumeric: false, isNegative: false };
+  }
+  const normalizedNumStr = str.replace(/,/g, '');
+  if (/^-?\d+(?:\.\d+)?$/.test(normalizedNumStr)) {
+    const num = Number(normalizedNumStr);
+    if (Number.isFinite(num)) {
+      const formatted = num.toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+      return {
+        raw: formatted,
+        value: num,
+        isNumeric: true,
+        isNegative: num < 0
+      };
+    }
+  }
+  return { raw: str, isNumeric: false, isNegative: false };
+}
+
+export function getCanteenPriceDisplay(
+  prices: CanteenPricesMap | undefined,
+  bidderKey: string,
+  itemSn: number
+): { display: string; isNumeric: boolean; isNegative: boolean } {
+  if (!prices || !bidderKey) return { display: '', isNumeric: false, isNegative: false };
+  const bidderPrices = prices[bidderKey];
+  if (!bidderPrices || typeof bidderPrices !== 'object') {
+    return { display: '', isNumeric: false, isNegative: false };
+  }
+  const cell = bidderPrices[String(itemSn)] ?? (bidderPrices as any)[itemSn];
+  if (!cell || typeof cell !== 'object') {
+    return { display: '', isNumeric: false, isNegative: false };
+  }
+  if (typeof cell.value === 'number' && Number.isFinite(cell.value)) {
+    return {
+      display: cell.value.toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }),
+      isNumeric: true,
+      isNegative: cell.value < 0
+    };
+  }
+  const raw = String(cell.raw || '').trim();
+  if (!raw) return { display: '', isNumeric: false, isNegative: false };
+  const parsed = parseCanteenPriceCell(raw);
+  if (parsed.isNumeric) {
+    return { display: parsed.raw, isNumeric: true, isNegative: parsed.isNegative };
+  }
+  return { display: raw, isNumeric: false, isNegative: false };
+}
+
+export function computeCanteenApplicantTotal(
+  prices: CanteenPricesMap | undefined,
+  bidderKey: string,
+  items: CanteenItem[]
+): string {
+  if (!prices || !bidderKey) return '';
+  const bidderPrices = prices[bidderKey];
+  if (!bidderPrices || typeof bidderPrices !== 'object') return '';
+  let sum = 0;
+  let hasNumeric = false;
+  for (const it of items) {
+    const cell = bidderPrices[String(it.sn)] ?? (bidderPrices as any)[it.sn];
+    if (cell && typeof cell.value === 'number' && Number.isFinite(cell.value)) {
+      sum += cell.value;
+      hasNumeric = true;
+    }
+  }
+  if (!hasNumeric) return '';
+  return sum.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
 export function paginateCanteenItems(
   items: CanteenItem[],
   firstPageBudgetPx = 658,
-  nextPageBudgetPx = 928
+  nextPageBudgetPx = 928,
+  prices?: CanteenPricesMap,
+  bidderKeys: string[] = []
 ): CanteenItem[][] {
   const pages: CanteenItem[][] = [];
   let current: CanteenItem[] = [];
@@ -120,8 +220,19 @@ export function paginateCanteenItems(
     const group = items.slice(i, i + span);
     let groupHeight = 0;
     for (const row of group) {
-      const lines = row.description.length > 46 ? 2 : 1;
-      groupHeight += lines === 2 ? 28.4 : 15.8;
+      const descLines = row.description.length > 46 ? 2 : 1;
+      let lines = descLines;
+      if (prices && bidderKeys.length > 0) {
+        for (const bKey of bidderKeys) {
+          const disp = getCanteenPriceDisplay(prices, bKey, row.sn);
+          if (disp.display && !disp.isNumeric && disp.display.length > 13) {
+            lines = Math.max(lines, Math.ceil(disp.display.length / 13));
+          } else if (disp.display && disp.isNumeric && disp.display.length > 15) {
+            lines = Math.max(lines, Math.ceil(disp.display.length / 15));
+          }
+        }
+      }
+      groupHeight += lines > 1 ? lines * 14.2 : 15.8;
     }
     if (span > 1 && group[0].qty && group[0].qty.length > 35) {
       groupHeight = Math.max(groupHeight, 53);

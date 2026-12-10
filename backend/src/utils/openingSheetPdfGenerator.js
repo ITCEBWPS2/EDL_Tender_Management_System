@@ -12,7 +12,10 @@ const {
   formatCanteenDate,
   formatCanteenTime,
   buildCanteenTitleLine1,
-  splitBidderNameAddress
+  splitBidderNameAddress,
+  getCanteenBidderKey,
+  getCanteenPriceDisplay,
+  computeCanteenApplicantTotal
 } = require('../config/canteenItemsData');
 
 function registerSinhalaFonts(doc) {
@@ -177,10 +180,20 @@ function renderCanteenServicesPdf(doc, data, metrics) {
       const span = items[i].qtyRowSpan && items[i].qtyRowSpan > 1 ? items[i].qtyRowSpan : 1;
       const group = items.slice(i, i + span);
 
-      doc.font(sRegular).fontSize(7.4);
       const rowHeights = group.map((it) => {
-        const descH = doc.heightOfString(it.description || 'X', { width: colWidths[1] - 6, lineGap: 0.4 });
-        return Math.max(12.2, descH + 3.2);
+        doc.font(sRegular).fontSize(7.4);
+        let maxH = doc.heightOfString(it.description || 'X', { width: colWidths[1] - 6, lineGap: 0.4 });
+        for (let a = 0; a < 3; a++) {
+          const b = setBidders[a];
+          const bKey = b ? getCanteenBidderKey(b, baseAppNo + a) : '';
+          const disp = bKey ? getCanteenPriceDisplay(data.prices, bKey, it.sn ?? it.no) : { display: '', isNumeric: false };
+          if (disp.display && !disp.isNumeric) {
+            doc.font('Times-Roman').fontSize(disp.display.length > 11 ? 6.5 : 7.4);
+            const pH = doc.heightOfString(disp.display, { width: colWidths[3 + a] - 6, lineGap: 0.3 });
+            if (pH > maxH) maxH = pH;
+          }
+        }
+        return Math.max(12.2, maxH + 3.2);
       });
       let groupH = rowHeights.reduce((a, b) => a + b, 0);
       if (span > 1 && group[0].qty) {
@@ -216,9 +229,22 @@ function renderCanteenServicesPdf(doc, data, metrics) {
         const dH = doc.heightOfString(it.description || '', { width: colWidths[1] - 6, lineGap: 0.4 });
         doc.text(it.description || '', colXs[1] + 3, rY + Math.max(1.5, (rH - dH) / 2), { width: colWidths[1] - 6, lineGap: 0.4 });
 
-        // Col 3..5: Blank applicant cells
+        // Col 3..5: Applicant price cells
         for (let a = 0; a < 3; a++) {
           drawCellBox(colXs[3 + a], rY, colWidths[3 + a], rH);
+          const b = setBidders[a];
+          const bKey = b ? getCanteenBidderKey(b, baseAppNo + a) : '';
+          const disp = bKey ? getCanteenPriceDisplay(data.prices, bKey, it.sn ?? it.no) : { display: '', isNumeric: false };
+          if (disp.display) {
+            const cellFontSize = disp.display.length > 11 ? 6.5 : 7.4;
+            doc.font('Times-Roman').fontSize(cellFontSize).fillColor('#000000');
+            const pH = doc.heightOfString(disp.display, { width: colWidths[3 + a] - 5, lineGap: 0.3 });
+            doc.text(disp.display, colXs[3 + a] + 2.5, rY + Math.max(1.5, (rH - pH) / 2), {
+              width: colWidths[3 + a] - 5,
+              align: disp.isNumeric ? 'right' : 'center',
+              lineGap: 0.3
+            });
+          }
         }
 
         curY += rH;
@@ -237,6 +263,30 @@ function renderCanteenServicesPdf(doc, data, metrics) {
       }
 
       i += span;
+    }
+
+    if (data.canteenShowTotalRow) {
+      const totalH = 15;
+      if (curY + totalH > maxY) {
+        doc.addPage();
+        curY = marginTopBottom;
+        curY = drawTableHeader(curY, appNums, setNames, showAppNames);
+      }
+      for (let cIdx = 0; cIdx < 6; cIdx++) {
+        drawCellBox(colXs[cIdx], curY, colWidths[cIdx], totalH);
+      }
+      doc.font(latinBold).fontSize(7.5).fillColor('#000000');
+      doc.text('Total', colXs[1] + 3, curY + 3.5, { width: colWidths[1] - 6, align: 'left' });
+      for (let a = 0; a < 3; a++) {
+        const b = setBidders[a];
+        const bKey = b ? getCanteenBidderKey(b, baseAppNo + a) : '';
+        const totalStr = bKey ? computeCanteenApplicantTotal(data.prices, bKey, items) : '';
+        if (totalStr) {
+          doc.font(latinBold).fontSize(totalStr.length > 11 ? 6.5 : 7.4);
+          doc.text(totalStr, colXs[3 + a] + 2.5, curY + 3.5, { width: colWidths[3 + a] - 5, align: 'right' });
+        }
+      }
+      curY += totalH;
     }
 
     // Tender Opening Committee block (keep together)
