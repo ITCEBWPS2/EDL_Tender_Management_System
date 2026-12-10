@@ -863,6 +863,15 @@ function buildOpeningSheetDataFromInput(baseData, input = {}) {
     civilShowBidBond: input.civilShowBidBond !== undefined ? Boolean(input.civilShowBidBond) : (baseData.civilShowBidBond !== undefined ? baseData.civilShowBidBond : true),
     civilShowDuplicate: input.civilShowDuplicate !== undefined ? Boolean(input.civilShowDuplicate) : (baseData.civilShowDuplicate !== undefined ? baseData.civilShowDuplicate : true),
     civilShowRemarks: input.civilShowRemarks !== undefined ? Boolean(input.civilShowRemarks) : (baseData.civilShowRemarks !== undefined ? baseData.civilShowRemarks : true),
+
+// Bid Summary settings
+    civilFormOfBidPageNo: input.civilFormOfBidPageNo !== undefined ? String(input.civilFormOfBidPageNo).trim() : (baseData.civilFormOfBidPageNo || ''),
+    civilVatPct: input.civilVatPct !== undefined && input.civilVatPct !== '' ? Number(input.civilVatPct) : (baseData.civilVatPct !== undefined ? baseData.civilVatPct : 18),
+    civilShowDiscount: input.civilShowDiscount !== undefined ? Boolean(input.civilShowDiscount) : (baseData.civilShowDiscount !== undefined ? baseData.civilShowDiscount : true),
+    civilShowProvisional: input.civilShowProvisional !== undefined ? Boolean(input.civilShowProvisional) : (baseData.civilShowProvisional !== undefined ? baseData.civilShowProvisional : true),
+    civilShowVat: input.civilShowVat !== undefined ? Boolean(input.civilShowVat) : (baseData.civilShowVat !== undefined ? baseData.civilShowVat : true),
+
+    mergeSecurityColumns: input.mergeSecurityColumns !== undefined ? Boolean(input.mergeSecurityColumns) : Boolean(baseData.mergeSecurityColumns),
     mergeSecurityColumns: input.mergeSecurityColumns !== undefined ? Boolean(input.mergeSecurityColumns) : Boolean(baseData.mergeSecurityColumns),
     canteenShowApplicantNamesInHeader: input.canteenShowApplicantNamesInHeader !== undefined ? Boolean(input.canteenShowApplicantNamesInHeader) : Boolean(baseData.canteenShowApplicantNamesInHeader),
     canteenShowTotalRow: input.canteenShowTotalRow !== undefined ? Boolean(input.canteenShowTotalRow) : Boolean(baseData.canteenShowTotalRow),
