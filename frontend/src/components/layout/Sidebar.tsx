@@ -7,6 +7,7 @@ import { useRolePath } from '../../utils/rolePath';
 import { can, Resource } from '../../config/permissions';
 import { normalizeRole, getRoleBadgeLabel } from '../../config/roles';
 import { EDL_LOGO } from '../../config/branding';
+import { OPENING_SHEET_MENU, buildOpeningSheetUrl } from '../../config/openingSheetMenu';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -155,53 +156,39 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
       path: '/clerk/clerk1/opening-sheet?template=building_rental',
       icon: <FileSpreadsheet className="w-5 h-5" />,
       isCollapsible: true,
-      subItems: [
-        {
-          title: 'Building Rental',
-          path: '/clerk/clerk1/opening-sheet?template=building_rental',
-          icon: <FileSpreadsheet className="w-4 h-4" />
-        },
-        {
-          title: 'Vehicle Hiring',
-          path: '/clerk/clerk1/opening-sheet?template=vehicle_hiring',
-          icon: <FileSpreadsheet className="w-4 h-4" />
-        },
-        {
-          title: 'Security Services',
-          path: '/clerk/clerk1/opening-sheet?template=security_services',
-          icon: <FileSpreadsheet className="w-4 h-4" />
-        },
-        {
-          title: 'Janitorial Services',
-          path: '/clerk/clerk1/opening-sheet?template=janitorial_services',
-          icon: <FileSpreadsheet className="w-4 h-4" />
-        },
-        {
-          title: 'Material Supply',
-          path: '/clerk/clerk1/opening-sheet?template=materials_supply',
-          icon: <FileSpreadsheet className="w-4 h-4" />
-        },
-        {
-          title: 'Poles Supply',
-          path: '/clerk/clerk1/opening-sheet?template=poles_supply',
-          icon: <FileSpreadsheet className="w-4 h-4" />
-        },
-        {
-          title: 'Unserviceable Items',
-          path: '/clerk/clerk1/opening-sheet?template=lot_wise_bids',
-          icon: <FileSpreadsheet className="w-4 h-4" />
-        },
-        {
-          title: 'Civil',
-          path: '/clerk/clerk1/opening-sheet?template=civil_boq_numbered',
-          icon: <FileSpreadsheet className="w-4 h-4" />
-        },
-        {
-          title: 'IT Related Items',
-          path: '/clerk/clerk1/opening-sheet?template=it_related_items',
-          icon: <FileSpreadsheet className="w-4 h-4" />
-        }
-      ]
+      subItems: OPENING_SHEET_MENU.map((item) => {
+        const match = location.pathname.match(/\/tenders\/([^/]+)/);
+        const activeTenderId = match?.[1] || sessionStorage.getItem('lastOpeningSheetTenderId');
+        return item.children && item.children.length > 0
+          ? {
+              title: item.label,
+              path: buildOpeningSheetUrl({
+                tenderId: activeTenderId,
+                templateKey: item.children[0]?.templateKey || 'building_rental',
+                slug: item.children[0]?.slug,
+              }),
+              icon: <FileSpreadsheet className="w-4 h-4" />,
+              isCollapsible: true,
+              subItems: item.children.map((child) => ({
+                title: child.label,
+                path: buildOpeningSheetUrl({
+                  tenderId: activeTenderId,
+                  templateKey: child.templateKey || 'building_rental',
+                  slug: child.slug,
+                }),
+                icon: <FileSpreadsheet className="w-4 h-4" />,
+              })),
+            }
+          : {
+              title: item.label,
+              path: buildOpeningSheetUrl({
+                tenderId: activeTenderId,
+                templateKey: item.templateKey || 'building_rental',
+                slug: item.slug,
+              }),
+              icon: <FileSpreadsheet className="w-4 h-4" />,
+            };
+      })
     }
   ];
 
@@ -506,13 +493,75 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
 
                    {isExpanded && (
                     <div className="space-y-[2px] pl-2 pt-0.5 border-l border-white/10 ml-3.5">
-                      {item.subItems?.map(subItem => {
+                      {item.subItems?.map((subItem: any) => {
+                        if (subItem.isCollapsible && subItem.subItems && subItem.subItems.length > 0) {
+                          const hasActiveChild = subItem.subItems.some((c: any) => isSubItemActive(c.path));
+                          const isNestedOpen = hasActiveChild
+                            ? collapsedGroups[subItem.title] !== true
+                            : collapsedGroups[subItem.title] === false;
+                          return (
+                            <div key={subItem.title} className="space-y-[2px]">
+                              <button
+                                type="button"
+                                aria-expanded={isNestedOpen}
+                                onClick={() =>
+                                  setCollapsedGroups((prev) => ({
+                                    ...prev,
+                                    [subItem.title]: isNestedOpen,
+                                  }))
+                                }
+                                className={`w-full flex items-center justify-between gap-2 px-3 h-[38px] rounded-lg text-[13px] font-medium transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[#F5B700] ${
+                                  hasActiveChild
+                                    ? 'bg-white/10 text-[#FFE08A] font-semibold'
+                                    : 'text-white/80 hover:text-white hover:bg-white/10'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2.5 min-w-0">
+                                  <span className="w-[16px] h-[16px] flex items-center justify-center flex-shrink-0 [&>svg]:w-[16px] [&>svg]:h-[16px]">
+                                    {subItem.icon}
+                                  </span>
+                                  <span className="truncate">{subItem.title}</span>
+                                </span>
+                                <span className="text-white/60 flex-shrink-0">
+                                  {isNestedOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                                </span>
+                              </button>
+                              {isNestedOpen && (
+                                <div className="space-y-[2px] pl-3 pt-0.5 border-l border-white/10 ml-3.5">
+                                  {subItem.subItems.map((child: any) => {
+                                    const childActive = isSubItemActive(child.path);
+                                    return (
+                                      <NavLink
+                                        key={child.path}
+                                        to={child.path}
+                                        end
+                                        aria-current={childActive ? 'page' : undefined}
+                                        className={`flex items-center gap-2.5 px-3 h-[36px] rounded-lg text-[13px] font-medium transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[#F5B700] ${
+                                          childActive
+                                            ? 'bg-gradient-to-r from-[#F5B700] to-[#FFD24D] text-[#5A0519] font-bold shadow-md shadow-black/20'
+                                            : 'text-white/80 hover:text-white hover:bg-white/10'
+                                        }`}
+                                      >
+                                        <span className="w-[15px] h-[15px] flex items-center justify-center flex-shrink-0 [&>svg]:w-[15px] [&>svg]:h-[15px]">
+                                          {child.icon}
+                                        </span>
+                                        <span className="truncate">{child.title}</span>
+                                      </NavLink>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        }
+
                         const active = isSubItemActive(subItem.path);
                         return (
                           <NavLink
                             key={subItem.path}
                             to={subItem.path}
                             end
+                            aria-current={active ? 'page' : undefined}
                             className={
                               `flex items-center gap-2.5 px-3 h-[38px] rounded-lg text-[13px] font-medium transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[#F5B700] ${
                                 active

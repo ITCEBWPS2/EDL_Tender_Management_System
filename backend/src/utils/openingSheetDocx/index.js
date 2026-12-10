@@ -10,12 +10,21 @@ const { buildLotWiseBidsDocx } = require('./lotWiseBids');
 const { buildPolesSupplyDocx } = require('./polesSupply');
 const { buildCivilBoqDocx } = require('./civilBoq');
 
+const { buildBoltsNutsDocx } = require('./boltsNuts');
+const { buildItRelatedItemsDocx } = require('./itRelatedItems');
+const { buildCanteenServicesDocx } = require('./canteenServices');
+const { PageOrientation } = require('docx');
+
 const BUILDERS = {
   building_rental: buildBuildingRentalDocx,
   vehicle_hiring: buildVehicleHiringDocx,
   security_services: buildSecurityServicesDocx,
   janitorial_services: buildJanitorialServicesDocx,
+  canteen_services: buildCanteenServicesDocx,
   materials_supply: buildMaterialsSupplyDocx,
+  circuit_breakers: buildMaterialsSupplyDocx,
+  it_related_items: buildItRelatedItemsDocx,
+  bolts_nuts: buildBoltsNutsDocx,
   lot_wise_bids: buildLotWiseBidsDocx,
   poles_supply: buildPolesSupplyDocx,
   civil_boq_numbered: buildCivilBoqDocx,
@@ -41,10 +50,29 @@ async function generateOpeningSheetDocx(data = {}) {
   const formattedData = formatOpeningSheetAmountsForExport(data);
   const paragraphs = builder(formattedData);
 
+  const sectionProps =
+    type === 'canteen_services'
+      ? {
+          page: {
+            size: {
+              width: 11906,
+              height: 16838,
+              orientation: PageOrientation.PORTRAIT
+            },
+            margin: {
+              top: 680,
+              bottom: 680,
+              left: 720,
+              right: 720
+            }
+          }
+        }
+      : getA4LandscapeSectionProperties();
+
   const doc = new Document({
     sections: [
       {
-        properties: getA4LandscapeSectionProperties(),
+        properties: sectionProps,
         children: paragraphs
       }
     ]

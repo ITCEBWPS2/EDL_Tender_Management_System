@@ -137,3 +137,35 @@ export function createDefaultItRelatedItemsConfig(): SecuritySheetConfig {
     showReceiptBlock: false,
   };
 }
+
+export function createDefaultCircuitBreakersConfig(): SecuritySheetConfig {
+  return {
+    title: 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED',
+    bidderRowCount: 4,
+    labels: {
+      tenderNumberLabel: 'Tender No',
+      descriptionLabel: 'Description of the Tender',
+      openingDateTimeLabel: 'Date & Time of the Opening',
+      bidSecurityAmount: '45,000.00',
+      daysCount: 0,
+    },
+    columns: [
+      { id: 'offer_no', header: 'Offer No', widthPct: 3, align: 'center', fontSize: 8, type: 'auto', hidden: false, mergeAcrossBlock: false },
+      { id: 'name_address', header: "Bidder's Name & Address", widthPct: 17.5, align: 'left', fontSize: 9, type: 'text', hidden: false, mergeAcrossBlock: false },
+      { id: 'description', header: 'Item Description', widthPct: 16, align: 'left', fontSize: 8, type: 'text', hidden: false, mergeAcrossBlock: false },
+      { id: 'qty', header: 'Total Quantity (Nos)', widthPct: 5.5, align: 'center', fontSize: 8, type: 'text', hidden: false, mergeAcrossBlock: false },
+      { id: 'part_model_no', header: 'Part / Model No of the offered item as stated in the catalogue', widthPct: 6.5, align: 'left', fontSize: 8, type: 'text', hidden: false, mergeAcrossBlock: false },
+      { id: 'unit_ex_factory_price', header: 'Unit Ex-Factory Price (in Bid Currency), Excluding VAT', widthPct: 7, align: 'right', fontSize: 8, type: 'currency', hidden: false, mergeAcrossBlock: false },
+      { id: 'total_ex_factory_price', header: 'Total Ex-Factory Price in Bid Currency, Excluding VAT', widthPct: 7, align: 'right', fontSize: 8, type: 'currency', hidden: false, mergeAcrossBlock: false },
+      { id: 'transport_charges', header: 'Transport Charges to the places of delivery stated in the Bid Data Sheet, (in LKR)\na) WPS II stores at Kolonnawa', widthPct: 12, align: 'right', fontSize: 8, type: 'currency', hidden: false, mergeAcrossBlock: false },
+      { id: 'bank_name', header: 'Bank/PIV', widthPct: 5.5, align: 'left', fontSize: 8, type: 'text', hidden: false, group: 'Value of the Bid Security', mergeAcrossBlock: false },
+      { id: 'bond_number', header: 'Bond No', widthPct: 4.5, align: 'center', fontSize: 8, type: 'text', hidden: false, group: 'Value of the Bid Security', mergeAcrossBlock: false },
+      { id: 'bid_bond_expired_on', header: 'Bid Bond Expired on', widthPct: 5, align: 'center', fontSize: 8, type: 'date', hidden: false, group: 'Value of the Bid Security', mergeAcrossBlock: false },
+      { id: 'no_of_pages', header: 'No of Pages', widthPct: 4.5, align: 'center', fontSize: 8, type: 'number', hidden: false, mergeAcrossBlock: false },
+      { id: 'remarks', header: 'Remarks', widthPct: 6, align: 'left', fontSize: 8, type: 'text', hidden: false, mergeAcrossBlock: false },
+    ],
+    rowTemplates: [],
+    officials: [],
+    showReceiptBlock: true,
+  };
+}

@@ -1,12 +1,23 @@
-import React from 'react';
-import { FileSpreadsheet, Sparkles, Upload } from 'lucide-react';
+import { FileSpreadsheet, Sparkles, Upload, AlertTriangle } from 'lucide-react';
 import { Select } from '../ui/Select';
-import { OPENING_SHEET_OPTIONS, getOpeningSheetLabel } from '../../config/categoryOpeningSheetMap';
+import { findCategoryById } from '../../config/categoryOpeningSheetMap';
+
+export interface OpeningSheetCategoryOption {
+  id?: string;
+  _id?: string;
+  name: string;
+}
 
 export interface OpeningSheetSectionProps {
   tenderId?: string;
+  categories?: OpeningSheetCategoryOption[];
+  openingSheetCategoryId?: string;
+  onOpeningSheetCategoryChange?: (categoryId: string) => void;
   openingSheetType: string;
-  onOpeningSheetTypeChange: (val: string) => void;
+  onOpeningSheetTypeChange?: (val: string) => void;
+  openingSheetTypeSource?: 'auto' | 'manual' | '';
+  selectedSection1CategoryName?: string;
+  onResetToAuto?: () => void;
   disabled?: boolean;
   canOpen?: boolean;
   openDisabledReason?: string;
@@ -32,29 +43,47 @@ export interface OpeningSheetSectionProps {
 }
 
 export function OpeningSheetSection({
+  categories = [],
+  openingSheetCategoryId = '',
+  onOpeningSheetCategoryChange,
   openingSheetType,
-  onOpeningSheetTypeChange,
+  openingSheetTypeSource = '',
+  selectedSection1CategoryName = '',
+  onResetToAuto,
   disabled = false,
-  canOpen = true,
   openDisabledReason,
   isOpening = false,
   error,
-  isOverridden = false,
-  suggestedSheetType,
-  onApplySuggested,
-  isAutoSelected = false,
   onOpenSheet,
   onImportSheet
 }: OpeningSheetSectionProps) {
-  const suggestedLabel = getOpeningSheetLabel(suggestedSheetType);
+  const selectedCategory = findCategoryById(openingSheetCategoryId, categories);
+  const isUnknownStored =
+    Boolean(openingSheetCategoryId) && categories.length > 0 && !selectedCategory;
+  const isUnmappedCategory = Boolean(selectedCategory && !openingSheetType);
+
+  const selectOptions = [
+    { value: '', label: 'Select Opening Sheet Type' },
+    ...categories.map((cat) => ({
+      value: cat.id || cat._id || '',
+      label: cat.name
+    })),
+    ...(isUnknownStored
+      ? [{ value: openingSheetCategoryId, label: `Unknown (${openingSheetCategoryId})` }]
+      : [])
+  ];
 
   const isActionDisabled = disabled || !openingSheetType || isOpening;
-  const actionTooltip = !openingSheetType
-    ? 'Select a category / opening sheet type first'
+  const actionTooltip = isUnmappedCategory
+    ? `No opening sheet template for '${selectedCategory?.name}'`
+    : !openingSheetType
+    ? openDisabledReason || 'Select a category / opening sheet type first'
     : isOpening
     ? 'Opening sheet editor...'
     : 'Open Opening Sheet Editor';
-  const importTooltip = !openingSheetType
+  const importTooltip = isUnmappedCategory
+    ? `No opening sheet template for '${selectedCategory?.name}'`
+    : !openingSheetType
     ? 'Select a category / opening sheet type first'
     : isOpening
     ? 'Opening sheet editor...'
@@ -69,7 +98,7 @@ export function OpeningSheetSection({
             <FileSpreadsheet className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-[16px] font-semibold text-slate-900 leading-snug">
+            <h2 className="text-[16px] font-bold text-slate-900 leading-snug">
               Section 2: Opening Sheet
             </h2>
             <p className="text-[11px] text-slate-500">
@@ -79,30 +108,24 @@ export function OpeningSheetSection({
         </div>
       </div>
 
-      {/* Sketch Layout: Row with Opening Sheet Type dropdown and [ Open ] button */}
       <div>
         <div className="flex flex-col sm:flex-row sm:items-end gap-3 max-w-2xl">
           <div className="flex-1 min-w-0">
             <Select
               label="Opening Sheet Type"
               name="openingSheetType"
-              value={openingSheetType}
-              onChange={(e) => onOpeningSheetTypeChange(e.target.value)}
+              aria-label="Opening Sheet Type"
+              value={openingSheetCategoryId}
+              onChange={(e) => onOpeningSheetCategoryChange?.(e.target.value)}
               disabled={disabled}
               required
               error={error}
-              options={[
-                { value: '', label: 'Select Opening Sheet Type' },
-                ...OPENING_SHEET_OPTIONS.map((opt) => ({
-                  value: opt.key,
-                  label: opt.label
-                }))
-              ]}
+              options={selectOptions}
             />
           </div>
 
           <div className="flex-shrink-0 flex items-center gap-2">
-            <div title={actionTooltip || 'Open Opening Sheet Editor'} className="inline-block">
+            <div title={actionTooltip} className="inline-block">
               <button
                 type="button"
                 onClick={onOpenSheet}
@@ -136,30 +159,43 @@ export function OpeningSheetSection({
           </div>
         </div>
 
-        {/* Auto-selected badge / text */}
-        {isAutoSelected && !isOverridden && openingSheetType && (
-          <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1 mt-2">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            Auto-selected based on category
+        {/* Unknown stored value warning */}
+        {isUnknownStored && (
+          <p className="text-[11px] text-amber-700 font-medium flex items-center gap-1 mt-2">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            Unknown ({openingSheetCategoryId}) — please choose a valid category.
           </p>
         )}
 
-        {/* Suggested override hint */}
-        {isOverridden && suggestedSheetType && suggestedSheetType !== openingSheetType && (
-          <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900 flex items-center justify-between mt-3 max-w-2xl">
-            <span className="flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-              <span>
-                Suggested for this category: <strong className="font-semibold">{suggestedLabel}</strong>
-              </span>
+        {/* Unmapped category (e.g. Other or newly added category) */}
+        {!isUnknownStored && isUnmappedCategory && (
+          <p className="text-[11px] text-amber-700 font-medium flex items-center gap-1 mt-2">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            No opening sheet template for &apos;{selectedCategory?.name}&apos;
+          </p>
+        )}
+
+        {/* Auto-selected hint */}
+        {!isUnknownStored && !isUnmappedCategory && openingSheetTypeSource === 'auto' && selectedCategory && openingSheetType && (
+          <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1 mt-2">
+            <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            Auto-selected from category: {selectedCategory.name}
+          </p>
+        )}
+
+        {/* Manual selection badge + Reset to auto link */}
+        {!isUnknownStored && !isUnmappedCategory && openingSheetTypeSource === 'manual' && openingSheetCategoryId && (
+          <div className="text-[11px] text-slate-600 font-medium flex items-center gap-2 mt-2">
+            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
+              Manual
             </span>
-            {onApplySuggested && (
+            {onResetToAuto && selectedSection1CategoryName && (
               <button
                 type="button"
-                onClick={onApplySuggested}
-                className="font-bold text-[#8B0A2B] hover:underline ml-2 text-xs shrink-0 cursor-pointer"
+                onClick={onResetToAuto}
+                className="text-[#8B0A2B] hover:underline font-semibold cursor-pointer"
               >
-                Use suggestion
+                Reset to auto
               </button>
             )}
           </div>

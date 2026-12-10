@@ -492,7 +492,8 @@ exports.saveOpeningSheet = async (req, res, next) => {
     } = req.body;
 
     // 1. Sheet Type validation
-    const validSheetType = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply', 'civil_boq_numbered', 'civil_boq_named'].includes(sheetType)
+    const allowedTypes = openingConfig.ALL_SHEET_TYPES || Object.keys(openingConfig.TEMPLATES);
+    const validSheetType = allowedTypes.includes(sheetType)
       ? sheetType
       : 'building_rental';
 
@@ -513,7 +514,7 @@ exports.saveOpeningSheet = async (req, res, next) => {
       parsedRowCount = Math.max(minRows, Math.min(maxRows, bidders.length));
     }
     if (isNaN(parsedRowCount) || parsedRowCount < minRows || parsedRowCount > maxRows) {
-      const unit = ['security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids'].includes(validSheetType) ? 'blocks' : 'rows';
+      const unit = ['security_services', 'janitorial_services', 'canteen_services', 'materials_supply', 'bolts_nuts', 'lot_wise_bids'].includes(validSheetType) ? 'blocks' : 'rows';
       return res.status(400).json({
         message: `Number of bidder ${unit} must be between ${minRows} and ${maxRows}.`
       });
@@ -836,7 +837,9 @@ function buildOpeningSheetDataFromInput(baseData, input = {}) {
       : (baseData.civilRemarksHeight || tplConfig.defaultRemarksHeight || 'normal'),
     civilShowBidBond: input.civilShowBidBond !== undefined ? Boolean(input.civilShowBidBond) : (baseData.civilShowBidBond !== undefined ? baseData.civilShowBidBond : true),
     civilShowDuplicate: input.civilShowDuplicate !== undefined ? Boolean(input.civilShowDuplicate) : (baseData.civilShowDuplicate !== undefined ? baseData.civilShowDuplicate : true),
-    civilShowRemarks: input.civilShowRemarks !== undefined ? Boolean(input.civilShowRemarks) : (baseData.civilShowRemarks !== undefined ? baseData.civilShowRemarks : true)
+    civilShowRemarks: input.civilShowRemarks !== undefined ? Boolean(input.civilShowRemarks) : (baseData.civilShowRemarks !== undefined ? baseData.civilShowRemarks : true),
+    mergeSecurityColumns: input.mergeSecurityColumns !== undefined ? Boolean(input.mergeSecurityColumns) : Boolean(baseData.mergeSecurityColumns),
+    canteenShowApplicantNamesInHeader: input.canteenShowApplicantNamesInHeader !== undefined ? Boolean(input.canteenShowApplicantNamesInHeader) : Boolean(baseData.canteenShowApplicantNamesInHeader)
   };
 }
 
@@ -865,7 +868,7 @@ exports.downloadOpeningSheet = async (req, res, next) => {
     // Merge incoming query/body sheetType & overrides so download strictly matches currently selected template & form state
     const inputOverrides = { ...(req.query || {}), ...(req.body || {}) };
     if (inputOverrides.sheetType) {
-      const allowedSheetTypes = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply', 'civil_boq_numbered', 'civil_boq_named'];
+      const allowedSheetTypes = openingConfig.ALL_SHEET_TYPES || Object.keys(openingConfig.TEMPLATES);
       if (!allowedSheetTypes.includes(inputOverrides.sheetType)) {
         return res.status(400).json({ message: `Unknown sheet type: ${inputOverrides.sheetType}` });
       }
@@ -936,7 +939,7 @@ exports.exportAndSaveOpeningSheet = async (req, res, next) => {
 
     const inputOverrides = { ...(req.query || {}), ...(req.body || {}) };
     if (inputOverrides.sheetType) {
-      const allowedSheetTypes = ['building_rental', 'vehicle_hiring', 'security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids', 'poles_supply', 'civil_boq_numbered', 'civil_boq_named'];
+      const allowedSheetTypes = openingConfig.ALL_SHEET_TYPES || Object.keys(openingConfig.TEMPLATES);
       if (!allowedSheetTypes.includes(inputOverrides.sheetType)) {
         return res.status(400).json({ message: `Unknown sheet type: ${inputOverrides.sheetType}` });
       }

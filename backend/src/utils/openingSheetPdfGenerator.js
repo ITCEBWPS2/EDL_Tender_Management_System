@@ -1,4 +1,741 @@
 const PDFDocument = require('pdfkit');
+const fs = require('fs');
+const path = require('path');
+const {
+  BOLTS_NUTS_COL_PCT: BOLTS_COL_PCT,
+  computeBoltsRowFinancials,
+  DEFAULT_BOLTS_NUTS_ITEMS
+} = require('../config/openingSheetConfig');
+const {
+  CANTEEN_COL_PCT,
+  CANTEEN_MASTER_ITEMS,
+  formatCanteenDate,
+  formatCanteenTime,
+  buildCanteenTitleLine1,
+  splitBidderNameAddress
+} = require('../config/canteenItemsData');
+
+function registerSinhalaFonts(doc) {
+  const nirmalaPath = 'C:\\Windows\\Fonts\\Nirmala.ttc';
+  const iskRegular = 'C:\\Windows\\Fonts\\iskpota.ttf';
+  const iskBold = 'C:\\Windows\\Fonts\\iskpotab.ttf';
+  try {
+    if (fs.existsSync(iskRegular)) {
+      doc.registerFont('SinhalaRegular', iskRegular);
+      doc.registerFont('SinhalaBold', fs.existsSync(iskBold) ? iskBold : iskRegular);
+      return { regular: 'SinhalaRegular', bold: 'SinhalaBold' };
+    }
+    if (fs.existsSync(nirmalaPath)) {
+      doc.registerFont('SinhalaRegular', nirmalaPath, 'NirmalaUI');
+      doc.registerFont('SinhalaBold', nirmalaPath, 'NirmalaUI-Bold');
+      return { regular: 'SinhalaRegular', bold: 'SinhalaBold' };
+    }
+  } catch (err) {
+    console.warn('[CanteenPDF] Sinhala font registration fallback:', err.message);
+  }
+  return { regular: 'Times-Roman', bold: 'Times-Bold' };
+}
+
+function renderCanteenServicesPdf(doc, data, metrics) {
+  const { marginLeftRight, marginTopBottom, contentWidth, pageHeight } = metrics;
+  const { regular: sRegular, bold: sBold } = registerSinhalaFonts(doc);
+  const latinBold = 'Times-Bold';
+  const latinItalic = 'Times-Italic';
+
+  const colWidths = CANTEEN_COL_PCT.map((p) => (p / 100) * contentWidth);
+  const colXs = [];
+  let accX = marginLeftRight;
+  for (let i = 0; i < colWidths.length; i++) {
+    colXs.push(accX);
+    accX += colWidths[i];
+  }
+
+  const items = Array.isArray(data.canteenItems) && data.canteenItems.length > 0
+    ? data.canteenItems
+    : CANTEEN_MASTER_ITEMS;
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  const applicantSetCount = Math.max(1, Math.ceil(Math.max(bidders.length, 1) / 3));
+
+  const titleLine1 = buildCanteenTitleLine1(data);
+  const titleLine2 = 'මිල ගණන් විවෘත කිරීමේ ලේඛනය';
+  const dateStr = formatCanteenDate(data.openingDate || data.openingDateFormatted);
+  const timeStr = formatCanteenTime(data.openingTime);
+
+  const committee = Array.isArray(data.committee) && data.committee.length > 0
+    ? data.committee
+    : [
+        { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
+        { name: 'D.H.G.A.Ariyadasa', designation: 'AA (Exp.)' },
+        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
+      ];
+
+  const drawDottedLine = (x1, x2, y) => {
+    doc.save()
+      .lineWidth(0.6)
+      .dash(1, { space: 2 })
+      .moveTo(x1, y)
+      .lineTo(x2, y)
+      .stroke('#000000')
+      .undash()
+      .restore();
+  };
+
+  const drawCellBox = (x, y, w, h) => {
+    doc.save().lineWidth(0.75).rect(x, y, w, h).stroke('#000000').restore();
+  };
+
+  const drawTableHeader = (y, appNums, setNames, showAppNames) => {
+    const hdrH = showAppNames && setNames.some(Boolean) ? 33 : 26;
+    const labels = [
+      'අනු\nඅංකය',
+      'වර්ගය',
+      'ප්‍රමාණය',
+      `අයදුම්කරු\n${appNums[0]}${showAppNames && setNames[0] ? `\n${setNames[0]}` : ''}`,
+      `අයදුම්කරු\n${appNums[1]}${showAppNames && setNames[1] ? `\n${setNames[1]}` : ''}`,
+      `අයදුම්කරු\n${appNums[2]}${showAppNames && setNames[2] ? `\n${setNames[2]}` : ''}`
+    ];
+    labels.forEach((lbl, idx) => {
+      drawCellBox(colXs[idx], y, colWidths[idx], hdrH);
+      doc.font(sBold).fontSize(showAppNames && idx >= 3 && setNames[idx - 3] ? 6.8 : 7.5).fillColor('#000000');
+      const tH = doc.heightOfString(lbl, { width: colWidths[idx] - 4, align: 'center', lineGap: 0.5 });
+      const tY = y + Math.max(2, (hdrH - tH) / 2);
+      doc.text(lbl, colXs[idx] + 2, tY, { width: colWidths[idx] - 4, align: 'center', lineGap: 0.5 });
+    });
+    return y + hdrH;
+  };
+
+  for (let setIdx = 0; setIdx < applicantSetCount; setIdx++) {
+    if (setIdx > 0) doc.addPage();
+    let curY = marginTopBottom;
+
+    const baseAppNo = setIdx * 3;
+    const appNums = [baseAppNo + 1, baseAppNo + 2, baseAppNo + 3].map((n) => String(n).padStart(2, '0'));
+    const setBidders = [bidders[baseAppNo] || null, bidders[baseAppNo + 1] || null, bidders[baseAppNo + 2] || null];
+
+    // Title block (centered, bold, underlined)
+    doc.font(sBold).fontSize(8.8).fillColor('#000000');
+    doc.text(titleLine1, marginLeftRight, curY, { width: contentWidth, align: 'center', underline: true });
+    curY += 13;
+    doc.text(titleLine2, marginLeftRight, curY, { width: contentWidth, align: 'center', underline: true });
+    curY += 20;
+
+    // 3 numbered header lines
+    const numX = marginLeftRight;
+    const lblX = marginLeftRight + 26;
+    const colonX = marginLeftRight + 132;
+    const valX = colonX + 8;
+    const rightEdge = marginLeftRight + contentWidth;
+
+    const drawHeaderLine = (num, lbl, val, opts = {}) => {
+      doc.font(sBold).fontSize(8.2);
+      if (num) doc.text(num, numX, curY);
+      doc.font(sRegular).fontSize(8.2);
+      doc.text(lbl, lblX, curY);
+      doc.text(':', colonX, curY);
+      let lineHeightUsed = 12;
+      if (opts.dateAndTime) {
+        doc.text(opts.dateStr || '', valX, curY);
+        if (opts.timeStr) {
+          doc.text(opts.timeStr, valX + 110, curY);
+        }
+      } else if (val) {
+        doc.font(opts.boldValue ? sBold : sRegular).fontSize(8.2);
+        const maxValW = rightEdge - valX - 10;
+        const measuredH = doc.heightOfString(val, { width: maxValW, lineGap: 1 });
+        doc.text(val, valX, curY, { width: maxValW, lineGap: 1 });
+        lineHeightUsed = Math.max(12, measuredH + 2);
+        if (opts.dotted) {
+          drawDottedLine(valX, rightEdge - 10, curY + lineHeightUsed - 2);
+        }
+      } else if (opts.dotted) {
+        drawDottedLine(valX, rightEdge - 10, curY + 9);
+      }
+      curY += Math.max(opts.gapAfter || 13, lineHeightUsed + (opts.extraGap || 1));
+    };
+
+    drawHeaderLine("01'", 'ටෙන්ඩර් අංකය', data.tenderNumber || '', { gapAfter: 13 });
+    drawHeaderLine("02'", 'දිනය සහ වේලාව', '', { dateAndTime: true, dateStr, timeStr, gapAfter: 13 });
+
+    const showAppNames = Boolean(data.canteenShowApplicantNamesInHeader);
+    const setNames = setBidders.map((b) => splitBidderNameAddress(b).name);
+
+    setBidders.forEach((b, idx) => {
+      const { name, address } = splitBidderNameAddress(b);
+      drawHeaderLine(idx === 0 ? "03'" : '', `අයදුම්කරු   ${appNums[idx]}`, name, { dotted: true, boldValue: true, gapAfter: 12 });
+      drawHeaderLine('', 'ලිපිනය', address, { dotted: true, boldValue: false, gapAfter: idx < 2 ? 17 : 14, extraGap: idx < 2 ? 5 : 3 });
+    });
+
+    // Section heading
+    doc.font(sBold).fontSize(8.5).text('මිල ලැයිස්තුව', marginLeftRight + 20, curY, { underline: true });
+    curY += 14;
+
+    curY = drawTableHeader(curY, appNums, setNames, showAppNames);
+    const maxY = pageHeight - marginTopBottom;
+
+    let i = 0;
+    while (i < items.length) {
+      const span = items[i].qtyRowSpan && items[i].qtyRowSpan > 1 ? items[i].qtyRowSpan : 1;
+      const group = items.slice(i, i + span);
+
+      doc.font(sRegular).fontSize(7.4);
+      const rowHeights = group.map((it) => {
+        const descH = doc.heightOfString(it.description || 'X', { width: colWidths[1] - 6, lineGap: 0.4 });
+        return Math.max(12.2, descH + 3.2);
+      });
+      let groupH = rowHeights.reduce((a, b) => a + b, 0);
+      if (span > 1 && group[0].qty) {
+        const qtyH = doc.heightOfString(group[0].qty, { width: colWidths[2] - 6, align: 'center', lineGap: 0.4 }) + 4;
+        if (qtyH > groupH) {
+          const extra = (qtyH - groupH) / span;
+          for (let k = 0; k < rowHeights.length; k++) rowHeights[k] += extra;
+          groupH = qtyH;
+        }
+      }
+
+      if (curY + groupH > maxY) {
+        doc.addPage();
+        curY = marginTopBottom;
+        curY = drawTableHeader(curY, appNums, setNames, showAppNames);
+      }
+
+      const groupTopY = curY;
+      for (let k = 0; k < group.length; k++) {
+        const it = group[k];
+        const rH = rowHeights[k];
+        const rY = curY;
+
+        // Col 0: Serial no
+        drawCellBox(colXs[0], rY, colWidths[0], rH);
+        doc.font(sRegular).fontSize(7.4);
+        const noStr = String(it.no);
+        const noH = doc.heightOfString(noStr, { width: colWidths[0] - 4, align: 'center' });
+        doc.text(noStr, colXs[0] + 2, rY + Math.max(1.5, (rH - noH) / 2), { width: colWidths[0] - 4, align: 'center' });
+
+        // Col 1: Description
+        drawCellBox(colXs[1], rY, colWidths[1], rH);
+        const dH = doc.heightOfString(it.description || '', { width: colWidths[1] - 6, lineGap: 0.4 });
+        doc.text(it.description || '', colXs[1] + 3, rY + Math.max(1.5, (rH - dH) / 2), { width: colWidths[1] - 6, lineGap: 0.4 });
+
+        // Col 3..5: Blank applicant cells
+        for (let a = 0; a < 3; a++) {
+          drawCellBox(colXs[3 + a], rY, colWidths[3 + a], rH);
+        }
+
+        curY += rH;
+      }
+
+      // Col 2: Quantity (merged across groupH if span > 1)
+      drawCellBox(colXs[2], groupTopY, colWidths[2], groupH);
+      if (group[0].qty) {
+        doc.font(sRegular).fontSize(7.2);
+        const qH = doc.heightOfString(group[0].qty, { width: colWidths[2] - 6, align: 'center', lineGap: 0.4 });
+        doc.text(group[0].qty, colXs[2] + 3, groupTopY + Math.max(1.5, (groupH - qH) / 2), {
+          width: colWidths[2] - 6,
+          align: 'center',
+          lineGap: 0.4
+        });
+      }
+
+      i += span;
+    }
+
+    // Tender Opening Committee block (keep together)
+    const commCount = Math.min(committee.length, 5);
+    const neededCommH = 38 + commCount * 18;
+    if (curY + 14 + neededCommH > maxY) {
+      doc.addPage();
+      curY = marginTopBottom;
+    } else {
+      curY += 14;
+    }
+
+    doc.font(latinBold).fontSize(8.8).fillColor('#000000');
+    doc.text('Tender Opening Committee :', marginLeftRight, curY);
+    curY += 16;
+
+    const colNumX = marginLeftRight;
+    const colNameX = marginLeftRight + contentWidth * 0.08;
+    const colDesigX = marginLeftRight + contentWidth * 0.36;
+    const colSigX = marginLeftRight + contentWidth * 0.56;
+
+    doc.font(latinBold).fontSize(8.5);
+    doc.text('Name', colNameX, curY, { underline: true });
+    doc.text('Designation', colDesigX, curY, { underline: true });
+    doc.text('Signature', colSigX, curY, { underline: true });
+    curY += 18;
+
+    committee.slice(0, 5).forEach((m, idx) => {
+      doc.font(latinItalic).fontSize(8.5);
+      doc.text(`${idx + 1}.`, colNumX, curY);
+      doc.text(m.name || '', colNameX, curY, { width: colDesigX - colNameX - 6 });
+      doc.text(m.designation || '', colDesigX, curY, { width: colSigX - colDesigX - 6 });
+      doc.text('.......................', colSigX, curY);
+      curY += 18;
+    });
+  }
+}
+
+const IT_COL_PCT = [25.0, 12.0, 4.5, 8.0, 9.5, 10.5, 8.5, 11.0, 11.0];
+
+function formatItPdfMoney(val) {
+  if (val === null || val === undefined || val === '') return '';
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return '';
+    return val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  const str = String(val).trim();
+  if (!str) return '';
+  const cleaned = str.replace(/,/g, '').replace(/[^\d.-]/g, '').trim();
+  if (!cleaned || cleaned === '-' || cleaned === '.') return str;
+  const num = Number(cleaned);
+  if (!Number.isFinite(num)) return str;
+  return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function renderItRelatedItemsPdf(doc, data, metrics) {
+  const { marginLeftRight, marginTopBottom, contentWidth, pageHeight } = metrics;
+  const fontRegular = 'Times-Roman';
+  const fontBold = 'Times-Bold';
+
+  const headingText = data.companyHeading || 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED';
+  const descText = data.sheetDescription || data.tenderDescription || '';
+  const openingDateStr = data.openingDateFormatted || (data.openingDate ? formatDotDate(data.openingDate) : '');
+  const openingTimeStr = data.openingTime || '10.00 A.M.';
+
+  const colWidths = IT_COL_PCT.map((p) => (p / 100) * contentWidth);
+  const colXs = [];
+  let accX = marginLeftRight;
+  for (let i = 0; i < colWidths.length; i++) {
+    colXs.push(accX);
+    accX += colWidths[i];
+  }
+
+  const headers = [
+    'NAME & ADDRESS OF THE BIDDER',
+    'Description of Items',
+    'Qty',
+    'Make/Model',
+    'Unit Price without VAT Rs.',
+    'Total Price without VAT Rs.',
+    'Total VAT Rs.',
+    'Total Price with VAT',
+    'REMAKS'
+  ];
+
+  const firstItem = Array.isArray(data.items) && data.items.length > 0
+    ? data.items[0]
+    : { description: 'Desktop Computer', qty: '4', unit: 'Nos' };
+  const itemDesc = firstItem?.description || 'Desktop Computer';
+  const itemQty = `${firstItem?.qty || '4'} ${firstItem?.unit || 'Nos'}`.trim();
+
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  const rowsPerPage = 5;
+  const totalPages = Math.max(1, Math.ceil(Math.max(bidders.length, 1) / rowsPerPage));
+
+  for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+    if (pageIdx > 0) doc.addPage();
+    let curY = marginTopBottom;
+
+    doc.fontSize(14).font(fontBold).fillColor('#000000');
+    doc.text(headingText, marginLeftRight, curY, { width: contentWidth, align: 'center' });
+    curY += 20;
+
+    const labelX = marginLeftRight;
+    const labelW = 195;
+    const colonX = labelX + labelW;
+    const valX = colonX + 10;
+    const valW = contentWidth - labelW - 10;
+
+    const drawMeta = (label, val) => {
+      doc.fontSize(10.5).font(fontRegular);
+      doc.text(label, labelX, curY, { width: labelW });
+      doc.text(':', colonX, curY);
+      doc.font(fontBold);
+      doc.text(val || '', valX, curY, { width: valW });
+      const h = doc.heightOfString(val || 'X', { width: valW });
+      curY += Math.max(15, h + 2);
+    };
+
+    drawMeta('TENDER NUMBER', data.tenderNumber || '');
+    drawMeta('DISCRIPTION OF THE TENDER', descText);
+
+    doc.fontSize(10.5).font(fontRegular);
+    doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: labelW });
+    doc.text(':', colonX, curY);
+    doc.font(fontBold);
+    doc.text(openingTimeStr, valX, curY);
+    if (openingDateStr) {
+      doc.text(openingDateStr, marginLeftRight + contentWidth - 140, curY, { width: 130, align: 'right' });
+    }
+    curY += 18;
+
+    const headerH = 40;
+    const headerY = curY;
+
+    headers.forEach((label, idx) => {
+      doc.fontSize(9).font(fontBold).fillColor('#000000');
+      const padX = 3;
+      const tH = doc.heightOfString(label, { width: Math.max(8, colWidths[idx] - padX * 2) });
+      const tY = headerY + Math.max(2, (headerH - tH) / 2);
+      doc.text(label, colXs[idx] + padX, tY, {
+        width: Math.max(8, colWidths[idx] - padX * 2),
+        align: 'center'
+      });
+    });
+
+    curY += headerH;
+
+    const footerReserve = 78;
+    const availBodyH = pageHeight - marginTopBottom - curY - footerReserve;
+    const rowH = Math.max(48, Math.min(82, availBodyH / rowsPerPage));
+
+    for (let r = 0; r < rowsPerPage; r++) {
+      const bData = bidders[pageIdx * rowsPerPage + r] || null;
+      const nameAddr = bData?.nameAndAddress || bData?.bidderNameAddress || bData?.name || '';
+      const makeModel = bData?.makeModel || bData?.values?.makeModel || '';
+      const unitPrice = formatItPdfMoney(bData?.unitPriceWithoutVat || bData?.values?.unitPriceWithoutVat || '');
+      const totalExcl = formatItPdfMoney(bData?.totalPriceWithoutVat || bData?.values?.totalPriceWithoutVat || '');
+      const totalVat = formatItPdfMoney(bData?.totalVat || bData?.values?.totalVat || '');
+      const totalIncl = formatItPdfMoney(bData?.totalPriceWithVat || bData?.values?.totalPriceWithVat || '');
+      const remarks = bData?.remarks || bData?.remaks || bData?.values?.remarks || '';
+
+      const vals = [nameAddr, itemDesc, itemQty, makeModel, unitPrice, totalExcl, totalVat, totalIncl, remarks];
+      const rY = curY + r * rowH;
+
+      vals.forEach((val, cIdx) => {
+        if (!val) return;
+        const isNum = cIdx >= 4 && cIdx <= 7;
+        const align = cIdx === 2 ? 'center' : isNum ? 'right' : 'left';
+        const fontSize = cIdx === 0 ? 9 : 8;
+        doc.fontSize(fontSize).font(fontRegular).fillColor('#000000');
+        const padX = 3;
+        if (cIdx === 0) {
+          doc.text(val, colXs[cIdx] + padX, rY + 4, { width: colWidths[cIdx] - padX * 2, align: 'left' });
+        } else {
+          const tH = doc.heightOfString(val, { width: Math.max(8, colWidths[cIdx] - padX * 2) });
+          const tY = rY + Math.max(3, (rowH - tH) / 2);
+          doc.text(val, colXs[cIdx] + padX, tY, { width: Math.max(8, colWidths[cIdx] - padX * 2), align });
+        }
+      });
+    }
+
+    const tableBottomY = curY + rowsPerPage * rowH;
+
+    // Inner vertical lines (thin)
+    for (let i = 1; i < colXs.length; i++) {
+      doc.save().lineWidth(0.75).moveTo(colXs[i], headerY).lineTo(colXs[i], tableBottomY).stroke('#000000').restore();
+    }
+
+    // Thick horizontal lines (header top, header bottom, and each row bottom)
+    doc.save().lineWidth(1.5).moveTo(marginLeftRight, headerY).lineTo(marginLeftRight + contentWidth, headerY).stroke('#000000').restore();
+    doc.save().lineWidth(1.5).moveTo(marginLeftRight, curY).lineTo(marginLeftRight + contentWidth, curY).stroke('#000000').restore();
+    for (let r = 1; r <= rowsPerPage; r++) {
+      const yLine = curY + r * rowH;
+      doc.save().lineWidth(1.5).moveTo(marginLeftRight, yLine).lineTo(marginLeftRight + contentWidth, yLine).stroke('#000000').restore();
+    }
+
+    // Thick outer left & right border
+    doc.save().lineWidth(1.5)
+      .moveTo(marginLeftRight, headerY).lineTo(marginLeftRight, tableBottomY)
+      .moveTo(marginLeftRight + contentWidth, headerY).lineTo(marginLeftRight + contentWidth, tableBottomY)
+      .stroke('#000000').restore();
+
+    curY = tableBottomY + 8;
+
+    doc.fontSize(10).font(fontBold);
+    doc.text('BOC OFFICIALS', marginLeftRight, curY);
+    const bocW = doc.widthOfString('BOC OFFICIALS');
+    doc.moveTo(marginLeftRight, curY + 11).lineTo(marginLeftRight + bocW, curY + 11).lineWidth(0.75).stroke('#000000');
+
+    const bocHeaderY = curY + 14;
+    const colNameX = marginLeftRight + 18;
+    const colDesigX = marginLeftRight + contentWidth * 0.28;
+    const colSigX = marginLeftRight + contentWidth * 0.43;
+
+    doc.fontSize(9.5).font(fontBold);
+    doc.text('NAME', colNameX, bocHeaderY);
+    doc.text('DESIGNATION', colDesigX, bocHeaderY);
+    doc.text('SIGNATURE', colSigX, bocHeaderY);
+
+    let officialY = bocHeaderY + 14;
+    const committee = Array.isArray(data.committee) && data.committee.length > 0
+      ? data.committee
+      : [
+          { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
+          { name: 'Mrs.D.H.G.A.Ariyadasa', designation: 'AA (Exp.)' },
+          { name: 'Mrs.T.A.T.E.Preathilaka', designation: 'Pro. Clerk 1' }
+        ];
+
+    committee.slice(0, 5).forEach((member, idx) => {
+      doc.fontSize(9).font(fontBold);
+      doc.text(`${idx + 1}`, marginLeftRight, officialY);
+      doc.text(member.name || '', colNameX, officialY, { width: colDesigX - colNameX - 6 });
+      doc.text(member.designation || '', colDesigX, officialY, { width: colSigX - colDesigX - 6 });
+      doc.font(fontRegular);
+      doc.text('..............................', colSigX, officialY);
+      officialY += 14;
+    });
+  }
+}
+
+/**
+ * Generates Official Bolts & Nuts Opening Sheet PDF (A4 Landscape, 14 Columns)
+ */
+function renderBoltsNutsPdf(doc, data, metrics) {
+  const { marginLeftRight, marginTopBottom, contentWidth, pageHeight } = metrics;
+  const fontRegular = 'Times-Roman';
+  const fontBold = 'Times-Bold';
+
+  let curY = marginTopBottom;
+
+  const headingText = data.companyHeading || 'Electricity Distribution Lanka (Private) Limited';
+  doc.fontSize(12).font(fontBold).fillColor('#000000');
+  doc.text(headingText, marginLeftRight, curY, { width: contentWidth, align: 'center' });
+  curY += 18;
+
+  const labelX = marginLeftRight;
+  const labelW = 145;
+  const colonX = labelX + labelW;
+  const valX = colonX + 10;
+  const valW = contentWidth - labelW - 10;
+
+  const descText = data.sheetDescription || data.tenderDescription || '';
+  const openingDateStr = data.openingDateFormatted || (data.openingDate ? formatDotDate(data.openingDate) : '');
+  const openingTimeStr = data.openingTime || '10.00am';
+  const dateTimeVal = openingDateStr ? `${openingTimeStr}   ${openingDateStr}` : openingTimeStr;
+
+  const drawMetaRow = (label, val) => {
+    doc.fontSize(9.5).font(fontRegular);
+    doc.text(label, labelX, curY, { width: labelW });
+    doc.text(':', colonX, curY);
+    doc.text(val || '', valX, curY, { width: valW });
+    const h = doc.heightOfString(val || 'X', { width: valW });
+    curY += Math.max(13, h + 2);
+  };
+
+  drawMetaRow('Tender No', data.tenderNumber || '');
+  drawMetaRow('Description of the Tender', descText);
+  drawMetaRow('Date & Time of the Opening', dateTimeVal);
+  curY += 4;
+
+  const colWidths = BOLTS_COL_PCT.map((p) => (p / 100) * contentWidth);
+  const colXs = [];
+  let accX = marginLeftRight;
+  for (let i = 0; i < colWidths.length; i++) {
+    colXs.push(accX);
+    accX += colWidths[i];
+  }
+
+  const bidSecurityAmt = data.bidSecurityAmount || 'Rs.95,000.00';
+  const h1 = 18;
+  const h2 = 30;
+  const totalHeaderH = h1 + h2;
+
+  const drawCellBox = (x, y, w, h, lineW = 0.6) => {
+    doc.save().lineWidth(lineW).rect(x, y, w, h).stroke('#000000').restore();
+  };
+
+  const drawCenteredCellText = (text, x, y, w, h, fontSize = 7, bold = false, align = 'center') => {
+    const str = text ? String(text) : '';
+    if (!str) return;
+    doc.fontSize(fontSize).font(bold ? fontBold : fontRegular).fillColor('#000000');
+    const padX = 2.5;
+    const textH = doc.heightOfString(str, { width: Math.max(4, w - padX * 2), lineGap: 0.5 });
+    const textY = y + Math.max(2, (h - textH) / 2);
+    doc.text(str, x + padX, textY, {
+      width: Math.max(4, w - padX * 2),
+      align,
+      lineGap: 0.5
+    });
+  };
+
+  const spannedHeaders = [
+    [0, 'Offer No'],
+    [1, "Bidder's Name & Address"],
+    [2, 'Item Name'],
+    [3, 'Total Quantity (Nos)'],
+    [4, 'Make/Model'],
+    [5, 'Unit Price Excluding VAT Rs.'],
+    [6, 'Total Amount Excluding VAT Rs.'],
+    [7, 'Total VAT Component Rs.'],
+    [8, 'Total Amount Including VAT Rs.'],
+    [13, 'Remarks']
+  ];
+
+  spannedHeaders.forEach(([idx, label]) => {
+    drawCellBox(colXs[idx], curY, colWidths[idx], totalHeaderH, 0.7);
+    drawCenteredCellText(label, colXs[idx], curY, colWidths[idx], totalHeaderH, 7, true, 'center');
+  });
+
+  const groupX = colXs[9];
+  const groupW = colWidths[9] + colWidths[10] + colWidths[11] + colWidths[12];
+  drawCellBox(groupX, curY, groupW, h1, 0.7);
+  drawCenteredCellText(`Value of the Bid Security ${bidSecurityAmt}`, groupX, curY, groupW, h1, 7, true, 'center');
+
+  const subHeaders = [
+    [9, 'Bank/PIV'],
+    [10, 'Bond No'],
+    [11, 'Bid Bond Expired on'],
+    [12, 'No of Pages']
+  ];
+  subHeaders.forEach(([idx, label]) => {
+    drawCellBox(colXs[idx], curY + h1, colWidths[idx], h2, 0.7);
+    drawCenteredCellText(label, colXs[idx], curY + h1, colWidths[idx], h2, 6.8, true, 'center');
+  });
+
+  curY += totalHeaderH;
+
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  const totalBlocks = Math.max(1, Math.min(12, bidders.length > 0 ? bidders.length : (parseInt(data.rowCount, 10) || 3)));
+  const rawItems = Array.isArray(data.items) && data.items.length > 0 ? data.items : DEFAULT_BOLTS_NUTS_ITEMS;
+  const itemsList = rawItems.map((it) => ({
+    description: it?.description || '',
+    qty: it?.qty !== undefined && it?.qty !== null ? String(it.qty) : ''
+  }));
+  const itemsPerBlock = Math.max(1, itemsList.length);
+  const mergeSecurity = Boolean(data.mergeSecurityColumns);
+
+  const footerReserve = 95;
+  const availBodyH = Math.max(100, pageHeight - marginTopBottom - curY - footerReserve);
+  const rowH = Math.max(12, Math.min(22, availBodyH / (totalBlocks * itemsPerBlock)));
+  const bodyFontSize = itemsPerBlock * totalBlocks > 14 ? 6.8 : 7.3;
+
+  for (let b = 0; b < totalBlocks; b++) {
+    const bData = bidders[b] || null;
+    const bidderName = bData?.nameAndAddress || bData?.name || '';
+    const offerNo = bData?.offerNo !== undefined && bData?.offerNo !== '' ? String(bData.offerNo) : `${b + 1}`;
+    const itemValues = Array.isArray(bData?.itemValues) ? bData.itemValues : [];
+    const blockH = rowH * itemsPerBlock;
+    const blockStartY = curY;
+
+    drawCellBox(colXs[0], blockStartY, colWidths[0], blockH, 0.5);
+    drawCenteredCellText(offerNo, colXs[0], blockStartY, colWidths[0], blockH, bodyFontSize, false, 'center');
+
+    drawCellBox(colXs[1], blockStartY, colWidths[1], blockH, 0.5);
+    drawCenteredCellText(bidderName, colXs[1], blockStartY, colWidths[1], blockH, bodyFontSize, false, 'left');
+
+    const trailingVals = [
+      bData?.bankPiv || '',
+      bData?.bondNo || '',
+      bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || bData?.bidBondExpieredOn || '',
+      bData?.noOfPages || '',
+      bData?.remarks || bData?.remaks || ''
+    ];
+
+    if (mergeSecurity) {
+      for (let s = 0; s < 5; s++) {
+        const idx = 9 + s;
+        drawCellBox(colXs[idx], blockStartY, colWidths[idx], blockH, 0.5);
+        drawCenteredCellText(trailingVals[s], colXs[idx], blockStartY, colWidths[idx], blockH, bodyFontSize, false, s === 4 ? 'left' : 'center');
+      }
+    }
+
+    for (let r = 0; r < itemsPerBlock; r++) {
+      const it = itemsList[r];
+      const fin = computeBoltsRowFinancials(it, itemValues[r]);
+      const rY = blockStartY + r * rowH;
+
+      const rowVals = [
+        [2, it.description, 'left'],
+        [3, it.qty, 'center'],
+        [4, fin.makeModel, 'center'],
+        [5, fin.unitPriceExcl, 'right'],
+        [6, fin.totalExcl, 'right'],
+        [7, fin.totalVat, 'right'],
+        [8, fin.totalIncl, 'right']
+      ];
+
+      rowVals.forEach(([idx, val, align]) => {
+        drawCellBox(colXs[idx], rY, colWidths[idx], rowH, 0.5);
+        drawCenteredCellText(val, colXs[idx], rY, colWidths[idx], rowH, bodyFontSize, false, align);
+      });
+
+      if (!mergeSecurity) {
+        for (let s = 0; s < 5; s++) {
+          const idx = 9 + s;
+          drawCellBox(colXs[idx], rY, colWidths[idx], rowH, 0.5);
+          if (r === 0) {
+            drawCenteredCellText(trailingVals[s], colXs[idx], rY, colWidths[idx], rowH, bodyFontSize, false, s === 4 ? 'left' : 'center');
+          }
+        }
+      }
+    }
+
+    // Thick border separating bidder blocks
+    doc.save().lineWidth(1.2)
+      .moveTo(marginLeftRight, blockStartY)
+      .lineTo(marginLeftRight + contentWidth, blockStartY)
+      .moveTo(marginLeftRight, blockStartY + blockH)
+      .lineTo(marginLeftRight + contentWidth, blockStartY + blockH)
+      .stroke('#000000')
+      .restore();
+
+    curY += blockH;
+  }
+
+  curY += 10;
+  const officialsX = labelX;
+  const officialsW = contentWidth * 0.56;
+
+  doc.fontSize(10).font(fontBold);
+  doc.text('BOC OFFICIALS', officialsX, curY);
+  const bocW = doc.widthOfString('BOC OFFICIALS');
+  doc.moveTo(officialsX, curY + 12).lineTo(officialsX + bocW, curY + 12).lineWidth(0.75).stroke('#000000');
+
+  const bocHeaderY = curY + 16;
+  const bocCol1X = officialsX;
+  const bocCol1W = 18;
+  const bocCol2X = bocCol1X + bocCol1W;
+  const bocCol2W = 155;
+  const bocCol3X = bocCol2X + bocCol2W + 5;
+  const bocCol3W = 115;
+  const bocCol4X = bocCol3X + bocCol3W + 5;
+  const bocCol4W = officialsW - (bocCol4X - officialsX);
+
+  doc.fontSize(9).font(fontBold);
+  doc.text('NAME', bocCol2X, bocHeaderY);
+  doc.text('DESIGNATION', bocCol3X, bocHeaderY);
+  doc.text('SIGNATURE', bocCol4X, bocHeaderY);
+
+  let officialRowY = bocHeaderY + 14;
+  const committee = Array.isArray(data.committee) && data.committee.length > 0
+    ? data.committee
+    : [
+        { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
+        { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)' },
+        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
+      ];
+
+  committee.slice(0, 5).forEach((member, idx) => {
+    doc.fontSize(9).font(fontBold);
+    doc.text(`${idx + 1}`, bocCol1X, officialRowY);
+    doc.text(member.name || '', bocCol2X, officialRowY, { width: bocCol2W - 4 });
+    doc.text(member.designation || '', bocCol3X, officialRowY, { width: bocCol3W - 4 });
+    doc.font(fontRegular);
+    doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W });
+    officialRowY += 15;
+  });
+
+  const receiptX = labelX + officialsW + 20;
+  let rY = curY + 2;
+  doc.fontSize(9).font(fontBold);
+  doc.text('Received ................originals & duplicates of the above tender.', receiptX, rY);
+  rY += 14;
+  doc.text('Name        :..............................', receiptX, rY);
+  rY += 14;
+  doc.text('Designation :..............................', receiptX, rY);
+  rY += 14;
+  doc.text('Signature   :..............................', receiptX, rY);
+
+  const footerText = data.footerText || 'WPSII';
+  if (footerText) {
+    doc.fontSize(9.5).font(fontBold);
+    doc.text(footerText, marginLeftRight, pageHeight - marginTopBottom - 8, {
+      width: contentWidth,
+      align: 'right'
+    });
+  }
+}
 
 /**
  * Formats a Date object or string to "dd.mm.yyyy"
@@ -2542,12 +3279,13 @@ function renderCivilBoqPdf(doc, data, metrics) {
 function generateOpeningSheetPdf(data) {
   return new Promise((resolve, reject) => {
     try {
-      const marginLeftRight = 42.5; // ~15 mm
-      const marginTopBottom = 34;   // ~12 mm
+      const isPortraitSheet = data.sheetType === 'canteen_services';
+      const marginLeftRight = isPortraitSheet ? 34 : 42.5; // ~12mm portrait, ~15mm landscape
+      const marginTopBottom = isPortraitSheet ? 34 : 34;   // ~12 mm
 
       const doc = new PDFDocument({
         size: 'A4',
-        layout: 'landscape', // 841.89 pt x 595.28 pt
+        layout: isPortraitSheet ? 'portrait' : 'landscape',
         margins: {
           top: marginTopBottom,
           bottom: marginTopBottom,
@@ -2579,12 +3317,18 @@ function generateOpeningSheetPdf(data) {
       const sheetType = formattedData.sheetType || 'building_rental';
       if (sheetType === 'civil_boq_numbered' || sheetType === 'civil_boq_named') {
         renderCivilBoqPdf(doc, formattedData, metrics);
+      } else if (sheetType === 'bolts_nuts') {
+        renderBoltsNutsPdf(doc, formattedData, metrics);
       } else if (sheetType === 'poles_supply') {
         renderPolesSupplyPdf(doc, formattedData, metrics);
       } else if (sheetType === 'lot_wise_bids') {
         renderLotWiseBidsPdf(doc, formattedData, metrics);
-      } else if (sheetType === 'materials_supply') {
+      } else if (sheetType === 'it_related_items') {
+        renderItRelatedItemsPdf(doc, formattedData, metrics);
+      } else if (sheetType === 'materials_supply' || sheetType === 'circuit_breakers') {
         renderMaterialsSupplyPdf(doc, formattedData, metrics);
+      } else if (sheetType === 'canteen_services') {
+        renderCanteenServicesPdf(doc, formattedData, metrics);
       } else if (sheetType === 'janitorial_services') {
         renderJanitorialServicesPdf(doc, formattedData, metrics);
       } else if (sheetType === 'security_services') {

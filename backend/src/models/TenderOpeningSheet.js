@@ -83,6 +83,10 @@ const tenderOpeningSheetSchema = new mongoose.Schema(
         'materials_supply',
         'lot_wise_bids',
         'poles_supply',
+        'circuit_breakers',
+        'bolts_nuts',
+        'canteen_services',
+        'it_related_items',
         'civil_boq_numbered',
         'civil_boq_named'
       ],

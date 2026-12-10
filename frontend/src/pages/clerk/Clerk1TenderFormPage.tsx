@@ -29,6 +29,11 @@ import { extractStaffUnit } from '../../utils/becMember';
 import { mapSheetBidderToBidBond } from '../../utils/mapSheetBidderToBidBond';
 import {
   getOpeningSheetForCategory,
+  getTemplateKeyForCategoryName,
+  normalizeTemplateKeyAlias,
+  findCategoryById,
+  findCategoryByName,
+  findCategoryIdForTemplateKey,
   getOpeningSheetSidebarUrl,
   OPEN_OPENING_SHEET_IN_NEW_TAB
 } from '../../config/categoryOpeningSheetMap';
@@ -79,11 +84,22 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
   const [description, setDescription] = useState<string>('');
 
   // Opening Sheet (Section 2)
+  const [openingSheetCategoryId, setOpeningSheetCategoryId] = useState<string>('');
   const [openingSheetType, setOpeningSheetType] = useState<string>('');
+  const [openingSheetTypeSource, setOpeningSheetTypeSource] = useState<'auto' | 'manual'>('auto');
   const [openingSheetRemarks, setOpeningSheetRemarks] = useState<string>('');
-  const [openingSheetOverridden, setOpeningSheetOverridden] = useState<boolean>(isEdit);
+  const openingSheetOverridden = openingSheetTypeSource === 'manual';
   const [isAutoSelected, setIsAutoSelected] = useState<boolean>(false);
   const [sheetBidders, setSheetBidders] = useState<SheetBidder[]>([]);
+  const [recordLoadedVersion, setRecordLoadedVersion] = useState<number>(0);
+  const loadedOpeningSheetRef = useRef<{
+    openingSheetCategoryId: string;
+    openingSheetType: string;
+    source: 'auto' | 'manual' | '';
+    category: string;
+    hasSheetData: boolean;
+  } | null>(null);
+  const openingSheetHydratedRef = useRef<boolean>(false);
 
   // Per-type bidders memory to preserve data when switching types
   const [biddersByType, setBiddersByType] = useState<Record<string, SheetBidder[]>>({});
@@ -94,35 +110,40 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
 
   // Derive suggested opening sheet from current category
   const suggestedOpeningSheet = useMemo(() => {
-    return getOpeningSheetForCategory(category);
+    return getTemplateKeyForCategoryName(category) ?? getOpeningSheetForCategory(category);
   }, [category]);
 
-  // Handle Category Change with auto-mapping
+  // Handle Category Change in Section 1 with exact auto-mapping
   const handleCategoryChange = (newCat: string) => {
     setCategory(newCat);
-    const suggested = getOpeningSheetForCategory(newCat);
-    if (!openingSheetOverridden) {
-      if (suggested) {
-        if (openingSheetType && openingSheetType !== suggested) {
-          // If current type has entered bidders, ask confirmation before switching
-          const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
-          if (currentHasBidders) {
-            const confirmChange = window.confirm(
-              'Changing the sheet type will reset the opening sheet data. Continue?'
-            );
-            if (!confirmChange) return;
-          }
-          // Save current bidders into biddersByType
-          setBiddersByType(prev => ({ ...prev, [openingSheetType]: sheetBidders }));
-        }
-        setOpeningSheetType(suggested);
-        setIsAutoSelected(true);
-        // Load any previously remembered bidders for this suggested type
-        setSheetBidders(biddersByType[suggested] || []);
-      } else {
-        setOpeningSheetType('');
-        setIsAutoSelected(false);
-      }
+    const matchedCat = findCategoryByName(newCat, activeCategories);
+    const nextCatId = matchedCat ? (matchedCat.id || (matchedCat as any)._id || '') : '';
+    const nextTemplate = getTemplateKeyForCategoryName(newCat) || '';
+    const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
+
+    if (openingSheetTypeSource === 'manual' && openingSheetCategoryId && openingSheetCategoryId !== nextCatId) {
+      const confirmChange = window.confirm(
+        `Change Opening Sheet Type to ${newCat}? Your existing sheet stays saved separately.`
+      );
+      if (!confirmChange) return;
+    } else if (currentHasBidders && openingSheetType && openingSheetType !== nextTemplate) {
+      const confirmChange = window.confirm(
+        `Change Opening Sheet Type to ${newCat}? Your existing sheet stays saved separately.`
+      );
+      if (!confirmChange) return;
+    }
+
+    if (openingSheetType && openingSheetType !== nextTemplate) {
+      setBiddersByType(prev => ({ ...prev, [openingSheetType]: sheetBidders }));
+    }
+    setOpeningSheetCategoryId(nextCatId);
+    setOpeningSheetType(nextTemplate);
+    setOpeningSheetTypeSource('auto');
+    setIsAutoSelected(Boolean(nextCatId && nextTemplate));
+    if (nextTemplate) {
+      setSheetBidders(biddersByType[nextTemplate] || []);
+    } else {
+      setSheetBidders([]);
     }
   };
 
@@ -211,6 +232,9 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
   // Dropdown options
   const [departments, setDepartments] = useState<Department[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const activeCategories = useMemo(() => {
+    return (categories ?? []).filter(c => !c?.status || c?.status?.toLowerCase() === 'active');
+  }, [categories]);
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [refDataError, setRefDataError] = useState<string | null>(null);
   const [refDataLoading, setRefDataLoading] = useState<boolean>(false);
@@ -408,10 +432,13 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       setRelevantTo('');
       setCategory('');
       setDescription('');
+      setOpeningSheetCategoryId('');
       setOpeningSheetType('');
       setOpeningSheetRemarks('');
-      setOpeningSheetOverridden(false);
+      setOpeningSheetTypeSource('auto');
       setIsAutoSelected(false);
+      loadedOpeningSheetRef.current = null;
+      openingSheetHydratedRef.current = false;
       setSheetBidders([]);
       setTimeSchedule(createDefaultTimeSchedule());
       setDuplicateRecordInfo(null);
@@ -500,11 +527,19 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       setDescription(data.description || '');
 
       // Opening Sheet (Section 2)
-      setOpeningSheetType(data.openingSheetType || data.opening_sheet_type || '');
+      const rawCatId = data.openingSheetCategoryId || data.opening_sheet_category_id || '';
+      const rawType = data.openingSheetType || data.opening_sheet_type || '';
+      const rawSourceRaw = data.openingSheetTypeSource || data.opening_sheet_type_source || '';
+      const isOverridden = rawSourceRaw
+        ? rawSourceRaw === 'manual'
+        : (data.openingSheetOverridden === true || data.opening_sheet_overridden === true);
+      const effectiveSource: 'auto' | 'manual' = isOverridden ? 'manual' : 'auto';
+
+      setOpeningSheetCategoryId(rawCatId);
+      setOpeningSheetType(normalizeTemplateKeyAlias(rawType));
       setOpeningSheetRemarks(data.openingSheetRemarks || data.opening_sheet_remarks || '');
-      const isOverridden = data.openingSheetOverridden === true || data.opening_sheet_overridden === true;
-      setOpeningSheetOverridden(isOverridden);
-      setIsAutoSelected(!isOverridden && Boolean(data.openingSheetType || data.opening_sheet_type));
+      setOpeningSheetTypeSource(effectiveSource);
+      setIsAutoSelected(effectiveSource === 'auto' && Boolean(rawType));
 
       // Embedded Opening Sheet data & Bidders
       const opData = data.openingSheetData || data.opening_sheet_data || {};
@@ -514,6 +549,17 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           ? data.bidders
           : [];
       setSheetBidders(parsedBidders);
+
+      const hasSheetData = parsedBidders.some((b: any) => b?.name?.trim() || b?.address?.trim());
+      loadedOpeningSheetRef.current = {
+        openingSheetCategoryId: rawCatId,
+        openingSheetType: rawType,
+        source: effectiveSource,
+        category: data.category || '',
+        hasSheetData
+      };
+      openingSheetHydratedRef.current = false;
+      setRecordLoadedVersion((v) => v + 1);
 
       setTimeSchedule(
         normalizeTimeScheduleInput(data.timeSchedule, {
@@ -994,7 +1040,9 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       relevantTo: relevantTo.trim(),
       category: category.trim(),
       description: description.trim(),
+      openingSheetCategoryId,
       openingSheetType,
+      openingSheetTypeSource,
       openingSheetRemarks: openingSheetRemarks ? openingSheetRemarks.trim() : '',
       openingSheetOverridden,
       timeSchedule,
@@ -1013,7 +1061,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     });
   }, [
     tenderType, tenderYear, tenderSeq, plCode, tenderItems, relevantTo, category, description,
-    openingSheetType, openingSheetRemarks, openingSheetOverridden,
+    openingSheetCategoryId, openingSheetType, openingSheetTypeSource, openingSheetRemarks, openingSheetOverridden,
     timeSchedule,
     committeeNumber,
     chairman.staffId, chairman.name, chairman.designation, chairman.unit, chairman.email,
@@ -1338,7 +1386,9 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       relevantTo: relevantTo.trim(),
       category: category.trim(),
       description: description.trim(),
+      openingSheetCategoryId,
       openingSheetType: activeSheetType || '',
+      openingSheetTypeSource,
       openingSheetRemarks: openingSheetRemarks ? openingSheetRemarks.trim() : '',
       openingSheetOverridden,
       openingSheetData: {
@@ -1460,30 +1510,30 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     await saveRecordInternal({ isDraft: true });
   };
 
-  // Handle user interaction with Opening Sheet Type dropdown inside Section 2
-  const handleOpeningSheetTypeSelection = useCallback((newType: string) => {
-    if (newType === openingSheetType) return;
+  // Handle user interaction with Opening Sheet Type dropdown inside Section 2 (selected option = category ID)
+  const handleOpeningSheetCategorySelection = useCallback((newCatId: string) => {
+    if (newCatId === openingSheetCategoryId) return;
 
-    // Check if the current type has unsaved bidders entered
+    const selectedCat = findCategoryById(newCatId, activeCategories);
+    const nextTemplate = selectedCat ? (getTemplateKeyForCategoryName(selectedCat.name) || '') : '';
     const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
-    if (currentHasBidders) {
+
+    if (currentHasBidders && openingSheetType && openingSheetType !== nextTemplate) {
       const confirmSwitch = window.confirm(
-        'Changing the sheet type will reset the opening sheet data. Continue?'
+        `Change Opening Sheet Type to ${selectedCat?.name || newCatId}? Your existing sheet stays saved separately.`
       );
       if (!confirmSwitch) return;
     }
 
-    // Save current bidders into biddersByType memory
     if (openingSheetType) {
       setBiddersByType(prev => ({ ...prev, [openingSheetType]: sheetBidders }));
     }
 
-    setOpeningSheetType(newType);
-    setOpeningSheetOverridden(true);
+    setOpeningSheetCategoryId(newCatId);
+    setOpeningSheetType(nextTemplate);
+    setOpeningSheetTypeSource('manual');
     setIsAutoSelected(false);
-
-    // Load any remembered bidders for the new type, or empty array
-    setSheetBidders(biddersByType[newType] || []);
+    setSheetBidders(nextTemplate ? (biddersByType[nextTemplate] || []) : []);
 
     if (errors.openingSheetType) {
       setErrors(prev => {
@@ -1492,7 +1542,30 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         return next;
       });
     }
-  }, [openingSheetType, sheetBidders, biddersByType, errors.openingSheetType]);
+  }, [openingSheetCategoryId, openingSheetType, activeCategories, sheetBidders, biddersByType, errors.openingSheetType]);
+
+  const handleResetOpeningSheetToAuto = useCallback(() => {
+    const matchedCat = findCategoryByName(category, activeCategories);
+    const nextCatId = matchedCat ? (matchedCat.id || (matchedCat as any)._id || '') : '';
+    const nextTemplate = getTemplateKeyForCategoryName(category) || '';
+    const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
+
+    if (currentHasBidders && openingSheetType && openingSheetType !== nextTemplate) {
+      const confirmSwitch = window.confirm(
+        `Change Opening Sheet Type to ${category}? Your existing sheet stays saved separately.`
+      );
+      if (!confirmSwitch) return;
+    }
+
+    if (openingSheetType && openingSheetType !== nextTemplate) {
+      setBiddersByType(prev => ({ ...prev, [openingSheetType]: sheetBidders }));
+    }
+    setOpeningSheetCategoryId(nextCatId);
+    setOpeningSheetType(nextTemplate);
+    setOpeningSheetTypeSource('auto');
+    setIsAutoSelected(Boolean(nextCatId && nextTemplate));
+    setSheetBidders(nextTemplate ? (biddersByType[nextTemplate] || []) : []);
+  }, [category, activeCategories, openingSheetType, sheetBidders, biddersByType]);
 
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importTenderId, setImportTenderId] = useState<string>('');
@@ -1830,9 +1903,58 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     return (departments ?? []).filter(d => !d?.status || d?.status?.toLowerCase() === 'active');
   }, [departments]);
 
-  const activeCategories = useMemo(() => {
-    return (categories ?? []).filter(c => !c?.status || c?.status?.toLowerCase() === 'active');
-  }, [categories]);
+  // Hydrate openingSheetCategoryId & openingSheetType once both record and activeCategories have loaded
+  useEffect(() => {
+    if (recordLoadedVersion === 0 || activeCategories.length === 0 || openingSheetHydratedRef.current) {
+      return;
+    }
+    const raw = loadedOpeningSheetRef.current;
+    if (!raw) return;
+    openingSheetHydratedRef.current = true;
+
+    const src: 'auto' | 'manual' = raw.source === 'manual' ? 'manual' : 'auto';
+    if (raw.openingSheetCategoryId) {
+      const matched = findCategoryById(raw.openingSheetCategoryId, activeCategories);
+      if (matched) {
+        const mappedTpl = getTemplateKeyForCategoryName(matched.name);
+        setOpeningSheetCategoryId(raw.openingSheetCategoryId);
+        setOpeningSheetType(mappedTpl ?? normalizeTemplateKeyAlias(raw.openingSheetType));
+        setOpeningSheetTypeSource(src);
+        setIsAutoSelected(src === 'auto' && Boolean(mappedTpl || raw.openingSheetType));
+      } else {
+        // Keep unknown categoryId so "Unknown (...)" displays with warning
+        setOpeningSheetCategoryId(raw.openingSheetCategoryId);
+        setOpeningSheetType(normalizeTemplateKeyAlias(raw.openingSheetType));
+        setOpeningSheetTypeSource(src);
+        setIsAutoSelected(false);
+      }
+    } else if (raw.openingSheetType) {
+      const reversedId = findCategoryIdForTemplateKey(raw.openingSheetType, activeCategories);
+      const canonicalTpl = normalizeTemplateKeyAlias(raw.openingSheetType);
+      if (reversedId) {
+        setOpeningSheetCategoryId(reversedId);
+        setOpeningSheetType(canonicalTpl);
+        setOpeningSheetTypeSource(src);
+        setIsAutoSelected(src === 'auto');
+      } else {
+        setOpeningSheetCategoryId(raw.openingSheetType);
+        setOpeningSheetType(canonicalTpl);
+        setOpeningSheetTypeSource(src);
+        setIsAutoSelected(false);
+      }
+    } else if (raw.category) {
+      const catMatch = findCategoryByName(raw.category, activeCategories);
+      if (catMatch) {
+        const catId = catMatch.id || (catMatch as any)._id || '';
+        const tpl = getTemplateKeyForCategoryName(catMatch.name) || '';
+        setOpeningSheetCategoryId(catId);
+        setOpeningSheetType(tpl);
+        setOpeningSheetTypeSource('auto');
+        setIsAutoSelected(Boolean(catId && tpl));
+      }
+    }
+    baselineSnapshotRef.current = null;
+  }, [activeCategories, recordLoadedVersion]);
 
   // selectedIdentifiers to prevent duplicate member selection
   const selectedIdentifiers = useMemo(() => {
@@ -1949,7 +2071,13 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
             </button>
             <button
               type="button"
-              onClick={() => navigate(`/clerk/clerk1/tenders/${id}/opening-sheet`)}
+              onClick={() =>
+                navigate(
+                  `/clerk/clerk1/tenders/${id}/opening-sheet${
+                    openingSheetType ? `?template=${encodeURIComponent(openingSheetType)}` : ''
+                  }`
+                )
+              }
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[13px] font-semibold shadow-sm border border-white/40 transition-colors"
             >
               <ClipboardList className="w-3.5 h-3.5 text-[#8B0A2B]" />
@@ -2306,8 +2434,13 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         {/* SECTION 2: Opening Sheet */}
         <OpeningSheetSection
           tenderId={id || currentRecordIdRef.current || undefined}
+          categories={activeCategories}
+          openingSheetCategoryId={openingSheetCategoryId}
+          onOpeningSheetCategoryChange={handleOpeningSheetCategorySelection}
           openingSheetType={openingSheetType}
-          onOpeningSheetTypeChange={handleOpeningSheetTypeSelection}
+          openingSheetTypeSource={openingSheetTypeSource}
+          selectedSection1CategoryName={category}
+          onResetToAuto={handleResetOpeningSheetToAuto}
           disabled={isReadOnlyStage}
           canOpen={Boolean(openingSheetType)}
           openDisabledReason="Select a category / opening sheet type first"
@@ -2316,11 +2449,6 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           isOverridden={openingSheetOverridden}
           suggestedSheetType={suggestedOpeningSheet}
           isAutoSelected={isAutoSelected}
-          onApplySuggested={() => {
-            if (suggestedOpeningSheet) {
-              handleOpeningSheetTypeSelection(suggestedOpeningSheet);
-            }
-          }}
           onOpenSheet={handleOpenOpeningSheet}
           onImportSheet={handleOpenImportModal}
         />

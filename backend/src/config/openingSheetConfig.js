@@ -203,6 +203,125 @@ const TEMPLATES = {
       { key: 'remaks', label: 'REMAKS', widthPct: 4.5, rowSpan: 2 } // exact spelling "REMAKS"
     ]
   },
+  bolts_nuts: {
+    key: 'bolts_nuts',
+    name: 'Bolts & Nuts',
+    isColumnsEditable: false,
+    companyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    defaultCompanyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    descriptionLabel: 'Description of the Tender',
+    defaultBidSecurityAmount: 'Rs.95,000.00',
+    defaultOpeningTime: '10.00am',
+    defaultFooterText: 'WPSII',
+    defaultRowCount: 3, // bidder blocks
+    minRowCount: 1,
+    maxRowCount: 10,
+    committeeHeading: 'BOC OFFICIALS',
+    hasReceiptBlock: true,
+    hasFooterText: true,
+    defaultItems: [
+      { description: 'Washer G.I. 16mm', qty: '13000', unit: 'Nos' },
+      { description: 'Bolts & Nuts G.I. 120x16mm', qty: '20000', unit: 'Nos' },
+      { description: 'Bolts & Nuts G.I. 250x16mm', qty: '3000', unit: 'Nos' },
+      { description: 'Bolts & Nuts G.I. 300x16mm', qty: '1750', unit: 'Nos' }
+    ],
+    columns: [
+      { key: 'offer_no', label: 'Offer No', widthPct: 3.5, rowSpan: 2 },
+      { key: 'bidder_name_address', label: "Bidder's Name & Address", widthPct: 15.0, rowSpan: 2 },
+      { key: 'item_name', label: 'Item Name', widthPct: 15.0, rowSpan: 2 },
+      { key: 'total_qty', label: 'Total Quantity (Nos)', widthPct: 6.5, rowSpan: 2 },
+      { key: 'make_model', label: 'Make/Model', widthPct: 6.5, rowSpan: 2 },
+      { key: 'unit_price_excl_vat', label: 'Unit Price Excluding VAT Rs.', widthPct: 7.5, rowSpan: 2 },
+      { key: 'total_amount_excl_vat', label: 'Total Amount Excluding VAT Rs.', widthPct: 7.5, rowSpan: 2 },
+      { key: 'total_vat_component', label: 'Total VAT Component Rs.', widthPct: 7.5, rowSpan: 2 },
+      { key: 'total_amount_incl_vat', label: 'Total Amount Including VAT Rs.', widthPct: 7.5, rowSpan: 2 },
+      // Group: Value of the Bid Security {bidSecurityAmount} (cols 10-13)
+      { key: 'bank_piv', group: 'Value of the Bid Security', label: 'Bank/PIV', widthPct: 4.5, rowSpan: 1 },
+      { key: 'bond_no', group: 'Value of the Bid Security', label: 'Bond No', widthPct: 4.5, rowSpan: 1 },
+      { key: 'bid_bond_expired_on', group: 'Value of the Bid Security', label: 'Bid Bond Expired on', widthPct: 4.5, rowSpan: 1 },
+      { key: 'no_of_pages', group: 'Value of the Bid Security', label: 'No of Pages', widthPct: 4.5, rowSpan: 1 },
+      { key: 'remarks', label: 'Remarks', widthPct: 5.5, rowSpan: 2 }
+    ]
+  },
+  circuit_breakers: {
+    key: 'circuit_breakers',
+    name: 'Circuit Breakers',
+    isColumnsEditable: false,
+    companyHeading: 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED',
+    defaultCompanyHeading: 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED',
+    descriptionLabel: 'Description of the Tender',
+    defaultBidSecurityAmount: 'Rs.45,000.00',
+    defaultOpeningTime: '10.00am',
+    defaultFooterText: 'WPSII',
+    defaultRowCount: 4,
+    minRowCount: 1,
+    maxRowCount: 10,
+    committeeHeading: 'BOC OFFICIALS',
+    hasReceiptBlock: true,
+    hasFooterText: true,
+    defaultItems: [
+      { description: 'Moulded Case Circuit Breakers (MCCB) 1600A - 4 Pole (Without Enclosure) with Cable Extension', qty: '10', unit: 'Nos' }
+    ],
+    columns: [
+      { key: 'offer_no', label: 'Offer No', widthPct: 3.0, rowSpan: 2 },
+      { key: 'bidder_name_address', label: "Bidder's Name & Address", widthPct: 17.5, rowSpan: 2 },
+      { key: 'item_description', label: 'Item Description', widthPct: 16.0, rowSpan: 2 },
+      { key: 'qty', label: 'Total Quantity (Nos)', widthPct: 5.5, rowSpan: 2 },
+      { key: 'part_model_no', label: 'Part / Model No of the offered item as stated in the catalogue', widthPct: 6.5, rowSpan: 2 },
+      { key: 'unit_ex_factory_price', label: 'Unit Ex-Factory Price (in Bid Currency), Excluding VAT', widthPct: 7.0, rowSpan: 2 },
+      { key: 'total_ex_factory_price', label: 'Total Ex-Factory Price in Bid Currency, Excluding VAT', widthPct: 7.0, rowSpan: 2 },
+      { key: 'transport_charges', label: 'Transport Charges to the places of delivery stated in the Bid Data Sheet, (in LKR)\na) WPS II stores at Kolonnawa', widthPct: 12.0, rowSpan: 2 },
+      { key: 'bank_piv', group: 'Value of the Bid Security', label: 'Bank/PIV', widthPct: 5.5, rowSpan: 1 },
+      { key: 'bond_no', group: 'Value of the Bid Security', label: 'Bond No', widthPct: 4.5, rowSpan: 1 },
+      { key: 'bid_bond_expired_on', group: 'Value of the Bid Security', label: 'Bid Bond Expired on', widthPct: 5.0, rowSpan: 1 },
+      { key: 'no_of_pages', group: 'Value of the Bid Security', label: 'No of Pages', widthPct: 4.5, rowSpan: 1 },
+      { key: 'remarks', label: 'Remarks', widthPct: 6.0, rowSpan: 2 }
+    ]
+  },
+  canteen_services: {
+    key: 'canteen_services',
+    name: 'Canteen Services',
+    isColumnsEditable: false,
+    companyHeading: 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED',
+    defaultCompanyHeading: 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED',
+    descriptionLabel: 'DISCRIPTION OF THE TENDER',
+    defaultBidSecurityAmount: '25,000/-',
+    defaultFooterText: 'WPSII',
+    defaultRowCount: 2,
+    minRowCount: 1,
+    maxRowCount: 6,
+    committeeHeading: 'BOC OFFICIALS',
+    hasReceiptBlock: true,
+    hasFooterText: true
+  },
+  it_related_items: {
+    key: 'it_related_items',
+    name: 'IT Equipment',
+    isColumnsEditable: false,
+    companyHeading: 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED',
+    defaultCompanyHeading: 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED',
+    descriptionLabel: 'DISCRIPTION OF THE TENDER',
+    defaultBidSecurityAmount: '',
+    defaultOpeningTime: '10.00 A.M.',
+    defaultFooterText: 'WPSII',
+    defaultRowCount: 5,
+    minRowCount: 1,
+    maxRowCount: 10,
+    committeeHeading: 'BOC OFFICIALS',
+    hasReceiptBlock: false,
+    hasFooterText: true,
+    columns: [
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 26.0, rowSpan: 1 },
+      { key: 'description', label: 'Description of Items', widthPct: 13.5, rowSpan: 1 },
+      { key: 'qty', label: 'Qty', widthPct: 4.5, rowSpan: 1 },
+      { key: 'make_model', label: 'Make/Model', widthPct: 9.0, rowSpan: 1 },
+      { key: 'unit_price_no_vat', label: 'Unit Price without VAT Rs.', widthPct: 9.5, rowSpan: 1 },
+      { key: 'total_price_no_vat', label: 'Total Price without VAT Rs.', widthPct: 10.5, rowSpan: 1 },
+      { key: 'total_vat', label: 'Total VAT Rs.', widthPct: 8.5, rowSpan: 1 },
+      { key: 'total_price_with_vat', label: 'Total Price with VAT', widthPct: 10.5, rowSpan: 1 },
+      { key: 'remarks', label: 'REMAKS', widthPct: 8.0, rowSpan: 1 }
+    ]
+  },
   lot_wise_bids: {
     key: 'lot_wise_bids',
     name: 'Lot-wise Bids (Unserviceable Items)',
@@ -369,8 +488,75 @@ function isLegacyTemplateDefaultDescription(desc) {
   );
 }
 
+const BOLTS_NUTS_COL_PCT = TEMPLATES.bolts_nuts.columns.map(c => c.widthPct);
+const DEFAULT_BOLTS_NUTS_ITEMS = TEMPLATES.bolts_nuts.defaultItems;
+
+function parseBoltsNumeric(val) {
+  if (val === null || val === undefined || val === '') return null;
+  const cleaned = String(val).replace(/,/g, '').replace(/[^\d.-]/g, '').trim();
+  if (!cleaned || cleaned === '-' || cleaned === '.') return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+
+function formatBoltsMoney(val) {
+  if (val === null || val === undefined || val === '') return '';
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return '';
+    return val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  const str = String(val).trim();
+  if (!str) return '';
+  const num = parseBoltsNumeric(str);
+  if (num === null) return str;
+  return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function computeBoltsRowFinancials(item, itemVal) {
+  const iv = itemVal || {};
+  const qtyNum = parseBoltsNumeric(item?.qty);
+  const unitExclStr = iv.unitPriceExcl ?? iv.unitPrice ?? '';
+  const unitExclNum = parseBoltsNumeric(unitExclStr);
+
+  const rawTotalExcl = iv.totalExcl;
+  let totalExclNum = parseBoltsNumeric(rawTotalExcl);
+  let totalExclDisplay = rawTotalExcl !== undefined && rawTotalExcl !== null && String(rawTotalExcl).trim() !== ''
+    ? formatBoltsMoney(rawTotalExcl)
+    : '';
+  if (!totalExclDisplay && qtyNum !== null && unitExclNum !== null) {
+    totalExclNum = qtyNum * unitExclNum;
+    totalExclDisplay = formatBoltsMoney(totalExclNum);
+  }
+
+  const rawTotalVat = iv.totalVat ?? iv.vatAmount;
+  const totalVatNum = parseBoltsNumeric(rawTotalVat);
+  const totalVatDisplay = rawTotalVat !== undefined && rawTotalVat !== null && String(rawTotalVat).trim() !== ''
+    ? formatBoltsMoney(rawTotalVat)
+    : '';
+
+  const rawTotalIncl = iv.totalIncl;
+  let totalInclDisplay = rawTotalIncl !== undefined && rawTotalIncl !== null && String(rawTotalIncl).trim() !== ''
+    ? formatBoltsMoney(rawTotalIncl)
+    : '';
+  if (!totalInclDisplay && (totalExclNum !== null || totalVatNum !== null)) {
+    totalInclDisplay = formatBoltsMoney((totalExclNum || 0) + (totalVatNum || 0));
+  }
+
+  return {
+    makeModel: iv.makeModel ? String(iv.makeModel) : '',
+    unitPriceExcl: formatBoltsMoney(unitExclStr),
+    totalExcl: totalExclDisplay,
+    totalVat: totalVatDisplay,
+    totalIncl: totalInclDisplay
+  };
+}
+
 module.exports = {
   TEMPLATES,
+  ALL_SHEET_TYPES: Object.keys(TEMPLATES),
+  BOLTS_NUTS_COL_PCT,
+  DEFAULT_BOLTS_NUTS_ITEMS,
+  computeBoltsRowFinancials,
   OPENING_SHEET_DESCRIPTION_PREFIX,
   buildSheetDescription,
   isLegacyTemplateDefaultDescription,

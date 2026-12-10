@@ -76,9 +76,12 @@ coverage/
 # =========================
 # Database & Backup Dumps
 # =========================
-data/
+data/*
+!data/canteenItems.json
 dump/
 *.dump
+*.db
+*.sqlite
 *.bak
 *.sql.bak
 *.rdb
