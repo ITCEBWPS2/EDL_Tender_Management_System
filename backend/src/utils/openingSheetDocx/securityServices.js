@@ -19,49 +19,46 @@ function buildSecurityServicesDocx(data) {
 
   const headingText = data.companyHeading || 'Electricity Distribution Lanka (Private) Limited';
   paragraphs.push(
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 0, after: 120 },
-      children: [
-        new TextRun({
-          text: headingText,
-          bold: true,
-          font: fontName,
-          size: 26
-        })
-      ]
-    })
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 0, after: 60 },
+        children: [
+          new TextRun({
+            text: headingText,
+            bold: true,
+            font: fontName,
+            size: 24
+          })
+        ]
+      })
   );
 
   paragraphs.push(buildTopBlock(data, { boldValues: true }));
-  paragraphs.push(new Paragraph({ spacing: { before: 80, after: 60 } }));
+  paragraphs.push(new Paragraph({ spacing: { before: 40, after: 40 } }));
 
-  // 18-Column Table setup (Total = 15138 DXA)
+  // 17-Column Table setup (Branch and NO OF PAGES removed; Total = 15138 DXA)
   const colDxa = [
     495,  // 0. OFFER NO
-    1600, // 1. NAME & ADDRESS OF THE BIDDER
+    1900, // 1. NAME & ADDRESS OF THE BIDDER
     685,  // 2. DUPLICATE RECEIVED
-    1476, // 3. DISCRIPTION
-    762,  // 4. With Commission
-    762,  // 5. Without Commission
-    647,  // 6. EPF (Paid to employee)
-    647,  // 7. ETF (Paid to employee)
-    647,  // 8. EPF (Paid from shift)
-    762,  // 9. Price Per 12 hr. Including EPF & ETF
-    800,  // 10. Commission for 12 hrs
-    800,  // 11. Total Cost excluding VAT
-    685,  // 12. VAT Component
-    650,  // 13. Bank / PIV
-    652,  // 14. Branch
-    650,  // 15. Bond No:
-    838,  // 16. Bid Bond Expired On
-    514,  // 17. NO OF PAGES
-    1066  // 18. Remaks
+    1820, // 3. DISCRIPTION
+    750,  // 4. With Commission
+    750,  // 5. Without Commission
+    635,  // 6. EPF (Paid to employee)
+    635,  // 7. ETF (Paid to employee)
+    635,  // 8. EPF (Paid from shift)
+    750,  // 9. Price Per 12 hr. Including EPF & ETF
+    785,  // 10. Commission for 12 hrs
+    785,  // 11. Total Cost excluding VAT
+    675,  // 12. VAT Component
+    780,  // 13. Bank / PIV
+    720,  // 14. Bond No:
+    850,  // 15. Bid Bond Expired On
+    1488  // 16. Remaks
   ];
 
   const bidSecurityAmt = data.bidSecurityAmount || 'RS.70,000.00';
   const descRowA = data.descriptionRowA || 'Per Person per 12 hr. shift Without firearms';
-  const descRowB = data.descriptionRowB || 'Total amount for 366 days & 4 Units(Excluding Taxes)';
 
   const makeSpannedHeader = (colIdx, text) => {
     return textCell(text, {
@@ -69,9 +66,9 @@ function buildSecurityServicesDocx(data) {
       rowSpan: 2,
       bold: true,
       font: fontName,
-      size: 14,
+      size: 13,
       alignment: AlignmentType.CENTER,
-      spacing: { before: 80, after: 80 }
+      spacing: { before: 40, after: 40 }
     });
   };
 
@@ -85,43 +82,44 @@ function buildSecurityServicesDocx(data) {
       columnSpan: 2,
       bold: true,
       font: fontName,
-      size: 14,
-      alignment: AlignmentType.CENTER
+      size: 13,
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 30, after: 30 }
     }),
     textCell('Statutory Payments', {
       width: colDxa[6] + colDxa[7] + colDxa[8],
       columnSpan: 3,
       bold: true,
       font: fontName,
-      size: 14,
-      alignment: AlignmentType.CENTER
+      size: 13,
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 30, after: 30 }
     }),
     makeSpannedHeader(9, 'Price Per 12\nhr. Including\nEPF & ETF'),
     makeSpannedHeader(10, 'Commission\nfor 12 hrs'),
     makeSpannedHeader(11, 'Total Cost\nexcluding\nVAT'),
     makeSpannedHeader(12, 'VAT\nComponent'),
     textCell(`VALUE OF THE BID SECURITY ${bidSecurityAmt}`, {
-      width: colDxa[13] + colDxa[14] + colDxa[15] + colDxa[16],
-      columnSpan: 4,
+      width: colDxa[13] + colDxa[14] + colDxa[15],
+      columnSpan: 3,
       bold: true,
       font: fontName,
-      size: 14,
-      alignment: AlignmentType.CENTER
+      size: 13,
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 30, after: 30 }
     }),
-    makeSpannedHeader(17, 'NO OF\nPAGES'),
-    makeSpannedHeader(18, 'Remaks')
+    makeSpannedHeader(16, 'Remaks')
   ];
 
   const headerRow2 = [
-    textCell('With\nCommission', { width: colDxa[4], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
-    textCell('Without\nCommission', { width: colDxa[5], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
-    textCell('EPF\n(Paid to\nemployee)', { width: colDxa[6], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
-    textCell('ETF\n(Paid to\nemployee)', { width: colDxa[7], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
-    textCell('EPF\n(Paid from\nshift)', { width: colDxa[8], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER }),
-    textCell('Bank/PIV', { width: colDxa[13], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
-    textCell('Branch', { width: colDxa[14], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
-    textCell('Bond No:', { width: colDxa[15], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
-    textCell('Bid Bond\nExpired On', { width: colDxa[16], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER })
+    textCell('With\nCommission', { width: colDxa[4], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
+    textCell('Without\nCommission', { width: colDxa[5], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
+    textCell('EPF\n(Paid to\nemployee)', { width: colDxa[6], bold: true, font: fontName, size: 11, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
+    textCell('ETF\n(Paid to\nemployee)', { width: colDxa[7], bold: true, font: fontName, size: 11, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
+    textCell('EPF\n(Paid from\nshift)', { width: colDxa[8], bold: true, font: fontName, size: 11, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
+    textCell('Bank/PIV', { width: colDxa[13], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
+    textCell('Bond No:', { width: colDxa[14], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
+    textCell('Bid Bond\nExpired On', { width: colDxa[15], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } })
   ];
 
   const tableRows = [
@@ -129,51 +127,178 @@ function buildSecurityServicesDocx(data) {
     new TableRow({ tableHeader: true, children: headerRow2 })
   ];
 
-  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 2)));
+  const rawCount = (Array.isArray(data.bidders) && data.bidders.length > 0)
+      ? data.bidders.length
+      : (parseInt(data.rowCount, 10) || 3);
+
+  // Always render bidder blocks in groups of 3
+  const totalBlocks = Math.min(12, Math.ceil(Math.max(3, rawCount) / 3) * 3);
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
-  const descLabels = [descRowA, descRowB];
+
+  const rowTemplates = (Array.isArray(data.security_config?.rowTemplates) && data.security_config.rowTemplates.length > 0)
+      ? data.security_config.rowTemplates
+      : [
+        { id: 'r1', description: descRowA, layout: 'separate' },
+        { id: 'r2', description: 'Total amount for 366 days (Excluding Taxes)', layout: 'merged' },
+        { id: 'r3', description: 'Per Person per 9 hr. shift With firearms', layout: 'separate' },
+        { id: 'r4', description: 'Total amount for 366 days (Excluding Taxes)', layout: 'merged' }
+      ];
+
+  const daysCount = data.security_config?.labels?.daysCount || 366;
+  const rowsPerBidder = rowTemplates.length;
+
+  const colIdByIndex = {
+    4: 'price_with_comm',
+    5: 'price_c',
+    6: 'epf_paid_to_emp',
+    7: 'etf_paid_to_emp',
+    8: 'epf_paid_from_emp',
+    9: 'price_incl_epf',
+    10: 'commission_12hr',
+    11: 'total_excl_vat',
+    12: 'vat_component'
+  };
+
+  const legacyRow0Keys = {
+    4: 'ratesShiftWithoutFirearms',
+    5: 'priceC',
+    6: 'epfEmployeeD',
+    7: 'etfEmployeeE',
+    8: 'epfShiftF',
+    9: 'priceInclEpfCF',
+    10: 'commission12Hr',
+    11: 'totalCostExclVat',
+    12: 'vatComponent'
+  };
+
+  const mergedRatesWidth = colDxa.slice(4, 13).reduce((sum, w) => sum + w, 0);
+  const tightCellSpacing = { before: 15, after: 15 };
 
   for (let b = 0; b < totalBlocks; b++) {
     const bData = bidders[b] || null;
-    const bidderName = bData?.nameAndAddress || bData?.name || '';
+    const bidderName = bData?.bidderNameAddress || bData?.nameAndAddress || bData?.name || '';
 
-    for (let r = 0; r < 2; r++) {
+    for (let r = 0; r < rowsPerBidder; r++) {
+      const rt = rowTemplates[r];
       const isFirst = r === 0;
       const rowCells = [];
 
-      if (isFirst) {
-        rowCells.push(textCell(bData ? `${b + 1}` : '', { width: colDxa[0], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
-        rowCells.push(textCell(bidderName, { width: colDxa[1], rowSpan: 2, font: fontName, size: 15 }));
-        rowCells.push(textCell(bData?.duplicateReceived || '', { width: colDxa[2], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
-      }
-
-      rowCells.push(textCell(descLabels[r], { width: colDxa[3], font: fontName, size: 13 }));
-      const rowAKeys = [
-        'ratesShiftWithoutFirearms',
-        'priceC',
-        'epfEmployeeD',
-        'etfEmployeeE',
-        'epfShiftF',
-        'priceInclEpfCF',
-        'commission12Hr',
-        'totalCostExclVat',
-        'vatComponent'
-      ];
-      for (let c = 4; c <= 12; c++) {
-        const key = rowAKeys[c - 4];
-        const rawVal = isFirst && bData ? (bData?.values?.[key] ?? bData?.[key] ?? '') : '';
-        const strVal = rawVal !== undefined && rawVal !== null ? String(rawVal) : '';
-        rowCells.push(textCell(strVal, { width: colDxa[c], alignment: AlignmentType.CENTER, font: fontName, size: 14 }));
-      }
+      const descText = String(rt.description || '')
+          .replace(/\{days\}/gi, String(daysCount))
+          .replace(/366/g, String(daysCount));
 
       if (isFirst) {
-        const branchStr = bData?.bidSecurity?.type === 'piv' ? '' : (bData?.bidSecurity?.branch || bData?.branch || '');
-        rowCells.push(textCell(bData?.bankPiv || '', { width: colDxa[13], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
-        rowCells.push(textCell(branchStr, { width: colDxa[14], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
-        rowCells.push(textCell(bData?.bondNo || '', { width: colDxa[15], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
-        rowCells.push(textCell(bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || '', { width: colDxa[16], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
-        rowCells.push(textCell(bData?.noOfPages !== undefined ? String(bData.noOfPages) : '', { width: colDxa[17], rowSpan: 2, alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
-        rowCells.push(textCell(bData?.remarks || bData?.remaks || '', { width: colDxa[18], rowSpan: 2, font: fontName, size: 15 }));
+        rowCells.push(textCell(bData ? `${b + 1}` : '', {
+          width: colDxa[0],
+          rowSpan: rowsPerBidder,
+          alignment: AlignmentType.CENTER,
+          font: fontName,
+          size: 14,
+          spacing: tightCellSpacing
+        }));
+
+        rowCells.push(textCell(bidderName, {
+          width: colDxa[1],
+          rowSpan: rowsPerBidder,
+          font: fontName,
+          size: 13,
+          spacing: tightCellSpacing
+        }));
+
+        rowCells.push(textCell(bData?.duplicateReceived || '', {
+          width: colDxa[2],
+          rowSpan: rowsPerBidder,
+          alignment: AlignmentType.CENTER,
+          font: fontName,
+          size: 14,
+          spacing: tightCellSpacing
+        }));
+      }
+
+      rowCells.push(textCell(descText, {
+        width: colDxa[3],
+        font: fontName,
+        size: 12,
+        spacing: tightCellSpacing
+      }));
+
+      if (rt.layout === 'merged') {
+        const mergedVal = bData
+            ? (bData[`row_${r}_total`] ?? bData?.values?.[`row_${r}_total`] ?? '')
+            : '';
+
+        rowCells.push(
+            textCell(mergedVal !== undefined && mergedVal !== null ? String(mergedVal) : '', {
+              width: mergedRatesWidth,
+              columnSpan: 9,
+              alignment: AlignmentType.CENTER,
+              font: fontName,
+              size: 13,
+              spacing: tightCellSpacing
+            })
+        );
+      } else {
+        for (let c = 4; c <= 12; c++) {
+          const colId = colIdByIndex[c];
+
+          let rawVal = bData
+              ? (bData[`row_${r}_${colId}`] ?? bData?.values?.[`row_${r}_${colId}`])
+              : '';
+
+          if ((rawVal === undefined || rawVal === '') && isFirst && bData) {
+            const legKey = legacyRow0Keys[c];
+            rawVal = bData?.values?.[legKey] ?? bData?.[legKey] ?? '';
+          }
+
+          const strVal = rawVal !== undefined && rawVal !== null
+              ? String(rawVal)
+              : '';
+
+          rowCells.push(textCell(strVal, {
+            width: colDxa[c],
+            alignment: AlignmentType.CENTER,
+            font: fontName,
+            size: 13,
+            spacing: tightCellSpacing
+          }));
+        }
+      }
+
+      if (isFirst) {
+        rowCells.push(textCell(bData?.bankPiv || '', {
+          width: colDxa[13],
+          rowSpan: rowsPerBidder,
+          alignment: AlignmentType.CENTER,
+          font: fontName,
+          size: 13,
+          spacing: tightCellSpacing
+        }));
+
+        rowCells.push(textCell(bData?.bondNo || '', {
+          width: colDxa[14],
+          rowSpan: rowsPerBidder,
+          alignment: AlignmentType.CENTER,
+          font: fontName,
+          size: 13,
+          spacing: tightCellSpacing
+        }));
+
+        rowCells.push(textCell(bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || '', {
+          width: colDxa[15],
+          rowSpan: rowsPerBidder,
+          alignment: AlignmentType.CENTER,
+          font: fontName,
+          size: 13,
+          spacing: tightCellSpacing
+        }));
+
+        rowCells.push(textCell(bData?.remarks || bData?.remaks || '', {
+          width: colDxa[16],
+          rowSpan: rowsPerBidder,
+          font: fontName,
+          size: 13,
+          spacing: tightCellSpacing
+        }));
       }
 
       tableRows.push(new TableRow({ children: rowCells }));
@@ -181,13 +306,13 @@ function buildSecurityServicesDocx(data) {
   }
 
   paragraphs.push(
-    new Table({
-      rows: tableRows,
-      width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA }
-    })
+      new Table({
+        rows: tableRows,
+        width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA }
+      })
   );
 
-  paragraphs.push(new Paragraph({ spacing: { before: 120, after: 80 } }));
+  paragraphs.push(new Paragraph({ spacing: { before: 60, after: 40 } }));
   paragraphs.push(buildOfficialsAndReceipt(data));
 
   const footer = buildFooter(data.footerText || 'WPSII');

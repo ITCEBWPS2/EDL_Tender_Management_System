@@ -10,9 +10,9 @@ export interface JanitorialLocationRow {
   locationName: string;
   janitors: string;
   supervisors: string;
-  rateWithCommission: string;
-  rateWithoutCommission: string;
-  daysPerMonth: string;
+  rateWithCommission?: string;
+  rateWithoutCommission?: string;
+  daysPerMonth?: string;
   totalPricePerMonth: string;
   isManualTotal?: boolean;
 }
@@ -21,38 +21,43 @@ export const DEFAULT_JANITORIAL_LOCATIONS: Array<{
   name: string;
   janitors: string;
   supervisors: string;
-  daysPerMonth: string;
+  daysPerMonth?: string;
 }> = [
-  { name: 'Office of Area Engineer', janitors: '02', supervisors: '-', daysPerMonth: '26' },
-  { name: 'Area Maintenance Unit', janitors: '01', supervisors: '', daysPerMonth: '26' },
-  { name: 'Avissawell CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
-  { name: 'Hanwella CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
-  { name: 'Padukka CSC', janitors: '01', supervisors: '', daysPerMonth: '26' },
-  { name: 'Avissawella Area', janitors: '-', supervisors: '01', daysPerMonth: '26' }
+  { name: 'Office of Electrical Engineer (Horana)', janitors: '2', supervisors: '' },
+  { name: 'Horana Consumer Service Centre', janitors: '1', supervisors: '' },
+  { name: 'Ingiriya Consumer Service Centre', janitors: '1', supervisors: '' },
+  { name: 'Bulathsinghala Consumer Service Centre', janitors: '1', supervisors: '' },
+  { name: 'Moragahahena Consumer Service Centre', janitors: '1', supervisors: '' },
+  { name: 'Horana Area', janitors: '', supervisors: '1' }
 ];
 
 export const calcLocationTotal = (loc: Partial<JanitorialLocationRow>): string => {
-  if (loc.isManualTotal) {
-    const manual = parseNum(loc.totalPricePerMonth);
-    return manual !== null ? String(Math.round(manual * 100) / 100) : '';
+  const manual = parseNum(loc.totalPricePerMonth);
+  if (manual !== null) {
+    return String(Math.round(manual * 100) / 100);
   }
-  const rateWith = parseNum(loc.rateWithCommission);
-  const rateWithout = parseNum(loc.rateWithoutCommission);
-  const rate = rateWith !== null ? rateWith : rateWithout;
-  if (rate === null) return '';
 
-  const jan = parseNum(loc.janitors) ?? 0;
-  const sup = parseNum(loc.supervisors) ?? 0;
-  const days = parseNum(loc.daysPerMonth) ?? 0;
-  if (jan + sup === 0 || days === 0) return '';
+  // Legacy fallback if older saved data used daily rates * days
+  if (!loc.isManualTotal) {
+    const rateWith = parseNum(loc.rateWithCommission);
+    const rateWithout = parseNum(loc.rateWithoutCommission);
+    const rate = rateWith !== null ? rateWith : rateWithout;
+    if (rate !== null) {
+      const jan = parseNum(loc.janitors) ?? 0;
+      const sup = parseNum(loc.supervisors) ?? 0;
+      const days = parseNum(loc.daysPerMonth) ?? 0;
+      if (jan + sup > 0 && days > 0) {
+        return String(Math.round((jan + sup) * rate * days * 100) / 100);
+      }
+    }
+  }
 
-  const total = Math.round((jan + sup) * rate * days * 100) / 100;
-  return String(total);
+  return '';
 };
 
 export const getBidderJanitorialLocations = (
-  bidder: any,
-  fallbackRows?: Array<{ name?: string; janitors?: string; supervisors?: string; daysPerMonth?: string }>
+    bidder: any,
+    fallbackRows?: Array<{ name?: string; janitors?: string; supervisors?: string; daysPerMonth?: string }>
 ): JanitorialLocationRow[] => {
   const baseRows = fallbackRows && fallbackRows.length > 0 ? fallbackRows : DEFAULT_JANITORIAL_LOCATIONS;
 
@@ -64,9 +69,9 @@ export const getBidderJanitorialLocations = (
         supervisors: String(loc.supervisors ?? ''),
         rateWithCommission: String(loc.rateWithCommission ?? ''),
         rateWithoutCommission: String(loc.rateWithoutCommission ?? ''),
-        daysPerMonth: String(loc.daysPerMonth ?? '26'),
+        daysPerMonth: String(loc.daysPerMonth ?? ''),
         totalPricePerMonth: String(loc.totalPricePerMonth ?? ''),
-        isManualTotal: Boolean(loc.isManualTotal)
+        isManualTotal: loc.isManualTotal !== undefined ? Boolean(loc.isManualTotal) : true
       };
       row.totalPricePerMonth = calcLocationTotal(row);
       return row;
@@ -86,11 +91,11 @@ export const getBidderJanitorialLocations = (
       supervisors: String(l.supervisors ?? ''),
       rateWithCommission: idx === 0 ? legacyRateWith : '',
       rateWithoutCommission: idx === 0 ? legacyRateWithout : '',
-      daysPerMonth: String(l.daysPerMonth ?? '26'),
+      daysPerMonth: String(l.daysPerMonth ?? ''),
       totalPricePerMonth: idx === 0 ? legacyTotal : '',
-      isManualTotal: Boolean(idx === 0 && legacyTotal && !legacyRateWith && !legacyRateWithout)
+      isManualTotal: Boolean(idx === 0 && legacyTotal)
     };
-    if (!row.isManualTotal && (row.rateWithCommission || row.rateWithoutCommission)) {
+    if (!row.totalPricePerMonth && (row.rateWithCommission || row.rateWithoutCommission)) {
       row.totalPricePerMonth = calcLocationTotal(row);
     }
     return row;
@@ -106,8 +111,8 @@ export interface JanitorialTotals {
 }
 
 export const calcJanitorialTotals = (
-  bidder: any,
-  fallbackRows?: Array<{ name?: string; janitors?: string; supervisors?: string; daysPerMonth?: string }>
+    bidder: any,
+    fallbackRows?: Array<{ name?: string; janitors?: string; supervisors?: string; daysPerMonth?: string }>
 ): JanitorialTotals => {
   const row = bidder && typeof bidder === 'object' ? bidder : {};
   const vals = row.values && typeof row.values === 'object' ? row.values : {};
@@ -115,8 +120,8 @@ export const calcJanitorialTotals = (
   let d: number | null = null;
   if (Array.isArray(row.locations) && row.locations.length > 0) {
     const locNums = row.locations
-      .map((l: any) => parseNum(calcLocationTotal(l)))
-      .filter((n: number | null): n is number => n !== null);
+        .map((l: any) => parseNum(calcLocationTotal(l)))
+        .filter((n: number | null): n is number => n !== null);
     if (locNums.length > 0) {
       d = Math.round(locNums.reduce((a: number, b: number) => a + b, 0) * 100) / 100;
     }
@@ -127,7 +132,7 @@ export const calcJanitorialTotals = (
   const e = parseNum(vals.materialsPricePerMonth ?? row.materialsPricePerMonth);
   const g = parseNum(vals.vatPerMonth ?? row.vatPerMonth);
   const legacyYear = parseNum(
-    vals.totalPricePerYearWithVat ?? vals.totalPerYearWithVat ?? row.totalPricePerYearWithVat ?? row.totalPerYearWithVat
+      vals.totalPricePerYearWithVat ?? vals.totalPerYearWithVat ?? row.totalPricePerYearWithVat ?? row.totalPerYearWithVat
   );
 
   const dStr = d !== null ? String(Math.round(d * 100) / 100) : '';
