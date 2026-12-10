@@ -2993,6 +2993,8 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
   }
 }
 
+const { calcCivilBoqTotals } = require('./civilBoqCalc');
+
 function formatCivilDotDate(dateVal) {
   if (!dateVal) return '';
   if (typeof dateVal === 'string') {
@@ -3005,6 +3007,71 @@ function formatCivilDotDate(dateVal) {
   const mo = String(d.getUTCMonth() + 1).padStart(2, '0');
   const day = String(d.getUTCDate()).padStart(2, '0');
   return `${y}.${mo}.${day}`;
+}
+
+function getCivilBidderHeaderText(bidder) {
+  if (!bidder) return '';
+  const combined = String(bidder.nameAndAddress || '').trim();
+  if (combined) return combined;
+  return [bidder.name, bidder.address].filter(Boolean).join('\n').trim();
+}
+
+function resolveCivilCellValue(bidder, item, totals) {
+  if (!bidder || !item) return '';
+  const id = String(item.id || '');
+  const rowType = String(item.rowType || '');
+  const desc = String(item.description || '').toLowerCase();
+
+  const explicit = bidder?.amounts?.[id] ?? bidder?.values?.[id];
+  if (explicit !== undefined && explicit !== null && String(explicit).trim() !== '') {
+    return String(explicit);
+  }
+
+  if (!totals?.hasAnyAmount) return '';
+
+  if (rowType === 'sub_total_1' || id === 'sub_total_1' || id === 'sub_total_01' || id === 'c1_st1' || id === 'c2_st1' || desc.startsWith('sub total 01') || desc.startsWith('sub total . 01')) {
+    return totals.subTotal01;
+  }
+  if (rowType === 'discount' || id === 'discount' || id === 'c1_disc' || id === 'c2_disc' || desc.includes('discount')) {
+    return totals.discountAmount;
+  }
+  if (rowType === 'sub_total_2' || id === 'sub_total_2' || id === 'sub_total_02' || id === 'c1_st2' || id === 'c2_st2' || desc.startsWith('sub total 02') || desc.includes('sub total') && desc.endsWith('2')) {
+    return totals.subTotal02;
+  }
+  if (rowType === 'provisional' || rowType === 'provisional_sum' || id === 'provisional_sum' || id === 'c1_prov' || id === 'c2_cont' || desc.includes('provisional sum') || desc.includes('contingencies')) {
+    return totals.provisionalSum;
+  }
+  if (rowType === 'sub_total_3' || id === 'sub_total_3' || id === 'sub_total_03' || id === 'c1_st3' || id === 'c2_st3' || desc.startsWith('sub total 03') || desc.includes('sub total') && desc.endsWith('3')) {
+    return totals.subTotal03;
+  }
+  if (rowType === 'total_excl_vat' || id === 'total_excl_vat' || id === 'c1_tot_ex' || desc.includes('excluding value added tax')) {
+    return totals.totalInclNbtExclVat;
+  }
+  if (rowType === 'vat' || id === 'vat' || id === 'c1_vat' || id === 'c2_vat' || desc.startsWith('add: value added tax') || desc === 'add vat') {
+    return totals.vatAmount;
+  }
+  if (rowType === 'total_incl_vat' || id === 'total_incl_vat' || id === 'c1_tot_in' || id === 'c2_tot' || desc.includes('including value added tax') || desc.includes('total bid amount with vat')) {
+    return totals.totalInclVat;
+  }
+  if (rowType === 'in_words' || id === 'in_words' || id === 'c1_words' || desc.includes('in words')) {
+    return totals.inWords;
+  }
+
+  return '';
+}
+
+function formatCivilItemDescription(item, vatPct, formOfBidPageNo) {
+  let desc = String(item.description || '');
+  const rowType = String(item.rowType || '');
+  const id = String(item.id || '');
+
+  if (formOfBidPageNo && (rowType === 'total_excl_vat' || id === 'total_excl_vat' || id === 'c1_tot_ex' || desc.includes('Page No'))) {
+    desc = desc.replace(/Page No\.{2,}/i, `Page No. ${formOfBidPageNo}`);
+  }
+  if (rowType === 'vat' || id === 'vat' || id === 'c1_vat' || desc.toLowerCase().includes('value added tax (vat)')) {
+    desc = desc.replace(/\(VAT\)\s*\.{2,}\s*%/i, `(VAT) ${vatPct}%`);
+  }
+  return desc;
 }
 
 function renderCivilBoqPdf(doc, data, metrics) {
@@ -3023,10 +3090,32 @@ function renderCivilBoqPdf(doc, data, metrics) {
   const showBidBond = data.civilShowBidBond !== false;
   const showDuplicate = data.civilShowDuplicate !== false;
   const showRemarks = data.civilShowRemarks !== false;
+  const showDiscount = data.civilShowDiscount !== false;
+  const showProvisional = data.civilShowProvisional !== false;
+  const showVat = data.civilShowVat !== false;
+  const vatPct = data.civilVatPct !== undefined && data.civilVatPct !== '' ? Number(data.civilVatPct) : 18;
+  const formOfBidPageNo = String(data.civilFormOfBidPageNo || '').trim();
 
-  const billItems = Array.isArray(data.civilBillItems) && data.civilBillItems.length > 0
-    ? data.civilBillItems
-    : (tplConfig.defaultBillItems || []);
+  const rawBillItems = Array.isArray(data.civilBillItems) && data.civilBillItems.length > 0
+      ? data.civilBillItems
+      : (tplConfig.defaultBillItems || []);
+
+  const billItems = rawBillItems.filter((item) => {
+    if (!item) return false;
+    const rt = String(item.rowType || '');
+    const id = String(item.id || '');
+    const d = String(item.description || '').toLowerCase();
+    if (!showDiscount && (rt === 'discount' || rt === 'sub_total_2' || id === 'discount' || id === 'sub_total_2' || id === 'sub_total_02' || id === 'c1_disc' || id === 'c1_st2' || id === 'c2_disc' || id === 'c2_st2' || d.includes('discount') || d.startsWith('sub total 02'))) {
+      return false;
+    }
+    if (!showProvisional && (rt === 'provisional' || rt === 'provisional_sum' || rt === 'sub_total_3' || id === 'provisional_sum' || id === 'sub_total_3' || id === 'sub_total_03' || id === 'c1_prov' || id === 'c1_st3' || id === 'c2_cont' || id === 'c2_st3' || d.includes('provisional sum') || d.includes('contingencies') || d.startsWith('sub total 03'))) {
+      return false;
+    }
+    if (!showVat && (rt === 'vat' || rt === 'total_incl_vat' || id === 'vat' || id === 'total_incl_vat' || id === 'c1_vat' || id === 'c1_tot_in' || id === 'c2_vat' || id === 'c2_tot' || d.startsWith('add: value added tax') || d.includes('including value added tax'))) {
+      return false;
+    }
+    return true;
+  });
 
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
   const totalPages = Math.max(1, Math.ceil(bidders.length / perPage));
@@ -3045,8 +3134,8 @@ function renderCivilBoqPdf(doc, data, metrics) {
   const dateTimeLine = `Tender Opening Date & Time : ${civilDateTimeVal}`;
 
   const committee = Array.isArray(data.committee) && data.committee.length > 0
-    ? data.committee
-    : [
+      ? data.committee
+      : [
         { name: 'Eng (Ms) G.C. Chandrasekara', designation: 'EE (EM)', order: 1 },
         { name: 'Mrs. K.A.D.S. Gayani', designation: 'AA (Exp.)', order: 2 },
         { name: 'Mrs. T.A.T.E. Premathilaka', designation: 'Pro.Clerk 1', order: 3 }
@@ -3059,7 +3148,13 @@ function renderCivilBoqPdf(doc, data, metrics) {
   const bidderColW = bidderAreaW / perPage;
 
   for (let p = 0; p < totalPages; p += 1) {
-    if (p > 0) doc.addPage({ size: 'A4', layout: 'landscape', margins: { top: marginTopBottom, bottom: marginTopBottom, left: marginLeftRight, right: marginLeftRight } });
+    if (p > 0) {
+      doc.addPage({
+        size: 'A4',
+        layout: 'landscape',
+        margins: { top: marginTopBottom, bottom: marginTopBottom, left: marginLeftRight, right: marginLeftRight }
+      });
+    }
 
     let curY = marginTopBottom;
 
@@ -3072,17 +3167,23 @@ function renderCivilBoqPdf(doc, data, metrics) {
     doc.fontSize(8.5).text(dateTimeLine, marginLeftRight, curY, { width: contentWidth, align: 'left' });
     curY = doc.y + 4;
 
-    const pageBidders = Array.from({ length: perPage }).map((_, i) => ({
-      globalIdx: p * perPage + i,
-      bidder: bidders[p * perPage + i] || null
-    }));
+    const pageBidders = Array.from({ length: perPage }).map((_, i) => {
+      const globalIdx = p * perPage + i;
+      const bidder = bidders[globalIdx] || null;
+      return {
+        globalIdx,
+        bidder,
+        totals: calcCivilBoqTotals(bidder, rawBillItems, { vatPct })
+      };
+    });
 
     // Calculate row heights to fit 1 page cleanly
     const committeeBlockH = 26 + committee.length * 14;
     const availTableH = (pageHeight - marginTopBottom) - curY - committeeBlockH - 8;
     const headerH = 44;
     const bodyCount = billItems.length + (showBidBond ? 3 : 0) + (showDuplicate ? 1 : 0) + (showRemarks ? 1 : 0);
-    const extraUnits = billItems.filter(it => it.tall).length * 0.6 + (showRemarks && remarksTall ? 1.4 : 0);
+    const extraUnits = billItems.filter((it) => it.tall || it.id === 'c1_words' || it.rowType === 'in_words').length * 0.7
+        + (showRemarks && remarksTall ? 1.4 : 0);
     const baseRowH = Math.max(12, Math.min(18, (availTableH - headerH) / Math.max(1, bodyCount + extraUnits)));
 
     doc.lineWidth(0.5).strokeColor('#000000');
@@ -3098,34 +3199,32 @@ function renderCivilBoqPdf(doc, data, metrics) {
       const bx = marginLeftRight + leftTotalW + i * bidderColW;
       doc.rect(bx, curY, bidderColW, headerH).stroke();
       const hdrLabel = isNumbered
-        ? `Bidder No. ${String(firstBidderNo + globalIdx).padStart(2, '0')}`
-        : "Bidder's Name & Address";
+          ? `Bidder No. ${String(firstBidderNo + globalIdx).padStart(2, '0')}`
+          : "Bidder's Name & Address";
       doc.font(fontBold).fontSize(7.5).text(hdrLabel, bx + 3, curY + 3, {
         width: bidderColW - 6,
         align: isNumbered ? 'left' : 'center'
       });
-      if (bidder) {
-        const nameAddr = [bidder.name, bidder.address, bidder.nameAndAddress].filter(Boolean).join('\n').trim();
-        if (nameAddr) {
-          doc.font(fontRegular).fontSize(7).text(nameAddr, bx + 3, curY + 13, {
-            width: bidderColW - 6,
-            height: headerH - 15
-          });
-        }
+      const nameAddr = getCivilBidderHeaderText(bidder);
+      if (nameAddr) {
+        doc.font(fontRegular).fontSize(7).text(nameAddr, bx + 3, curY + 13, {
+          width: bidderColW - 6,
+          height: headerH - 15
+        });
       }
     });
 
     curY += headerH;
 
-    // Bill items
+    // Bill items & calculated summary rows
     billItems.forEach((item) => {
-      const itemId = item.id || '';
-      const rowH = item.tall ? baseRowH * 1.6 : baseRowH;
+      const descText = formatCivilItemDescription(item, vatPct, formOfBidPageNo);
+      const isWordsRow = item.rowType === 'in_words' || item.id === 'in_words' || item.id === 'c1_words' || descText.toLowerCase().includes('in words');
+      const rowH = (item.tall || isWordsRow) ? baseRowH * 1.7 : baseRowH;
       const font = item.bold ? fontBold : fontRegular;
 
       if (item.spansLeft) {
         doc.rect(marginLeftRight, curY, leftTotalW, rowH).stroke();
-        const descText = String(item.description || '');
         doc.font(font).fontSize(7.2);
         const th = doc.heightOfString(descText, { width: leftTotalW - 6 });
         const ty = curY + Math.max(2, (rowH - th) / 2);
@@ -3140,18 +3239,26 @@ function renderCivilBoqPdf(doc, data, metrics) {
         doc.rect(marginLeftRight, curY, billColW, rowH).stroke();
         doc.rect(marginLeftRight + billColW, curY, descColW, rowH).stroke();
         doc.font(fontRegular).fontSize(7.2).text(item.billNo || '', marginLeftRight + 3, curY + Math.max(2, (rowH - 8) / 2), { width: billColW - 6 });
-        const descText = String(item.description || '');
         doc.font(font).fontSize(7.2);
         const th = doc.heightOfString(descText, { width: descColW - 6 });
         doc.text(descText, marginLeftRight + billColW + 3, curY + Math.max(2, (rowH - th) / 2), { width: descColW - 6 });
       }
 
-      pageBidders.forEach(({ bidder }, i) => {
+      pageBidders.forEach(({ bidder, totals }, i) => {
         const bx = marginLeftRight + leftTotalW + i * bidderColW;
         doc.rect(bx, curY, bidderColW, rowH).stroke();
-        const val = bidder?.amounts?.[itemId] ?? bidder?.values?.[itemId] ?? '';
+        const val = resolveCivilCellValue(bidder, item, totals);
         if (val) {
-          doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + Math.max(2, (rowH - 8) / 2), { width: bidderColW - 4, align: 'center' });
+          const cellFontSize = isWordsRow ? 5.8 : 7.2;
+          const cellFont = item.bold ? fontBold : fontRegular;
+          doc.font(cellFont).fontSize(cellFontSize);
+          const valH = doc.heightOfString(String(val), { width: bidderColW - 4, align: 'center', lineGap: 0.2 });
+          const valY = curY + Math.max(1.5, (rowH - valH) / 2);
+          doc.text(String(val), bx + 2, valY, {
+            width: bidderColW - 4,
+            align: 'center',
+            lineGap: 0.2
+          });
         }
       });
 
@@ -3165,9 +3272,9 @@ function renderCivilBoqPdf(doc, data, metrics) {
       doc.font(fontRegular).fontSize(7.2).text('Bid Bond', marginLeftRight + 3, curY + 3, { width: billColW - 6 });
 
       const bondRows = [
-        { label: 'Bank/PIV', field: 'bidBondBank' },
-        { label: 'Bond No.', field: 'bidBondNo' },
-        { label: 'Expire On', field: 'bidBondExpiry' }
+        { label: 'Bank/PIV', getVal: (b) => b?.bidBondBank || b?.bankPiv || b?.values?.bidBondBank || '' },
+        { label: 'Bond No.', getVal: (b) => b?.bidBondNo || b?.bondNo || b?.values?.bidBondNo || '' },
+        { label: 'Expire On', getVal: (b) => b?.bidBondExpiry || b?.bidBondExpiredDate || b?.bidBondExpiredOn || b?.values?.bidBondExpiry || '' }
       ];
       bondRows.forEach((bm) => {
         doc.rect(marginLeftRight + billColW, curY, descColW, baseRowH).stroke();
@@ -3193,7 +3300,7 @@ function renderCivilBoqPdf(doc, data, metrics) {
       pageBidders.forEach(({ bidder }, i) => {
         const bx = marginLeftRight + leftTotalW + i * bidderColW;
         doc.rect(bx, curY, bidderColW, baseRowH).stroke();
-        const val = bidder?.duplicate || bidder?.values?.duplicate || '';
+        const val = bidder?.duplicate || bidder?.duplicateReceived || bidder?.values?.duplicate || '';
         if (val) {
           doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + Math.max(2, (baseRowH - 8) / 2), { width: bidderColW - 4, align: 'center' });
         }
@@ -3209,7 +3316,7 @@ function renderCivilBoqPdf(doc, data, metrics) {
       pageBidders.forEach(({ bidder }, i) => {
         const bx = marginLeftRight + leftTotalW + i * bidderColW;
         doc.rect(bx, curY, bidderColW, remH).stroke();
-        const val = bidder?.remarks || bidder?.values?.remarks || '';
+        const val = bidder?.remarks || bidder?.remaks || bidder?.values?.remarks || '';
         if (val) {
           doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + 3, { width: bidderColW - 4, align: 'center' });
         }
@@ -3558,249 +3665,6 @@ function renderPolesSupplyPdf(doc, data, metrics) {
     doc.text(footerText, marginLeftRight, pageHeight - marginTopBottom - 6, {
       width: contentWidth,
       align: 'right'
-    });
-  }
-}
-
-function formatCivilDotDate(dateVal) {
-  if (!dateVal) return '';
-  if (typeof dateVal === 'string') {
-    const m = dateVal.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (m) return `${m[1]}.${m[2]}.${m[3]}`;
-  }
-  const d = new Date(dateVal);
-  if (isNaN(d.getTime())) return '';
-  const y = d.getUTCFullYear();
-  const mo = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  return `${y}.${mo}.${day}`;
-}
-
-function renderCivilBoqPdf(doc, data, metrics) {
-  const { pageHeight, marginLeftRight, marginTopBottom, contentWidth } = metrics;
-  const openingConfig = require('../config/openingSheetConfig');
-  const fontRegular = 'Times-Roman';
-  const fontBold = 'Times-Bold';
-
-  const sheetType = data.sheetType === 'civil_boq_named' ? 'civil_boq_named' : 'civil_boq_numbered';
-  const isNumbered = sheetType === 'civil_boq_numbered';
-  const tplConfig = openingConfig.TEMPLATES[sheetType];
-
-  const perPage = Math.max(1, Math.min(8, parseInt(data.civilBiddersPerPage, 10) || tplConfig.defaultBiddersPerPage || (isNumbered ? 6 : 4)));
-  const firstBidderNo = Math.max(1, parseInt(data.civilFirstBidderNo, 10) || 1);
-  const remarksTall = (data.civilRemarksHeight || tplConfig.defaultRemarksHeight) === 'tall';
-  const showBidBond = data.civilShowBidBond !== false;
-  const showDuplicate = data.civilShowDuplicate !== false;
-  const showRemarks = data.civilShowRemarks !== false;
-
-  const billItems = Array.isArray(data.civilBillItems) && data.civilBillItems.length > 0
-    ? data.civilBillItems
-    : (tplConfig.defaultBillItems || []);
-
-  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
-  const totalPages = Math.max(1, Math.ceil(bidders.length / perPage));
-
-  const tenderDesc = openingConfig.buildSheetDescription(data.sheetDescription || data.tenderDescription || '');
-  const tenderNo = String(data.tenderNumber || '').trim();
-  const dateStr = formatCivilDotDate(data.openingDate);
-  const civilDateTimeVal = formatOpeningDateTime({
-    date: dateStr,
-    time: data.openingTime,
-    defaultTime: tplConfig.defaultOpeningTime || '10.00am',
-    separator: isNumbered ? '     ' : ' at ',
-    datePlaceholder: '..........',
-    timePlaceholder: tplConfig.defaultOpeningTime || '10.00am'
-  });
-  const dateTimeLine = `Tender Opening Date & Time : ${civilDateTimeVal}`;
-
-  const committee = Array.isArray(data.committee) && data.committee.length > 0
-    ? data.committee
-    : [
-        { name: 'Eng (Ms) G.C. Chandrasekara', designation: 'EE (EM)', order: 1 },
-        { name: 'Mrs. K.A.D.S. Gayani', designation: 'AA (Exp.)', order: 2 },
-        { name: 'Mrs. T.A.T.E. Premathilaka', designation: 'Pro.Clerk 1', order: 3 }
-      ];
-
-  const billColW = Math.round(contentWidth * 0.075);
-  const descColW = Math.round(contentWidth * 0.25);
-  const leftTotalW = billColW + descColW;
-  const bidderAreaW = contentWidth - leftTotalW;
-  const bidderColW = bidderAreaW / perPage;
-
-  for (let p = 0; p < totalPages; p += 1) {
-    if (p > 0) doc.addPage({ size: 'A4', layout: 'landscape', margins: { top: marginTopBottom, bottom: marginTopBottom, left: marginLeftRight, right: marginLeftRight } });
-
-    let curY = marginTopBottom;
-
-    // Header block
-    doc.font(fontBold).fontSize(9.5).fillColor('#000000');
-    doc.text(tenderDesc, marginLeftRight, curY, { width: contentWidth, align: 'center' });
-    curY = doc.y + 3;
-    doc.fontSize(9).text(`Tender No : ${tenderNo}`, marginLeftRight, curY, { width: contentWidth, align: 'center' });
-    curY = doc.y + 4;
-    doc.fontSize(8.5).text(dateTimeLine, marginLeftRight, curY, { width: contentWidth, align: 'left' });
-    curY = doc.y + 4;
-
-    const pageBidders = Array.from({ length: perPage }).map((_, i) => ({
-      globalIdx: p * perPage + i,
-      bidder: bidders[p * perPage + i] || null
-    }));
-
-    // Calculate row heights to fit 1 page cleanly
-    const committeeBlockH = 26 + committee.length * 14;
-    const availTableH = (pageHeight - marginTopBottom) - curY - committeeBlockH - 8;
-    const headerH = 44;
-    const bodyCount = billItems.length + (showBidBond ? 3 : 0) + (showDuplicate ? 1 : 0) + (showRemarks ? 1 : 0);
-    const extraUnits = billItems.filter(it => it.tall).length * 0.6 + (showRemarks && remarksTall ? 1.4 : 0);
-    const baseRowH = Math.max(12, Math.min(18, (availTableH - headerH) / Math.max(1, bodyCount + extraUnits)));
-
-    doc.lineWidth(0.5).strokeColor('#000000');
-
-    // Header row
-    doc.rect(marginLeftRight, curY, billColW, headerH).stroke();
-    doc.rect(marginLeftRight + billColW, curY, descColW, headerH).stroke();
-    doc.font(fontBold).fontSize(7.5);
-    doc.text(isNumbered ? 'Bill No.' : 'Bill No', marginLeftRight + 2, curY + headerH / 2 - 4, { width: billColW - 4, align: 'center' });
-    doc.text('Description', marginLeftRight + billColW + 2, curY + headerH / 2 - 4, { width: descColW - 4, align: 'center' });
-
-    pageBidders.forEach(({ globalIdx, bidder }, i) => {
-      const bx = marginLeftRight + leftTotalW + i * bidderColW;
-      doc.rect(bx, curY, bidderColW, headerH).stroke();
-      const hdrLabel = isNumbered
-        ? `Bidder No. ${String(firstBidderNo + globalIdx).padStart(2, '0')}`
-        : "Bidder's Name & Address";
-      doc.font(fontBold).fontSize(7.5).text(hdrLabel, bx + 3, curY + 3, {
-        width: bidderColW - 6,
-        align: isNumbered ? 'left' : 'center'
-      });
-      if (bidder) {
-        const nameAddr = [bidder.name, bidder.address, bidder.nameAndAddress].filter(Boolean).join('\n').trim();
-        if (nameAddr) {
-          doc.font(fontRegular).fontSize(7).text(nameAddr, bx + 3, curY + 13, {
-            width: bidderColW - 6,
-            height: headerH - 15
-          });
-        }
-      }
-    });
-
-    curY += headerH;
-
-    // Bill items
-    billItems.forEach((item) => {
-      const itemId = item.id || '';
-      const rowH = item.tall ? baseRowH * 1.6 : baseRowH;
-      const font = item.bold ? fontBold : fontRegular;
-
-      if (item.spansLeft) {
-        doc.rect(marginLeftRight, curY, leftTotalW, rowH).stroke();
-        const descText = String(item.description || '');
-        doc.font(font).fontSize(7.2);
-        const th = doc.heightOfString(descText, { width: leftTotalW - 6 });
-        const ty = curY + Math.max(2, (rowH - th) / 2);
-        if (item.underlinePrefix && descText.startsWith(item.underlinePrefix)) {
-          const rest = descText.slice(item.underlinePrefix.length);
-          doc.text(item.underlinePrefix, marginLeftRight + 3, ty, { continued: true, underline: true });
-          doc.text(rest, { underline: false, width: leftTotalW - 6 });
-        } else {
-          doc.text(descText, marginLeftRight + 3, ty, { width: leftTotalW - 6 });
-        }
-      } else {
-        doc.rect(marginLeftRight, curY, billColW, rowH).stroke();
-        doc.rect(marginLeftRight + billColW, curY, descColW, rowH).stroke();
-        doc.font(fontRegular).fontSize(7.2).text(item.billNo || '', marginLeftRight + 3, curY + Math.max(2, (rowH - 8) / 2), { width: billColW - 6 });
-        const descText = String(item.description || '');
-        doc.font(font).fontSize(7.2);
-        const th = doc.heightOfString(descText, { width: descColW - 6 });
-        doc.text(descText, marginLeftRight + billColW + 3, curY + Math.max(2, (rowH - th) / 2), { width: descColW - 6 });
-      }
-
-      pageBidders.forEach(({ bidder }, i) => {
-        const bx = marginLeftRight + leftTotalW + i * bidderColW;
-        doc.rect(bx, curY, bidderColW, rowH).stroke();
-        const val = bidder?.amounts?.[itemId] ?? bidder?.values?.[itemId] ?? '';
-        if (val) {
-          doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + Math.max(2, (rowH - 8) / 2), { width: bidderColW - 4, align: 'center' });
-        }
-      });
-
-      curY += rowH;
-    });
-
-    // Bid Bond 3-row block
-    if (showBidBond) {
-      const bondH = baseRowH * 3;
-      doc.rect(marginLeftRight, curY, billColW, bondH).stroke();
-      doc.font(fontRegular).fontSize(7.2).text('Bid Bond', marginLeftRight + 3, curY + 3, { width: billColW - 6 });
-
-      const bondRows = [
-        { label: 'Bank/PIV', field: 'bidBondBank' },
-        { label: 'Bond No.', field: 'bidBondNo' },
-        { label: 'Expire On', field: 'bidBondExpiry' }
-      ];
-      bondRows.forEach((bm) => {
-        doc.rect(marginLeftRight + billColW, curY, descColW, baseRowH).stroke();
-        doc.font(fontRegular).fontSize(7.2).text(bm.label, marginLeftRight + billColW + 3, curY + baseRowH - 9, { width: descColW - 6 });
-        pageBidders.forEach(({ bidder }, i) => {
-          const bx = marginLeftRight + leftTotalW + i * bidderColW;
-          doc.rect(bx, curY, bidderColW, baseRowH).stroke();
-          const val = bm.field === 'bidBondBank'
-            ? resolveBidderBankPivDisplay(bidder, true)
-            : (bidder?.[bm.field] || bidder?.values?.[bm.field] || '');
-          if (val) {
-            doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + Math.max(2, (baseRowH - 8) / 2), { width: bidderColW - 4, align: 'center' });
-          }
-        });
-        curY += baseRowH;
-      });
-    }
-
-    // Duplicate row
-    if (showDuplicate) {
-      doc.rect(marginLeftRight, curY, leftTotalW, baseRowH).stroke();
-      doc.font(fontRegular).fontSize(7.2).text('Duplicate', marginLeftRight + 3, curY + baseRowH - 9, { width: leftTotalW - 6 });
-      pageBidders.forEach(({ bidder }, i) => {
-        const bx = marginLeftRight + leftTotalW + i * bidderColW;
-        doc.rect(bx, curY, bidderColW, baseRowH).stroke();
-        const val = bidder?.duplicate || bidder?.values?.duplicate || '';
-        if (val) {
-          doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + Math.max(2, (baseRowH - 8) / 2), { width: bidderColW - 4, align: 'center' });
-        }
-      });
-      curY += baseRowH;
-    }
-
-    // Remarks row
-    if (showRemarks) {
-      const remH = remarksTall ? baseRowH * 2.4 : baseRowH;
-      doc.rect(marginLeftRight, curY, leftTotalW, remH).stroke();
-      doc.font(fontRegular).fontSize(7.2).text('Remarks', marginLeftRight + 3, curY + remH - 9, { width: leftTotalW - 6 });
-      pageBidders.forEach(({ bidder }, i) => {
-        const bx = marginLeftRight + leftTotalW + i * bidderColW;
-        doc.rect(bx, curY, bidderColW, remH).stroke();
-        const val = bidder?.remarks || bidder?.values?.remarks || '';
-        if (val) {
-          doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + 3, { width: bidderColW - 4, align: 'center' });
-        }
-      });
-      curY += remH;
-    }
-
-    // BOC Committee block
-    curY += 10;
-    doc.font(fontBold).fontSize(7.5).text('BOC Committee', marginLeftRight, curY);
-    curY += 11;
-    doc.text('Name', marginLeftRight, curY);
-    doc.text('Designation', marginLeftRight + 160, curY);
-    doc.text('Signature', marginLeftRight + 290, curY);
-    curY += 11;
-
-    doc.font(fontRegular).fontSize(7.5);
-    committee.forEach((m) => {
-      doc.text(m.name || '', marginLeftRight, curY, { width: 155 });
-      doc.text(m.designation || '', marginLeftRight + 160, curY, { width: 125 });
-      doc.text('........................................', marginLeftRight + 290, curY);
-      curY += 12;
     });
   }
 }
