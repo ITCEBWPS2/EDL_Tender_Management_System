@@ -453,7 +453,7 @@ function buildCompactOfficialsAndReceipt(data) {
     cantSplit: true,
     children: [
       jCell('', { width: 450, borders: noneBorders, size: 17 }),
-      jCell('NAME', { width: 4100, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.CENTER }),
+      jCell('NAME', { width: 4100, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.LEFT, margins: { top: 28, bottom: 28, left: 113, right: 45 } }),
       jCell('Designation', { width: 2300, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.CENTER }),
       jCell('SIGNATURE', { width: 2250, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.CENTER })
     ]
@@ -466,7 +466,7 @@ function buildCompactOfficialsAndReceipt(data) {
           cantSplit: true,
           children: [
             jCell(`${idx + 1}`, { width: 450, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.LEFT }),
-            jCell(member.name || '', { width: 4100, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.CENTER }),
+            jCell(member.name || '', { width: 4100, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.LEFT, margins: { top: 28, bottom: 28, left: 113, right: 45 } }),
             jCell(member.designation || '', { width: 2300, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.CENTER }),
             jCell('..........................', { width: 2250, borders: noneBorders, bold: false, size: 17, alignment: AlignmentType.CENTER })
           ]

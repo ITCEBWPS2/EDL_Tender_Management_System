@@ -75,6 +75,9 @@ function textCell(text, opts = {}) {
   if (opts.rowSpan && opts.rowSpan > 1) {
     cellConfig.rowSpan = opts.rowSpan;
   }
+  if (opts.margins) {
+    cellConfig.margins = opts.margins;
+  }
 
   return new TableCell(cellConfig);
 }
@@ -121,11 +124,12 @@ function buildOfficialsAndReceipt(data) {
         { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
       ];
 
+  const nameMargins = { left: 113, right: 60 }; // ~2mm left indent
   const bocOfficialRows = [
     new TableRow({
       children: [
         textCell('', { width: 500, borders: noneBorders }),
-        textCell('NAME', { width: 3600, borders: noneBorders, bold: true, size: 18, font: fontName }),
+        textCell('NAME', { width: 3600, borders: noneBorders, bold: true, size: 18, font: fontName, alignment: AlignmentType.LEFT, margins: nameMargins }),
         textCell('DESIGNATION', { width: 2400, borders: noneBorders, bold: true, size: 18, font: fontName }),
         textCell('SIGNATURE', { width: 2700, borders: noneBorders, bold: true, size: 18, font: fontName })
       ]
@@ -137,7 +141,7 @@ function buildOfficialsAndReceipt(data) {
       new TableRow({
         children: [
           textCell(`${idx + 1}`, { width: 500, borders: noneBorders, bold: true, size: 18, font: fontName }),
-          textCell(member.name || '', { width: 3600, borders: noneBorders, bold: true, size: 18, font: fontName }),
+          textCell(member.name || '', { width: 3600, borders: noneBorders, bold: true, size: 18, font: fontName, alignment: AlignmentType.LEFT, margins: nameMargins }),
           textCell(member.designation || '', { width: 2400, borders: noneBorders, bold: true, size: 18, font: fontName }),
           textCell('..........................', { width: 2700, borders: noneBorders, size: 18, font: fontName })
         ]

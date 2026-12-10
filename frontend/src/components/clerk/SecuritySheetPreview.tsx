@@ -316,7 +316,7 @@ const SHEET_FONT_SIZE = `${SHEET_LAYOUT.TABLE_PT}pt`;
             <thead>
               <tr>
                 <th className="w-6"></th>
-                <th className="text-center font-bold pb-1">NAME</th>
+                <th className="officials-name-col text-left font-bold pb-1">NAME</th>
                 <th className="text-center font-bold pb-1">DESIGNATION</th>
                 <th className="text-center font-bold pb-1">SIGNATURE</th>
               </tr>
@@ -325,7 +325,7 @@ const SHEET_FONT_SIZE = `${SHEET_LAYOUT.TABLE_PT}pt`;
               {config.officials.map((off, idx) => (
                 <tr key={idx}>
                   <td className="py-0.5 font-bold">{idx + 1}</td>
-                  <td className="py-0.5 font-bold">{off.name}</td>
+                  <td className="officials-name-col py-0.5 font-bold">{off.name}</td>
                   <td className="py-0.5 font-bold text-center">{off.designation}</td>
                   <td className="py-0.5 text-center">……………………..</td>
                 </tr>

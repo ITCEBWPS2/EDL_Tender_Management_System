@@ -977,8 +977,9 @@ function renderBuildingRentalPdf(doc, data, metrics) {
   const commCol4X = commCol3X + commCol3W + 20;
   const commCol4W = contentWidth - (commCol4X - labelX);
 
+  const nameIndent = 5.7; // ~2mm left indent
   const committeeHeaders = [
-    { title: 'Name', x: commCol2X },
+    { title: 'Name', x: commCol2X + nameIndent },
     { title: 'Designation', x: commCol3X },
     { title: 'Signature', x: commCol4X }
   ];
@@ -997,12 +998,14 @@ function renderBuildingRentalPdf(doc, data, metrics) {
 
   committee.slice(0, 5).forEach((member, idx) => {
     doc.fontSize(11.5).font(fontBoldItalic);
+    const nameH = doc.heightOfString(member.name || '', { width: commCol2W - 10 });
+    const rowStep = Math.max(25.5, nameH + 6);
     doc.text(`${idx + 1}.`, commCol1X, curY);
-    doc.text(member.name || '', commCol2X, curY, { width: commCol2W - 5 });
+    doc.text(member.name || '', commCol2X + nameIndent, curY, { width: commCol2W - 10, align: 'left' });
     doc.text(member.designation || '', commCol3X, curY, { width: commCol3W - 5 });
     doc.font(fontRegular);
     doc.text('.......................................................', commCol4X, curY, { width: commCol4W });
-    curY += 25.5;
+    curY += rowStep;
   });
 }
 
@@ -1249,8 +1252,9 @@ function renderVehicleHiringPdf(doc, data, metrics) {
   const bocCol4X = bocCol3X + bocCol3W + 5;
   const bocCol4W = officialsW - (bocCol4X - officialsX);
 
+  const nameIndent = 5.7; // ~2mm left indent
   doc.fontSize(9.5).font(fontBold);
-  doc.text('NAME', bocCol2X, bocHeaderY);
+  doc.text('NAME', bocCol2X + nameIndent, bocHeaderY, { width: bocCol2W - 10, align: 'left' });
   doc.text('DESIGNATION', bocCol3X, bocHeaderY);
   doc.text('SIGNATURE', bocCol4X, bocHeaderY);
 
@@ -1265,12 +1269,14 @@ function renderVehicleHiringPdf(doc, data, metrics) {
 
   committee.slice(0, 5).forEach((member, idx) => {
     doc.fontSize(9.5).font(fontBold);
+    const nameH = doc.heightOfString(member.name || '', { width: bocCol2W - 10 });
+    const rowStep = Math.max(18, nameH + 5);
     doc.text(`${idx + 1}`, bocCol1X, officialRowY);
-    doc.text(member.name || '', bocCol2X, officialRowY, { width: bocCol2W - 4 });
+    doc.text(member.name || '', bocCol2X + nameIndent, officialRowY, { width: bocCol2W - 10, align: 'left' });
     doc.text(member.designation || '', bocCol3X, officialRowY, { width: bocCol3W - 4 });
     doc.font(fontRegular);
     doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W });
-    officialRowY += 18;
+    officialRowY += rowStep;
   });
 
   // Right: Receipt block
@@ -1625,8 +1631,9 @@ function renderSecurityServicesPdf(doc, data, metrics) {
   const bocCol4X = bocCol3X + bocCol3W + 6;
   const bocCol4W = officialsW - (bocCol4X - officialsX);
 
+  const nameIndent = 5.7; // ~2mm left indent
   doc.fontSize(9.5).font(fontBold);
-  doc.text('NAME', bocCol2X, bocHeaderY);
+  doc.text('NAME', bocCol2X + nameIndent, bocHeaderY, { width: bocCol2W - 10, align: 'left' });
   doc.text('DESIGNATION', bocCol3X, bocHeaderY);
   doc.text('SIGNATURE', bocCol4X, bocHeaderY);
 
@@ -1643,12 +1650,12 @@ function renderSecurityServicesPdf(doc, data, metrics) {
     doc.fontSize(9).font(fontBold);
     const nameStr = member.name || '';
     const desigStr = member.designation || '';
-    const nameH = doc.heightOfString(nameStr, { width: bocCol2W - 4 });
+    const nameH = doc.heightOfString(nameStr, { width: bocCol2W - 10 });
     const desigH = doc.heightOfString(desigStr, { width: bocCol3W - 4 });
     const rowStep = Math.max(20, nameH + 5, desigH + 5);
 
     doc.text(`${idx + 1}`, bocCol1X, officialRowY);
-    doc.text(nameStr, bocCol2X, officialRowY, { width: bocCol2W - 4 });
+    doc.text(nameStr, bocCol2X + nameIndent, officialRowY, { width: bocCol2W - 10, align: 'left' });
     doc.text(desigStr, bocCol3X, officialRowY, { width: bocCol3W - 4 });
     doc.font(fontRegular);
     doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W });
@@ -2144,8 +2151,9 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
   const bocCol4X = bocCol3X + bocCol3W + 6;
   const bocCol4W = Math.max(85, officialsW - (bocCol4X - officialsX));
 
+  const nameIndent = 5.7; // ~2mm left indent
   doc.fontSize(9.5).font(fontBold);
-  doc.text('NAME', bocCol2X, bocHeaderY, { width: bocCol2W, align: 'center' });
+  doc.text('NAME', bocCol2X + nameIndent, bocHeaderY, { width: bocCol2W - 10, align: 'left' });
   doc.text('Designation', bocCol3X, bocHeaderY, { width: bocCol3W, align: 'center' });
   doc.text('SIGNATURE', bocCol4X, bocHeaderY, { width: bocCol4W, align: 'center' });
 
@@ -2163,12 +2171,12 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
     const memberDesig = member.designation || '';
 
     doc.fontSize(9).font(fontBold);
-    const nameH = doc.heightOfString(memberName, { width: bocCol2W });
+    const nameH = doc.heightOfString(memberName, { width: bocCol2W - 10 });
     const desigH = doc.heightOfString(memberDesig, { width: bocCol3W });
     const lineH = Math.max(nameH, desigH, 11);
 
     doc.text(`${idx + 1}`, bocCol1X, officialRowY);
-    doc.text(memberName, bocCol2X, officialRowY, { width: bocCol2W, align: 'center' });
+    doc.text(memberName, bocCol2X + nameIndent, officialRowY, { width: bocCol2W - 10, align: 'left' });
     doc.text(memberDesig, bocCol3X, officialRowY, { width: bocCol3W, align: 'center' });
     doc.font(fontRegular);
     doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W, align: 'center' });
@@ -2189,6 +2197,282 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
   doc.text('Designation :..............................', receiptX, rY);
   rY += 15;
   doc.text('Signature   :..............................', receiptX, rY);
+}
+
+/**
+ * Generates Materials Supply Opening Sheet PDF (A4 Landscape, matching sheet 6.jpg)
+ */
+function renderMaterialsSupplyPdf(doc, data, metrics) {
+  const { marginLeftRight, marginTopBottom, contentWidth, pageHeight } = metrics;
+  const fontRegular = 'Times-Roman';
+  const fontBold = 'Times-Bold';
+
+  let curY = marginTopBottom + 2;
+
+  const headingText = (data.companyHeading && data.companyHeading.trim())
+    ? data.companyHeading.trim()
+    : 'Electricity Distribution Lanka (Private) Limited';
+
+  doc.fontSize(13).font(fontBold);
+  doc.text(headingText, marginLeftRight, curY, {
+    width: contentWidth,
+    align: 'center'
+  });
+  curY += 18;
+
+  const labelX = marginLeftRight;
+  const colonX = marginLeftRight + 200;
+  const valueX = colonX + 16;
+  const valueWidth = contentWidth - (valueX - labelX);
+
+  const formattedTenderNo = data.tenderNumber || '';
+  const openingDateStr = formatDotDate(data.openingDate);
+  const openingTimeStr = data.openingTime || '10.00A.M.';
+  const tenderDesc = data.sheetDescription || data.tenderDescription || '';
+
+  doc.fontSize(10).font(fontRegular);
+  doc.text('TENDER NUMBER', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  doc.text(formattedTenderNo, valueX, curY, { width: valueWidth });
+  curY += 14;
+
+  doc.fontSize(10).font(fontRegular);
+  doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  const descHeight = doc.heightOfString(tenderDesc, { width: valueWidth, lineGap: 1 });
+  doc.text(tenderDesc, valueX, curY, { width: valueWidth, lineGap: 1 });
+  curY += Math.max(descHeight, 12) + 4;
+
+  doc.fontSize(10).font(fontRegular);
+  doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: colonX - labelX - 5 });
+  doc.text(':', colonX, curY);
+  doc.font(fontBold);
+  const dateTimeStr = openingDateStr ? `${openingTimeStr}   ${openingDateStr}` : openingTimeStr;
+  doc.text(dateTimeStr, valueX, curY);
+  curY += 16;
+
+  const fixedSum = 36 + 126 + 100 + 40 + 48 + 50 + 44 + 52 + 44 + 44 + 44 + 52;
+  const remaksW = Math.max(42, contentWidth - fixedSum);
+  const colWidths = [
+    36, 126, 100, 40, 48, 50, 44, 52, 44, 44, 44, 52, remaksW
+  ];
+
+  const headerR1H = 15;
+  const headerR2H = 22;
+  const totalHeaderH = headerR1H + headerR2H;
+
+  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 2)));
+  const rawItems = Array.isArray(data.items) && data.items.length > 0
+    ? data.items
+    : [
+        { description: 'Wearable Medium Voltage Detectors', qty: '15', unit: 'Nos' }
+      ];
+
+  const itemsList = rawItems.map(it => ({
+    description: it.description || '',
+    qtyFormatted: `${it.qty || ''} ${it.unit || 'Nos'}`.trim()
+  }));
+
+  const itemsPerBlock = Math.max(1, itemsList.length);
+
+  let itemRowH = 60;
+  if (totalBlocks * itemsPerBlock > 2) {
+    itemRowH = Math.max(28, 120 / (totalBlocks * itemsPerBlock));
+  }
+  const blockHeight = itemRowH * itemsPerBlock;
+
+  const bidSecurityAmt = data.bidSecurityAmount || '20,000/-';
+
+  function drawMaterialsHeader(y) {
+    doc.lineWidth(1).strokeColor('#000000');
+    let x = labelX;
+
+    const drawSpanningHeader = (colIdx, text) => {
+      const w = colWidths[colIdx];
+      doc.rect(x, y, w, totalHeaderH).stroke();
+      doc.fontSize(8).font(fontBold);
+      doc.text(text, x + 1, y + 6, { width: w - 2, align: 'center', lineGap: 1 });
+      x += w;
+    };
+
+    drawSpanningHeader(0, 'OFFER\nNO');
+    drawSpanningHeader(1, 'NAME & ADDRESS OF\nTHE BIDDER');
+    drawSpanningHeader(2, 'Item Description');
+    drawSpanningHeader(3, 'Qty');
+    drawSpanningHeader(4, 'UNIT PRICE\nWITHOUT\nVAT Rs.');
+    drawSpanningHeader(5, 'TOTAL PRICE\nWITHOUT\nVAT Rs.');
+    drawSpanningHeader(6, 'TOTAL VAT\nRs.');
+    drawSpanningHeader(7, 'TOTAL PRICE\nWITH VAT\nRs.');
+
+    const grpW = colWidths[8] + colWidths[9] + colWidths[10] + colWidths[11];
+    doc.rect(x, y, grpW, headerR1H).stroke();
+    doc.fontSize(8).font(fontBold);
+    doc.text(`VALUE OF THE BID SECURITY ${bidSecurityAmt}`, x, y + 3, { width: grpW, align: 'center' });
+    doc.rect(x, y + headerR1H, colWidths[8], headerR2H).stroke();
+    doc.text('BANK /\nPIV', x + 1, y + headerR1H + 2, { width: colWidths[8] - 2, align: 'center', lineGap: 0.5 });
+    doc.rect(x + colWidths[8], y + headerR1H, colWidths[9], headerR2H).stroke();
+    doc.text('Branch', x + colWidths[8] + 1, y + headerR1H + 6, { width: colWidths[9] - 2, align: 'center', lineGap: 0.5 });
+    doc.rect(x + colWidths[8] + colWidths[9], y + headerR1H, colWidths[10], headerR2H).stroke();
+    doc.text('BOND\nNO:', x + colWidths[8] + colWidths[9] + 1, y + headerR1H + 2, { width: colWidths[10] - 2, align: 'center', lineGap: 0.5 });
+    doc.rect(x + colWidths[8] + colWidths[9] + colWidths[10], y + headerR1H, colWidths[11], headerR2H).stroke();
+    doc.text('BID BOND\nEXPIERED ON', x + colWidths[8] + colWidths[9] + colWidths[10] + 1, y + headerR1H + 2, { width: colWidths[11] - 2, align: 'center', lineGap: 0.5 });
+    x += grpW;
+
+    drawSpanningHeader(12, 'REMAKS');
+  }
+
+  function drawMaterialsBidderBlock(y, blockIndex, bidderData) {
+    doc.lineWidth(1).strokeColor('#000000');
+    let x = labelX;
+
+    const drawMergedBlockCell = (colIdx, val, align = 'center') => {
+      const w = colWidths[colIdx];
+      doc.rect(x, y, w, blockHeight).stroke();
+      if (val) {
+        doc.fontSize(8.5).font(fontRegular);
+        doc.text(String(val), x + 2, y + (blockHeight / 2) - 5, { width: w - 4, align });
+      }
+      x += w;
+    };
+
+    drawMergedBlockCell(0, blockIndex + 1, 'center');
+    const bidderName = bidderData?.nameAndAddress || bidderData?.name || '';
+    drawMergedBlockCell(1, bidderName, 'left');
+
+    const bodyXStart = x;
+    for (let r = 0; r < itemsPerBlock; r++) {
+      const it = itemsList[r];
+      const rowY = y + (r * itemRowH);
+      let subX = bodyXStart;
+
+      doc.rect(subX, rowY, colWidths[2], itemRowH).stroke();
+      if (it?.description) {
+        doc.fontSize(8.5).font(fontRegular);
+        doc.text(String(it.description), subX + 3, rowY + 4, {
+          width: colWidths[2] - 6,
+          align: 'left',
+          lineGap: 1
+        });
+      }
+      subX += colWidths[2];
+
+      doc.rect(subX, rowY, colWidths[3], itemRowH).stroke();
+      if (it?.qtyFormatted) {
+        doc.fontSize(8.5).font(fontRegular);
+        doc.text(String(it.qtyFormatted), subX + 1, rowY + (itemRowH / 2) - 5, {
+          width: colWidths[3] - 2,
+          align: 'center'
+        });
+      }
+      subX += colWidths[3];
+
+      for (let c = 4; c <= 7; c++) {
+        doc.rect(subX, rowY, colWidths[c], itemRowH).stroke();
+        subX += colWidths[c];
+      }
+    }
+
+    x = bodyXStart + colWidths[2] + colWidths[3] + colWidths[4] + colWidths[5] + colWidths[6] + colWidths[7];
+
+    const matBranch = bidderData?.bidSecurity?.type === 'piv' ? '' : (bidderData?.bidSecurity?.branch || bidderData?.branch || '');
+    drawMergedBlockCell(8, bidderData?.bankPiv || '', 'center');
+    drawMergedBlockCell(9, matBranch, 'center');
+    drawMergedBlockCell(10, bidderData?.bondNo || '', 'center');
+    drawMergedBlockCell(11, bidderData?.bidBondExpiredDate || bidderData?.bidBondExpiredOn || bidderData?.bidBondExpieredOn || '', 'center');
+    drawMergedBlockCell(12, bidderData?.remarks || bidderData?.remaks || '', 'left');
+  }
+
+  drawMaterialsHeader(curY);
+  curY += totalHeaderH;
+
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  for (let b = 0; b < totalBlocks; b++) {
+    const bottomNeeded = 95;
+    const isNearBottom = curY + blockHeight > pageHeight - marginTopBottom - (b === totalBlocks - 1 ? bottomNeeded : 15);
+
+    if (isNearBottom) {
+      doc.addPage();
+      curY = marginTopBottom + 6;
+      drawMaterialsHeader(curY);
+      curY += totalHeaderH;
+    }
+
+    drawMaterialsBidderBlock(curY, b, bidders[b] || null);
+    curY += blockHeight;
+  }
+
+  curY += 10;
+  if (curY + 95 > pageHeight - marginTopBottom) {
+    doc.addPage();
+    curY = marginTopBottom + 6;
+  }
+
+  const officialsX = labelX;
+  const officialsW = contentWidth * 0.58;
+
+  doc.fontSize(11).font(fontBold);
+  doc.text('BOC OFFICIALS', officialsX, curY);
+  const bocW = doc.widthOfString('BOC OFFICIALS');
+  doc.moveTo(officialsX, curY + 13).lineTo(officialsX + bocW, curY + 13).lineWidth(0.75).stroke('#000000');
+
+  const bocHeaderY = curY + 18;
+  const bocCol1X = officialsX;
+  const bocCol1W = 20;
+  const bocCol2X = bocCol1X + bocCol1W;
+  const bocCol2W = 160;
+  const bocCol3X = bocCol2X + bocCol2W + 5;
+  const bocCol3W = 120;
+  const bocCol4X = bocCol3X + bocCol3W + 5;
+  const bocCol4W = officialsW - (bocCol4X - officialsX);
+  const nameIndent = 5.7;
+
+  doc.fontSize(9.5).font(fontBold);
+  doc.text('NAME', bocCol2X + nameIndent, bocHeaderY, { width: bocCol2W - 10, align: 'left' });
+  doc.text('DESIGNATION', bocCol3X, bocHeaderY);
+  doc.text('SIGNATURE', bocCol4X, bocHeaderY);
+
+  let officialRowY = bocHeaderY + 16;
+  const committee = Array.isArray(data.committee) && data.committee.length > 0
+    ? data.committee
+    : [
+        { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
+        { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)' },
+        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
+      ];
+
+  committee.slice(0, 5).forEach((member, idx) => {
+    doc.fontSize(9.5).font(fontBold);
+    const nameH = doc.heightOfString(member.name || '', { width: bocCol2W - 10 });
+    const rowStep = Math.max(18, nameH + 5);
+    doc.text(`${idx + 1}`, bocCol1X, officialRowY);
+    doc.text(member.name || '', bocCol2X + nameIndent, officialRowY, { width: bocCol2W - 10, align: 'left' });
+    doc.text(member.designation || '', bocCol3X, officialRowY, { width: bocCol3W - 4 });
+    doc.font(fontRegular);
+    doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W });
+    officialRowY += rowStep;
+  });
+
+  const receiptX = labelX + officialsW + 25;
+  let rY = curY + 2;
+  doc.fontSize(9.5).font(fontBold);
+  doc.text('Received ................originals & duplicates of the above tender.', receiptX, rY);
+  rY += 16;
+  doc.text('Name        :..............................', receiptX, rY);
+  rY += 16;
+  doc.text('Designation :..............................', receiptX, rY);
+  rY += 16;
+  doc.text('Signature   :..............................', receiptX, rY);
+
+  const footerText = data.footerText || 'WPSII';
+  if (footerText) {
+    doc.fontSize(10).font(fontBold);
+    doc.text(footerText, marginLeftRight, pageHeight - marginTopBottom - 8, {
+      width: contentWidth,
+      align: 'right'
+    });
+  }
 }
 
 /**
@@ -2490,8 +2774,9 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
   const bocCol4X = bocCol3X + bocCol3W + 5;
   const bocCol4W = officialsW - (bocCol4X - officialsX);
 
+  const nameIndent = 5.7; // ~2mm left indent
   doc.fontSize(9).font(fontBold);
-  doc.text('NAME', bocCol2X, bocHeaderY);
+  doc.text('NAME', bocCol2X + nameIndent, bocHeaderY, { width: bocCol2W - 10, align: 'left' });
   doc.text('DESIGNATION', bocCol3X, bocHeaderY);
   doc.text('SIGNATURE', bocCol4X, bocHeaderY);
 
@@ -2506,12 +2791,14 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
 
   committee.slice(0, 5).forEach((member, idx) => {
     doc.fontSize(9).font(fontBold);
+    const nameH = doc.heightOfString(member.name || '', { width: bocCol2W - 10 });
+    const rowStep = Math.max(15.5, nameH + 4);
     doc.text(`${idx + 1}`, bocCol1X, officialRowY);
-    doc.text(member.name || '', bocCol2X, officialRowY, { width: bocCol2W - 4 });
+    doc.text(member.name || '', bocCol2X + nameIndent, officialRowY, { width: bocCol2W - 10, align: 'left' });
     doc.text(member.designation || '', bocCol3X, officialRowY, { width: bocCol3W - 4 });
     doc.font(fontRegular);
     doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W });
-    officialRowY += 15.5;
+    officialRowY += rowStep;
   });
 
   // Right: Receipt block
@@ -3040,8 +3327,9 @@ function renderPolesSupplyPdf(doc, data, metrics) {
   const bocCol4X = bocCol3X + bocCol3W + 5;
   const bocCol4W = officialsW - (bocCol4X - officialsX);
 
+  const nameIndent = 5.7; // ~2mm left indent
   doc.fontSize(9).font(fontBold);
-  doc.text('NAME', bocCol2X, bocHeaderY);
+  doc.text('NAME', bocCol2X + nameIndent, bocHeaderY, { width: bocCol2W - 10, align: 'left' });
   doc.text('DESIGNATION', bocCol3X, bocHeaderY);
   doc.text('SIGNATURE', bocCol4X, bocHeaderY);
 
@@ -3056,12 +3344,14 @@ function renderPolesSupplyPdf(doc, data, metrics) {
 
   committee.slice(0, 5).forEach((member, idx) => {
     doc.fontSize(9).font(fontBold);
+    const nameH = doc.heightOfString(member.name || '', { width: bocCol2W - 10 });
+    const rowStep = Math.max(15.5, nameH + 4);
     doc.text(`${idx + 1}`, bocCol1X, officialRowY);
-    doc.text(member.name || '', bocCol2X, officialRowY, { width: bocCol2W - 4 });
+    doc.text(member.name || '', bocCol2X + nameIndent, officialRowY, { width: bocCol2W - 10, align: 'left' });
     doc.text(member.designation || '', bocCol3X, officialRowY, { width: bocCol3W - 4 });
     doc.font(fontRegular);
     doc.text('..........................', bocCol4X, officialRowY, { width: bocCol4W });
-    officialRowY += 15.5;
+    officialRowY += rowStep;
   });
 
   // Right: Receipt block

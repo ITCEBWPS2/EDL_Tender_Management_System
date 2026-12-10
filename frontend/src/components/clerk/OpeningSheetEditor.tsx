@@ -2556,7 +2556,7 @@ export function OpeningSheetEditor({
               <thead>
                 <tr>
                   <th style={{ width: '4%' }}></th>
-                  <th className="text-left pb-1 font-bold italic" style={{ width: '32%' }}>
+                  <th className="officials-name-col text-left pb-1 font-bold italic" style={{ width: '32%' }}>
                     <span className="underline underline-offset-4">Name</span>
                   </th>
                   <th className="text-left pb-1 font-bold italic" style={{ width: '32%' }}>
@@ -2571,7 +2571,7 @@ export function OpeningSheetEditor({
                 {formData.committee.map((member, idx) => (
                   <tr key={idx} style={{ height: '32px' }}>
                     <td className="align-middle font-bold italic text-slate-900">{idx + 1}.</td>
-                    <td className="align-middle font-bold italic text-slate-900 pr-2 truncate" title={member.name}>{member.name}</td>
+                    <td className="officials-name-col align-middle font-bold italic text-slate-900 pr-2" title={member.name}>{member.name}</td>
                     <td className="align-middle font-bold italic text-slate-900 pr-2 truncate" title={member.designation}>{member.designation}</td>
                     <td className="align-middle text-slate-700 font-normal">
                       ..................................................
@@ -2711,7 +2711,7 @@ export function OpeningSheetEditor({
                     <thead>
                       <tr>
                         <th className="w-6"></th>
-                        <th className="text-left pb-1 font-bold">NAME</th>
+                        <th className="officials-name-col text-left pb-1 font-bold">NAME</th>
                         <th className="text-left pb-1 font-bold">DESIGNATION</th>
                         <th className="text-left pb-1 font-bold">SIGNATURE</th>
                       </tr>
@@ -2720,7 +2720,7 @@ export function OpeningSheetEditor({
                       {formData.committee.map((member, idx) => (
                         <tr key={idx} style={{ height: '24px' }}>
                           <td className="align-middle font-bold">{idx + 1}</td>
-                          <td className="align-middle font-bold pr-2">{member.name}</td>
+                          <td className="officials-name-col align-middle font-bold pr-2">{member.name}</td>
                           <td className="align-middle font-bold pr-2">{member.designation}</td>
                           <td className="align-middle text-slate-700 font-normal">..........................</td>
                         </tr>
@@ -3538,7 +3538,7 @@ export function OpeningSheetEditor({
                     <thead>
                       <tr>
                         <th className="w-6"></th>
-                        <th className="text-left pb-1 font-bold">NAME</th>
+                        <th className="officials-name-col text-left pb-1 font-bold">NAME</th>
                         <th className="text-left pb-1 font-bold">DESIGNATION</th>
                         <th className="text-left pb-1 font-bold">SIGNATURE</th>
                       </tr>
@@ -3547,7 +3547,7 @@ export function OpeningSheetEditor({
                       {formData.committee.map((member, idx) => (
                         <tr key={idx} style={{ height: '24px' }}>
                           <td className="align-middle font-bold">{idx + 1}</td>
-                          <td className="align-middle font-bold pr-2">{member.name}</td>
+                          <td className="officials-name-col align-middle font-bold pr-2">{member.name}</td>
                           <td className="align-middle font-bold pr-2">{member.designation}</td>
                           <td className="align-middle text-slate-700 font-normal">..........................</td>
                         </tr>
@@ -4061,7 +4061,7 @@ export function OpeningSheetEditor({
                       <thead>
                       <tr>
                         <th className="w-6"></th>
-                        <th className="text-left pb-1 font-bold">NAME</th>
+                        <th className="officials-name-col text-left pb-1 font-bold">NAME</th>
                         <th className="text-left pb-1 font-bold">Designation</th>
                         <th className="text-left pb-1 font-bold">SIGNATURE</th>
                       </tr>
@@ -4070,7 +4070,7 @@ export function OpeningSheetEditor({
                       {formData.committee.map((member, idx) => (
                           <tr key={idx} style={{ height: '24px' }}>
                             <td className="align-middle font-bold">{idx + 1}</td>
-                            <td className="align-middle font-bold pr-2">{member.name}</td>
+                            <td className="officials-name-col align-middle font-bold pr-2">{member.name}</td>
                             <td className="align-middle font-bold pr-2">{member.designation}</td>
                             <td className="align-middle text-slate-700 font-normal">..........................</td>
                           </tr>
@@ -4235,7 +4235,7 @@ export function OpeningSheetEditor({
                   <thead>
                     <tr>
                       <th className="w-6"></th>
-                      <th className="text-left pb-1 font-bold">NAME</th>
+                      <th className="officials-name-col text-left pb-1 font-bold">NAME</th>
                       <th className="text-left pb-1 font-bold">DESIGNATION</th>
                       <th className="text-left pb-1 font-bold">SIGNATURE</th>
                     </tr>
@@ -4244,7 +4244,7 @@ export function OpeningSheetEditor({
                     {formData.committee.map((member, idx) => (
                       <tr key={idx} style={{ height: '24px' }}>
                         <td className="align-middle font-bold">{idx + 1}</td>
-                        <td className="align-middle font-bold pr-2">{member.name}</td>
+                        <td className="officials-name-col align-middle font-bold pr-2">{member.name}</td>
                         <td className="align-middle font-bold pr-2">{member.designation}</td>
                         <td className="align-middle text-slate-700 font-normal">..........................</td>
                       </tr>
@@ -4386,7 +4386,7 @@ export function OpeningSheetEditor({
                     <thead>
                       <tr>
                         <th className="w-6"></th>
-                        <th className="text-left pb-1 font-bold">NAME</th>
+                        <th className="officials-name-col text-left pb-1 font-bold">NAME</th>
                         <th className="text-left pb-1 font-bold">DESIGNATION</th>
                         <th className="text-left pb-1 font-bold">SIGNATURE</th>
                       </tr>
@@ -4395,7 +4395,7 @@ export function OpeningSheetEditor({
                       {formData.committee.map((member, idx) => (
                         <tr key={idx} style={{ height: '26px' }}>
                           <td className="align-middle font-bold">{idx + 1}</td>
-                          <td className="align-middle font-bold pr-2">{member.name}</td>
+                          <td className="officials-name-col align-middle font-bold pr-2">{member.name}</td>
                           <td className="align-middle font-bold pr-2">{member.designation}</td>
                           <td className="align-middle text-slate-700 font-normal">..........................</td>
                         </tr>
@@ -6608,6 +6608,11 @@ export function OpeningSheetEditor({
                 white-space: normal !important;
                 overflow-wrap: break-word !important;
               }
+              #opening-sheet-print-container table th.officials-name-col,
+              #opening-sheet-print-container table td.officials-name-col {
+                text-align: left !important;
+                padding-left: 2mm !important;
+              }
               #opening-sheet-print-container .bolts-nuts-table th {
                 font-size: 7.5pt !important;
                 line-height: 1.1 !important;
@@ -6726,6 +6731,11 @@ export function OpeningSheetEditor({
                   line-height: 1.08 !important;
                   word-wrap: break-word !important;
                   overflow-wrap: break-word !important;
+                }
+                #opening-sheet-print-container table th.officials-name-col,
+                #opening-sheet-print-container table td.officials-name-col {
+                  text-align: left !important;
+                  padding-left: 2mm !important;
                 }
                 #opening-sheet-print-container .bolts-nuts-table th,
                 #opening-sheet-print-container .bolts-nuts-table td {
