@@ -15,7 +15,8 @@ import {
 import { Input } from '../ui/Input';
 import { DatePicker } from '../ui/DatePicker';
 import { Button } from '../ui/Button';
-import { BankSelect } from './BankSelect';
+import { BondTypeSelect } from '../common/BondTypeSelect';
+import { formatBondTypeDisplay, resolveBondTypeAndBank } from '../../utils/bidSecurity';
 import { BidBondItem, generateManualBidderId } from '../../types/bidBond';
 
 export interface BidBondTabsProps {
@@ -29,6 +30,7 @@ export interface BidBondTabsProps {
   isVerifying?: boolean;
   // Section Title override (default from PART_SECTIONS: "Section 5: Bid Bond")
   sectionTitle?: string;
+  showLegacyBranch?: boolean;
   errors?: Record<string, string>; // e.g. "bidBonds[0].bidBondNumber": "..."
   activeTabIndex?: number;
   onTabChange?: (index: number) => void;
@@ -42,6 +44,7 @@ export function BidBondTabs({
   onVerify,
   isVerifying = false,
   sectionTitle = getSectionTitle('part1', 4),
+  showLegacyBranch = false,
   errors = {},
   activeTabIndex: controlledTabIndex,
   onTabChange
@@ -79,8 +82,8 @@ export function BidBondTabs({
       bidderName: `Bidder ${bidBonds.length + 1}`,
       bidderAddress: '',
       bidBondNumber: '',
+      bondType: '',
       bank: '',
-      branch: '',
       expiryDate: '',
       source: 'manual',
       verification: {
@@ -100,7 +103,7 @@ export function BidBondTabs({
     if (!target) return;
     if (target.source !== 'manual') return;
 
-    const hasData = target.bidBondNumber || target.bank || target.branch || target.expiryDate || target.bidderAddress;
+    const hasData = target.bidBondNumber || target.bondType || target.bank || target.expiryDate || target.bidderAddress;
     if (hasData) {
       const ok = window.confirm(`Remove manual bidder "${target.bidderName || `Bidder ${index + 1}`}" and its bid bond details?`);
       if (!ok) return;
@@ -121,6 +124,20 @@ export function BidBondTabs({
       return {
         ...bond,
         [field]: value
+      };
+    });
+    if (onChange) onChange(updated);
+  };
+
+  // Combined bondType + bank update for active bidder
+  const handleBondTypeBankChange = (nextBondType: BidBondItem['bondType'], nextBank: string) => {
+    if (readOnly || !currentBond) return;
+    const updated = bidBonds.map((bond, idx) => {
+      if (idx !== activeTab) return bond;
+      return {
+        ...bond,
+        bondType: nextBondType,
+        bank: nextBondType === 'piv' || !nextBondType ? '' : nextBank
       };
     });
     if (onChange) onChange(updated);
@@ -338,85 +355,93 @@ export function BidBondTabs({
 
           {/* Active Bidder Form: Two-column layout */}
           {currentBond && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start pt-1">
-              {/* Left Column: Bidder Name, Bid Bond Number, Branch */}
-              <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 items-start pt-1">
+              <Input
+                label="Bidder Name"
+                name={`bidderName_${activeTab}`}
+                value={currentBond.bidderName || ''}
+                onChange={(e) => handleFieldChange('bidderName', e.target.value)}
+                placeholder="e.g. ABC Engineering (Pvt) Ltd"
+                disabled={readOnly || currentBond.source === 'opening-sheet'}
+                helperText={currentBond.source === 'opening-sheet' ? 'Auto-filled from opening sheet' : undefined}
+                error={errors[`bidBonds[${activeTab}].bidderName`]}
+              />
+
+              <Input
+                label="Bidder Address"
+                name={`bidderAddress_${activeTab}`}
+                value={currentBond.bidderAddress || ''}
+                onChange={(e) => handleFieldChange('bidderAddress', e.target.value)}
+                placeholder="e.g. No. 12, Main Street, Colombo 03"
+                disabled={readOnly || currentBond.source === 'opening-sheet'}
+                helperText={currentBond.source === 'opening-sheet' ? 'Auto-filled from opening sheet' : undefined}
+                error={errors[`bidBonds[${activeTab}].bidderAddress`]}
+              />
+
+              <div>
                 <Input
-                  label="Bidder Name"
-                  name={`bidderName_${activeTab}`}
-                  value={currentBond.bidderName || ''}
-                  onChange={(e) => handleFieldChange('bidderName', e.target.value)}
-                  placeholder="e.g. ABC Engineering (Pvt) Ltd"
-                  disabled={readOnly || currentBond.source === 'opening-sheet'}
-                  helperText={currentBond.source === 'opening-sheet' ? 'Auto-filled from opening sheet' : undefined}
-                  error={errors[`bidBonds[${activeTab}].bidderName`]}
+                  label="Bid Bond Number"
+                  name={`bidBondNumber_${activeTab}`}
+                  value={currentBond.bidBondNumber || ''}
+                  onChange={(e) => handleFieldChange('bidBondNumber', e.target.value)}
+                  placeholder="e.g. BB-2026-001"
+                  disabled={readOnly}
+                  error={
+                    errors[`bidBonds[${activeTab}].bidBondNumber`] ||
+                    (isDuplicateNumber(currentBond.bidBondNumber, activeTab)
+                      ? 'Warning: This Bid Bond Number is already used by another bidder in this tender'
+                      : undefined)
+                  }
                 />
+                {isDuplicateNumber(currentBond.bidBondNumber, activeTab) && !errors[`bidBonds[${activeTab}].bidBondNumber`] && (
+                  <div className="mt-1 text-xs text-amber-600 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    Duplicate Bid Bond Number in this tender
+                  </div>
+                )}
+              </div>
 
-                <div>
-                  <Input
-                    label="Bid Bond Number"
-                    name={`bidBondNumber_${activeTab}`}
-                    value={currentBond.bidBondNumber || ''}
-                    onChange={(e) => handleFieldChange('bidBondNumber', e.target.value)}
-                    placeholder="e.g. BB-2026-001"
-                    disabled={readOnly}
-                    error={
-                      errors[`bidBonds[${activeTab}].bidBondNumber`] ||
-                      (isDuplicateNumber(currentBond.bidBondNumber, activeTab)
-                        ? 'Warning: This Bid Bond Number is already used by another bidder in this tender'
-                        : undefined)
-                    }
-                  />
-                  {isDuplicateNumber(currentBond.bidBondNumber, activeTab) && !errors[`bidBonds[${activeTab}].bidBondNumber`] && (
-                    <div className="mt-1 text-xs text-amber-600 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      Duplicate Bid Bond Number in this tender
-                    </div>
-                  )}
-                </div>
+              {readOnly ? (
+                <Input
+                  label="Bank / PIV / Cheque"
+                  name={`bank_${activeTab}`}
+                  value={formatBondTypeDisplay(currentBond.bondType, currentBond.bank) || '—'}
+                  disabled
+                />
+              ) : (
+                <BondTypeSelect
+                  label="Bank / PIV / Cheque"
+                  namePrefix={`bidBond_${activeTab}`}
+                  bondType={currentBond.bondType ?? ''}
+                  bank={currentBond.bank || ''}
+                  onChange={({ bondType: nextType, bank: nextBank }) =>
+                    handleBondTypeBankChange(nextType, nextBank)
+                  }
+                  disabled={readOnly}
+                  error={errors[`bidBonds[${activeTab}].bank`] || errors[`bidBonds[${activeTab}].bondType`]}
+                />
+              )}
 
+              <DatePicker
+                label="Bid Bond Expired on"
+                name={`expiryDate_${activeTab}`}
+                value={currentBond.expiryDate ? String(currentBond.expiryDate).slice(0, 10) : ''}
+                onChange={(e) => handleFieldChange('expiryDate', e.target.value)}
+                disabled={readOnly}
+                error={errors[`bidBonds[${activeTab}].expiryDate`]}
+              />
+
+              {readOnly &&
+                showLegacyBranch &&
+                resolveBondTypeAndBank(currentBond.bondType, currentBond.bank).bondType !== 'piv' &&
+                Boolean(currentBond.branch && currentBond.branch.trim()) && (
                 <Input
                   label="Branch"
                   name={`branch_${activeTab}`}
                   value={currentBond.branch || ''}
-                  onChange={(e) => handleFieldChange('branch', e.target.value)}
-                  placeholder="e.g. Colombo Fort Branch"
-                  disabled={readOnly}
-                  error={errors[`bidBonds[${activeTab}].branch`]}
+                  disabled
                 />
-              </div>
-
-              {/* Right Column: Bidder Address, Bank, Expiry Date */}
-              <div className="space-y-4">
-                <Input
-                  label="Bidder Address"
-                  name={`bidderAddress_${activeTab}`}
-                  value={currentBond.bidderAddress || ''}
-                  onChange={(e) => handleFieldChange('bidderAddress', e.target.value)}
-                  placeholder="e.g. No. 12, Main Street, Colombo 03"
-                  disabled={readOnly || currentBond.source === 'opening-sheet'}
-                  helperText={currentBond.source === 'opening-sheet' ? 'Auto-filled from opening sheet' : undefined}
-                  error={errors[`bidBonds[${activeTab}].bidderAddress`]}
-                />
-
-                <BankSelect
-                  label="Bank"
-                  name={`bank_${activeTab}`}
-                  value={currentBond.bank || ''}
-                  onChange={(val) => handleFieldChange('bank', val)}
-                  disabled={readOnly}
-                  error={errors[`bidBonds[${activeTab}].bank`]}
-                />
-
-                <DatePicker
-                  label="Bid Bond Expired on"
-                  name={`expiryDate_${activeTab}`}
-                  value={currentBond.expiryDate ? String(currentBond.expiryDate).slice(0, 10) : ''}
-                  onChange={(e) => handleFieldChange('expiryDate', e.target.value)}
-                  disabled={readOnly}
-                  error={errors[`bidBonds[${activeTab}].expiryDate`]}
-                />
-              </div>
+              )}
             </div>
           )}
 

@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { OpeningDateTimeValue } from './OpeningDateTimeValue';
+import { formatBidSecurityText, resolveBidSecurityValue } from '../../utils/bidSecurity';
 import { Plus, Trash2, ArrowUp, ArrowDown, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
 import { buildSheetDescription } from '../../config/categoryOpeningSheetMap';
 import { formatAmount } from '../../utils/amountFormat';
@@ -412,11 +414,8 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
 
   const tenderDesc = buildSheetDescription(formData.sheetDescription || formData.tenderDescription || '');
   const tenderNo = String(formData.tenderNumber || '').trim();
-  const dateStr = formatCivilYyyyMmDdDot(formData.openingDate) || '..........';
-  const timeStr = String(formData.openingTime || '10.00am').trim();
-  const dateTimeLine = isNumbered
-    ? `Tender Opening Date & Time : ${dateStr}     ${timeStr}`
-    : `Tender Opening Date & Time : ${dateStr} at ${timeStr}`;
+  const dateStr = formatCivilYyyyMmDdDot(formData.openingDate);
+  const timeStr = formData.openingTime ?? '';
 
   const committee = Array.isArray(formData.committee) && formData.committee.length > 0
     ? formData.committee
@@ -428,15 +427,26 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
 
   return (
     <div className="flex flex-col justify-between h-full text-black" style={{ fontFamily: '"Times New Roman", Times, serif' }}>
-      <div>
-        <div className="text-center font-bold text-[12px] leading-tight">
-          {tenderDesc}
-        </div>
-        <div className="text-center font-bold text-[11.5px] mt-0.5">
-          Tender No : {tenderNo}
-        </div>
-        <div className="text-left font-bold text-[10.5px] mt-1 mb-1">
-          {dateTimeLine}
+      <div className="flex-1 min-h-0">
+        <div data-sheet-header className="shrink-0">
+          <div data-sheet-desc data-base-pt="9.5" className="text-center font-bold text-[12px] leading-[1.15]">
+            {tenderDesc}
+          </div>
+          <div className="text-center font-bold text-[11.5px] mt-0.5">
+            Tender No : {tenderNo}
+          </div>
+          <div className="text-left font-bold text-[10.5px] mt-1 mb-1">
+            <span>Tender Opening Date &amp; Time : </span>
+            <OpeningDateTimeValue
+              date={dateStr}
+              time={timeStr}
+              preserveRawDate
+              separator={isNumbered ? undefined : ' at '}
+              datePlaceholder=".........."
+              timePlaceholder="10.00am"
+              className="font-bold"
+            />
+          </div>
         </div>
 
         <table className="w-full border-collapse table-fixed text-[9.5px]" style={{ border: '1px solid #000' }}>
@@ -530,8 +540,16 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
                   <td rowSpan={3} className="px-1 py-0.5 align-top text-left" style={{ border: '1px solid #000' }}>Bid Bond</td>
                   <td className="px-1 py-0.5 align-bottom text-left" style={{ border: '1px solid #000' }}>Bank/PIV</td>
                   {pageBidders.map(({ bidder }, i) => (
-                    <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
-                      {bidder?.bidBondBank || bidder?.values?.bidBondBank || ''}
+                    <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                      {bidder
+                        ? formatBidSecurityText(
+                            resolveBidSecurityValue(
+                              bidder.bidBondBank || bidder.values?.bidBondBank || bidder.bankPiv || '',
+                              bidder.bidSecurity,
+                              bidder.bondType || bidder.securityType
+                            )
+                          )
+                        : ''}
                     </td>
                   ))}
                 </tr>
@@ -580,7 +598,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
       </div>
 
       {/* BOC Committee */}
-      <div className="mt-3 text-[10px]">
+      <div data-sheet-footer className="shrink-0 mt-2 text-[10px]">
         <div className="font-bold mb-1">BOC Committee</div>
         <table className="border-collapse text-[9.5px]" style={{ width: '58%' }}>
           <thead>

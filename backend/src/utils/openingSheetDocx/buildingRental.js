@@ -5,6 +5,7 @@ const {
   textCell,
   buildFooter,
   formatDotDate,
+  formatDocxDateTime,
   formatTenderNumberForSheet,
   Paragraph,
   TextRun,
@@ -22,8 +23,12 @@ function buildBuildingRentalDocx(data) {
   const paragraphs = [];
 
   const formattedTenderNo = formatTenderNumberForSheet(data.tenderNumber);
-  const openingDateStr = formatDotDate(data.openingDate);
-  const openingDateTimeStr = `${openingDateStr} - ${data.openingTime || '10.00 A.M.'}`;
+  const openingDateTimeStr = formatDocxDateTime(data, {
+    separator: ' - ',
+    defaultTime: '10.00 A.M.',
+    datePlaceholder: '[Date]',
+    timePlaceholder: '10.00 A.M.'
+  });
 
   const topRows = [
     { label: 'Name of the Tender', val: data.sheetDescription || data.tenderDescription || '' },
@@ -167,10 +172,11 @@ function buildBuildingRentalDocx(data) {
     })
   );
 
+  const nameMargins = { left: 113, right: 60 }; // ~2mm left indent
   const committeeHeaderRow = new TableRow({
     children: [
       textCell('', { width: 700, borders: noneBorders }),
-      textCell('Name', { width: 4500, borders: noneBorders, bold: true, italics: true, underline: { type: UnderlineType.SINGLE }, font: fontName, size: 23 }),
+      textCell('Name', { width: 4500, borders: noneBorders, bold: true, italics: true, underline: { type: UnderlineType.SINGLE }, font: fontName, size: 23, alignment: AlignmentType.LEFT, margins: nameMargins }),
       textCell('Designation', { width: 4500, borders: noneBorders, bold: true, italics: true, underline: { type: UnderlineType.SINGLE }, font: fontName, size: 23 }),
       textCell('Signature', { width: 5438, borders: noneBorders, bold: true, italics: true, underline: { type: UnderlineType.SINGLE }, font: fontName, size: 23 })
     ]
@@ -186,7 +192,7 @@ function buildBuildingRentalDocx(data) {
       new TableRow({
         children: [
           textCell(`${idx + 1}.`, { width: 700, borders: noneBorders, bold: true, italics: true, font: fontName, size: 23 }),
-          textCell(member.name || '', { width: 4500, borders: noneBorders, bold: true, italics: true, font: fontName, size: 23 }),
+          textCell(member.name || '', { width: 4500, borders: noneBorders, bold: true, italics: true, font: fontName, size: 23, alignment: AlignmentType.LEFT, margins: nameMargins }),
           textCell(member.designation || '', { width: 4500, borders: noneBorders, bold: true, italics: true, font: fontName, size: 23 }),
           textCell('.......................................................', { width: 5438, borders: noneBorders, font: fontName, size: 22 })
         ]

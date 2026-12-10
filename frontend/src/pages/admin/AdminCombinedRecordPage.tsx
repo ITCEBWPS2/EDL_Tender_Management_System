@@ -9,7 +9,6 @@ import {
   Clock,
   Edit2
 } from 'lucide-react';
-import { Clerk1Sections } from '../../components/records/sections/Clerk1Sections';
 import { Clerk2Sections } from '../../components/records/sections/Clerk2Sections';
 import { Clerk3Sections } from '../../components/records/sections/Clerk3Sections';
 import { FormStatusRemarkSection, FormActionBar } from '../../components/shared/FormBottomArea';
@@ -26,6 +25,7 @@ import { Clerk3TenderManagePage } from '../clerk/Clerk3TenderManagePage';
 import { ReturnNoteModal } from '../../components/shared/ReturnNoteModal';
 import { AdminRecordProgressHeader, PartStatusBanner } from '../../components/shared/AdminRecordProgressHeader';
 import { getSectionTitle } from '../../config/partSections';
+import { BondType, resolveBondTypeAndBank } from '../../utils/bidSecurity';
 import {
   TimeScheduleData,
   createDefaultTimeSchedule,
@@ -123,8 +123,8 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
   const [tecMember3, setTecMember3] = useState<string>('');
   // Part 1 Bid Bond (moved to Clerk 1 / Part 1)
   const [bidBondNumber, setBidBondNumber] = useState<string>('');
+  const [bidBondType, setBidBondType] = useState<BondType>('');
   const [bidBondBank, setBidBondBank] = useState<string>('');
-  const [bidBondBranch, setBidBondBranch] = useState<string>('');
   const [bidValidityDate, setBidValidityDate] = useState<string>('');
 
   // Auto sequence generation states (for create mode)
@@ -149,6 +149,7 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
   // PART 3 (Clerk 3) Field States
   const [bidBonds, setBidBonds] = useState<BidBondItem[]>([]);
   const [performanceBondNumber, setPerformanceBondNumber] = useState<string>('');
+  const [performanceBondType, setPerformanceBondType] = useState<BondType>('');
   const [performanceBondBank, setPerformanceBondBank] = useState<string>('');
   const [performanceBondBranch, setPerformanceBondBranch] = useState<string>('');
   const [performanceBondExpiryDate, setPerformanceBondExpiryDate] = useState<string>('');
@@ -294,9 +295,10 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
       setTecMember3(rec.tecMember3 || '');
 
       // Populate Part 1 Bid Bond
+      const bbResolved = resolveBondTypeAndBank((rec as any).bidBondType || (rec as any).bid_bond_type, rec.bidBondBank || '');
       setBidBondNumber(rec.bidBondNumber || '');
-      setBidBondBank(rec.bidBondBank || '');
-      setBidBondBranch(rec.bidBondBranch || '');
+      setBidBondType(bbResolved.bondType);
+      setBidBondBank(bbResolved.bondType === 'piv' ? '' : bbResolved.bank);
       setBidValidityDate(rec.bidValidityDate || (rec.bidValidityPeriod ? String(rec.bidValidityPeriod).slice(0, 10) : ''));
 
       // Populate Part 2
@@ -327,10 +329,12 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
       setDeliveryPeriod(rec.deliveryPeriod || (rec as any).delivery_period || '');
 
       // Populate Part 3
+      const pbResolved = resolveBondTypeAndBank((rec as any).performanceBondType || (rec as any).performance_bond_type, rec.performanceBondBank || '');
       setBidBonds(Array.isArray(data.bid_bonds) ? data.bid_bonds : []);
       setPerformanceBondNumber(rec.performanceBondNumber || '');
-      setPerformanceBondBank(rec.performanceBondBank || '');
-      setPerformanceBondBranch(rec.performanceBondBranch || '');
+      setPerformanceBondType(pbResolved.bondType);
+      setPerformanceBondBank(pbResolved.bondType === 'piv' ? '' : pbResolved.bank);
+      setPerformanceBondBranch(pbResolved.bondType === 'piv' ? '' : (rec.performanceBondBranch || ''));
       const pbExp = rec.performanceBondExpiryDate || rec.performanceBondExpiry || '';
       setPerformanceBondExpiryDate(pbExp ? String(pbExp).slice(0, 10) : '');
       setStatus(rec.status || 'Under Evaluation');
@@ -470,8 +474,8 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
     bidOpenDate,
     tecCommitteeNumber: committeeNumber,
     bidBondNumber,
+    bidBondType,
     bidBondBank,
-    bidBondBranch,
     bidValidityPeriod: bidValidityDate,
     bidValidityDate,
     approvedDate,
@@ -482,6 +486,7 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
     dateOfAward,
     deliveryPeriod,
     performanceBondNumber,
+    performanceBondType,
     performanceBondBank,
     performanceBondBranch,
     performanceBondExpiryDate,
@@ -491,9 +496,9 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
   }), [
     composedTenderNumber, plCode, relevantTo, category, description,
     bidStartDate, bidClosingDate, bidOpenDate, committeeNumber,
-    bidBondNumber, bidBondBank, bidBondBranch, bidValidityDate,
+    bidBondNumber, bidBondType, bidBondBank, bidValidityDate,
     approvedDate, fileSentToTecSecondTime, selectedSupplierId, agreementStartDate, agreementEndDate,
-    performanceBondNumber, performanceBondBank, performanceBondBranch, performanceBondExpiryDate, status, remark, finalRemark
+    performanceBondNumber, performanceBondType, performanceBondBank, performanceBondBranch, performanceBondExpiryDate, status, remark, finalRemark
   ]);
 
   const liveCompletion: RecordCompletion = useMemo(() => {
@@ -591,8 +596,8 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
       tecMember2: tecMember2 || '',
       tecMember3: tecMember3 || '',
       bidBondNumber: bidBondNumber ? bidBondNumber.trim() : '',
-      bidBondBank: bidBondBank ? bidBondBank.trim() : '',
-      bidBondBranch: bidBondBranch ? bidBondBranch.trim() : '',
+      bidBondType: bidBondType || '',
+      bidBondBank: bidBondType === 'piv' || !bidBondType ? '' : (bidBondBank ? bidBondBank.trim() : ''),
       bidValidityPeriod: bidValidityDate || null,
       bidValidityDate: bidValidityDate || null,
       timeSchedule,
@@ -670,8 +675,9 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
 
     const payload: any = {
       performanceBondNumber: performanceBondNumber ? performanceBondNumber.trim() : '',
-      performanceBondBank: performanceBondBank ? performanceBondBank.trim() : '',
-      performanceBondBranch: performanceBondBranch ? performanceBondBranch.trim() : '',
+      performanceBondType: performanceBondType || '',
+      performanceBondBank: performanceBondType === 'piv' || !performanceBondType ? '' : (performanceBondBank ? performanceBondBank.trim() : ''),
+      performanceBondBranch: performanceBondType === 'piv' || !performanceBondType ? '' : (performanceBondBranch ? performanceBondBranch.trim() : ''),
       performanceBondExpiryDate: performanceBondExpiryDate || null,
       status: status || 'Under Evaluation',
       remark: remark ? remark.trim() : '',
@@ -1227,6 +1233,7 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
                     setIsPart3Dirty(true);
                   }}
                   readOnly={!canEditPart3}
+                  showLegacyBranch={true}
                   sectionTitle={getSectionTitle('part3', 0)}
                 />
 
@@ -1239,6 +1246,11 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
                   performanceBondNumber={performanceBondNumber}
                   onPerformanceBondNumberChange={(v) => {
                     setPerformanceBondNumber(v);
+                    setIsPart3Dirty(true);
+                  }}
+                  performanceBondType={performanceBondType}
+                  onPerformanceBondTypeChange={(v) => {
+                    setPerformanceBondType(v);
                     setIsPart3Dirty(true);
                   }}
                   performanceBondBank={performanceBondBank}

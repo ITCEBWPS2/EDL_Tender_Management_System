@@ -551,9 +551,81 @@ function computeBoltsRowFinancials(item, itemVal) {
   };
 }
 
+const HEADER_CONFIG = {
+  dateTimeOrder: 'date-time', // 'date-time' | 'time-date'
+  dateTimeGapPt: 20, // ~7mm gap between date and time in PDF
+  dateTimeGapSpacer: '   '
+};
+
+/**
+ * Resolves the ordered date/time parts for the Opening Sheet header line.
+ * - Both present: returns [date, time] (or [time, date] when order === 'time-date').
+ * - Date empty, time present: returns only time (no separator/spacer).
+ * - Time empty, date present: returns only date (no separator/spacer).
+ * - Both empty: falls back to placeholders if provided.
+ */
+function resolveOpeningDateTimeParts({
+  date,
+  time,
+  defaultTime,
+  datePlaceholder = '',
+  timePlaceholder = '',
+  order = HEADER_CONFIG.dateTimeOrder
+} = {}) {
+  const dateStr = date !== undefined && date !== null ? String(date).trim() : '';
+  const timeStr =
+    time !== undefined && time !== null
+      ? String(time).trim()
+      : (defaultTime !== undefined && defaultTime !== null ? String(defaultTime).trim() : '');
+
+  const effectiveDate = !dateStr && !timeStr ? String(datePlaceholder || '').trim() : dateStr;
+  const effectiveTime = !dateStr && !timeStr ? String(timePlaceholder || '').trim() : timeStr;
+
+  if (effectiveDate && effectiveTime) {
+    if (order === 'time-date') {
+      return { first: effectiveTime, second: effectiveDate, firstKey: 'openingTime', secondKey: 'openingDate', hasBoth: true };
+    }
+    return { first: effectiveDate, second: effectiveTime, firstKey: 'openingDate', secondKey: 'openingTime', hasBoth: true };
+  }
+  if (effectiveDate) {
+    return { first: effectiveDate, second: '', firstKey: 'openingDate', secondKey: null, hasBoth: false };
+  }
+  if (effectiveTime) {
+    return { first: effectiveTime, second: '', firstKey: 'openingTime', secondKey: null, hasBoth: false };
+  }
+  return { first: '', second: '', firstKey: null, secondKey: null, hasBoth: false };
+}
+
+function formatOpeningDateTime({
+  date,
+  time,
+  defaultTime,
+  separator,
+  spacer = HEADER_CONFIG.dateTimeGapSpacer,
+  datePlaceholder = '',
+  timePlaceholder = '',
+  order = HEADER_CONFIG.dateTimeOrder
+} = {}) {
+  const parts = resolveOpeningDateTimeParts({
+    date,
+    time,
+    defaultTime,
+    datePlaceholder,
+    timePlaceholder,
+    order
+  });
+  if (!parts.first) return '';
+  if (!parts.hasBoth) return parts.first;
+  const joiner = separator !== undefined && separator !== null ? separator : spacer;
+  return `${parts.first}${joiner}${parts.second}`;
+}
+
 module.exports = {
   TEMPLATES,
   ALL_SHEET_TYPES: Object.keys(TEMPLATES),
+  HEADER_CONFIG,
+  resolveOpeningDateTimeParts,
+  formatOpeningDateTime,
   BOLTS_NUTS_COL_PCT,
   DEFAULT_BOLTS_NUTS_ITEMS,
   computeBoltsRowFinancials,

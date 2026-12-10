@@ -113,6 +113,7 @@ export interface Record {
 
   // Bid Bond
   bidBondNumber?: string;
+  bidBondType?: 'bank' | 'piv' | 'cheque' | '';
   bidBondBank?: string;
   bidBondBranch?: string;
   bidValidityPeriod?: string; // Expire Period
@@ -151,6 +152,7 @@ export interface Record {
 
   // Performance Bond / Remarks
   performanceBondNumber?: string;
+  performanceBondType?: 'bank' | 'piv' | 'cheque' | '';
   performanceBondBank?: string;
   performanceBondBranch?: string;
   performanceBondExpiryDate?: string;

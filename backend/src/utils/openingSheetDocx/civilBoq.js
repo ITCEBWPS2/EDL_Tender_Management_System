@@ -15,9 +15,10 @@ const {
 const openingConfig = require('../../config/openingSheetConfig');
 const { calcCivilBoqTotals } = require('../civilBoqCalc');
 const {
-    PRINTABLE_WIDTH_DXA,
-    allBorders,
-    noneBorders
+  PRINTABLE_WIDTH_DXA,
+  allBorders,
+  noneBorders,
+  resolveBidderBankPivDisplay
 } = require('./shared');
 
 function formatYyyyMmDdDot(dateVal) {
@@ -162,13 +163,18 @@ function buildCivilBoqDocx(data = {}) {
     const bidders = Array.isArray(data.bidders) ? data.bidders : [];
     const totalPages = Math.max(1, Math.ceil(bidders.length / perPage));
 
-    const tenderDesc = openingConfig.buildSheetDescription(data.sheetDescription || data.tenderDescription || '');
-    const tenderNo = String(data.tenderNumber || '').trim();
-    const dateStr = formatYyyyMmDdDot(data.openingDate) || '..........';
-    const timeStr = String(data.openingTime || tplConfig.defaultOpeningTime || '10.00am').trim();
-    const dateTimeLine = isNumbered
-        ? `Tender Opening Date & Time : ${dateStr}     ${timeStr}`
-        : `Tender Opening Date & Time : ${dateStr} at ${timeStr}`;
+  const tenderDesc = openingConfig.buildSheetDescription(data.sheetDescription || data.tenderDescription || '');
+  const tenderNo = String(data.tenderNumber || '').trim();
+  const dateStr = formatYyyyMmDdDot(data.openingDate);
+  const civilDateTimeVal = openingConfig.formatOpeningDateTime({
+    date: dateStr,
+    time: data.openingTime,
+    defaultTime: tplConfig.defaultOpeningTime || '10.00am',
+    separator: isNumbered ? '     ' : ' at ',
+    datePlaceholder: '..........',
+    timePlaceholder: tplConfig.defaultOpeningTime || '10.00am'
+  });
+  const dateTimeLine = `Tender Opening Date & Time : ${civilDateTimeVal}`;
 
     const billColW = 1150;
     const descColW = 3750;
@@ -424,22 +430,24 @@ function buildCivilBoqDocx(data = {}) {
                     )
                 );
 
-                pageBidders.forEach(({ bidder }, i) => {
-                    const val = bm.getVal(bidder);
-                    rowCells.push(
-                        makeCell(
-                            [
-                                new Paragraph({
-                                    alignment: AlignmentType.CENTER,
-                                    spacing: { before: 0, after: 0 },
-                                    children: [makeRun(val, { size: 14 })]
-                                })
-                            ],
-                            getBidderColW(i),
-                            { vAlign: VerticalAlign.CENTER }
-                        )
-                    );
-                });
+        pageBidders.forEach(({ bidder }, i) => {
+          const val = bm.field === 'bidBondBank'
+            ? resolveBidderBankPivDisplay(bidder, true)
+            : (bidder?.[bm.field] || bidder?.values?.[bm.field] || '');
+          rowCells.push(
+            makeCell(
+              [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  spacing: { before: 0, after: 0 },
+                  children: [makeRun(val, { size: 14 })]
+                })
+              ],
+              getBidderColW(i),
+              { vAlign: VerticalAlign.CENTER }
+            )
+          );
+        });
 
                 rows.push(
                     new TableRow({

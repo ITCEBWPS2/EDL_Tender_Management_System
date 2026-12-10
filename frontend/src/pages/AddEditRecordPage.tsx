@@ -29,6 +29,8 @@ import { TenderSelectCard } from '../components/clerk/TenderSelectCard';
 import { BidderDetailsSection } from '../components/records/sections/BidderDetailsSection';
 import { WorkflowStageBanner } from '../components/shared/WorkflowStepper';
 import { WorkflowConfirmModal } from '../components/shared/WorkflowConfirmModal';
+import { BondTypeSelect } from '../components/common/BondTypeSelect';
+import { bondTypeRequiresBank, resolveBondTypeAndBank } from '../utils/bidSecurity';
 
 // Toast notification
 function Toast({ message, type, onDismiss }: { message: string; type: 'success' | 'error'; onDismiss: () => void }) {
@@ -1209,7 +1211,19 @@ export function AddEditRecordPage() {
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <Input label="Bid Bond Number" name="bidBondNumber" value={formData.bidBondNumber || ''} onChange={handleChange} placeholder="e.g. BB-2023-001" />
-              <Input label="Bank/PIV" name="bidBondBank" value={formData.bidBondBank || ''} onChange={handleChange} placeholder="e.g. Bank of Ceylon" />
+              <BondTypeSelect
+                label="Bank / PIV / Cheque"
+                namePrefix="addEditBidBond"
+                bondType={formData.bidBondType || ''}
+                bank={formData.bidBondBank || ''}
+                onChange={({ bondType: nextType, bank: nextBank }) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    bidBondType: nextType,
+                    bidBondBank: nextType === 'piv' || !nextType ? '' : nextBank
+                  }))
+                }
+              />
               <DatePicker label="Bid Bond Expired on" name="bidValidityPeriod" value={formData.bidValidityPeriod || ''} onChange={handleChange} />
             </div>
           </div>
@@ -1294,8 +1308,23 @@ export function AddEditRecordPage() {
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <Input label="Performance Bond Number" name="performanceBondNumber" value={formData.performanceBondNumber || ''} onChange={handleChange} placeholder="e.g. PB-2023-001" />
-              <Input label="Bank/PIV" name="performanceBondBank" value={formData.performanceBondBank || ''} onChange={handleChange} placeholder="e.g. Sampath Bank" />
-              <Input label="Branch" name="performanceBondBranch" value={formData.performanceBondBranch || ''} onChange={handleChange} placeholder="Enter branch" />
+              <BondTypeSelect
+                label="Bank / PIV / Cheque"
+                namePrefix="addEditPerfBond"
+                bondType={formData.performanceBondType || ''}
+                bank={formData.performanceBondBank || ''}
+                onChange={({ bondType: nextType, bank: nextBank }) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    performanceBondType: nextType,
+                    performanceBondBank: nextType === 'piv' || !nextType ? '' : nextBank,
+                    performanceBondBranch: nextType === 'piv' || !nextType ? '' : prev.performanceBondBranch
+                  }))
+                }
+              />
+              {bondTypeRequiresBank(resolveBondTypeAndBank(formData.performanceBondType, formData.performanceBondBank).bondType) && (
+                <Input label="Branch" name="performanceBondBranch" value={formData.performanceBondBranch || ''} onChange={handleChange} placeholder="Enter branch" />
+              )}
               <DatePicker label="Validity Period (Expiry Date)" name="performanceBondExpiryDate" value={formData.performanceBondExpiryDate || (formData as any).performanceBondExpiry || ''} onChange={handleChange} />
             </div>
           </div>

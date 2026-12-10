@@ -1,7 +1,10 @@
+import { BondType } from './bidSecurity';
+
 export interface LotRow {
   lotNo: number;
   priceExclVat: string;
   priceInclVat: string;
+  bondType?: BondType;
   bank: string;
   branch: string;
   bondNo: string;
@@ -23,8 +26,9 @@ export const getBidderLots = (bidder: any, defaultCount = 6): LotRow[] => {
       lotNo: Number(l.lotNo) || idx + 1,
       priceExclVat: String(l.priceExclVat ?? ''),
       priceInclVat: String(l.priceInclVat ?? ''),
+      bondType: (l.bondType || '') as BondType,
       bank: String(l.bank ?? ''),
-      branch: String(l.branch ?? ''),
+      branch: l.bondType === 'piv' ? '' : String(l.branch ?? ''),
       bondNo: String(l.bondNo ?? ''),
       bidBondExpiredOn: String(l.bidBondExpiredOn ?? '')
     }));
@@ -34,9 +38,10 @@ export const getBidderLots = (bidder: any, defaultCount = 6): LotRow[] => {
   const vals = bidder?.values && typeof bidder.values === 'object' ? bidder.values : {};
   const legacyExcl = String(vals.priceExclVat ?? bidder?.priceExclVat ?? '');
   const legacyIncl = String(vals.priceInclVat ?? bidder?.priceInclVat ?? '');
+  const legacyBondType = (bidder?.bondType || bidder?.bidSecurity?.type || '') as BondType;
   const legacyBank = String(vals.bankPiv ?? bidder?.bankPiv ?? '');
   const legacyBranch = String(
-    bidder?.bidSecurity?.type === 'piv'
+    legacyBondType === 'piv' || bidder?.bidSecurity?.type === 'piv'
       ? ''
       : (bidder?.bidSecurity?.branch || vals.branch || bidder?.branch || '')
   );
@@ -53,6 +58,7 @@ export const getBidderLots = (bidder: any, defaultCount = 6): LotRow[] => {
     lotNo: idx + 1,
     priceExclVat: idx === 0 ? legacyExcl : '',
     priceInclVat: idx === 0 ? legacyIncl : '',
+    bondType: idx === 0 ? legacyBondType : '',
     bank: idx === 0 ? legacyBank : '',
     branch: idx === 0 ? legacyBranch : '',
     bondNo: idx === 0 ? legacyBondNo : '',

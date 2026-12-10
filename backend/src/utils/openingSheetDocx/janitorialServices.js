@@ -13,6 +13,8 @@ const {
   UnderlineType,
   BorderStyle,
   formatDotDate,
+  formatDocxDateTime,
+  resolveBidderBankPivDisplay,
   formatTenderNumberForSheet
 } = require('./shared');
 const { VerticalAlign, HeightRule } = require('docx');
@@ -145,9 +147,10 @@ function buildJanitorialHeaderParagraphs(data, isFirstPage, pageIdx, totalPages)
     );
 
     const formattedTenderNo = formatTenderNumberForSheet(data.tenderNumber);
-    const openingDateStr = formatDotDate(data.openingDate);
-    const openingTimeStr = (data.openingTime || '10.00A.M.').trim();
-    const dateTimeVal = openingDateStr ? `${openingTimeStr}          ${openingDateStr}` : openingTimeStr;
+    const dateTimeVal = formatDocxDateTime(data, {
+      defaultTime: '10.00A.M.',
+      timePlaceholder: '10.00A.M.'
+    });
     const tenderDesc = (data.sheetDescription !== undefined && data.sheetDescription !== null)
         ? String(data.sheetDescription).trim()
         : String(data.defaultSheetDescription || data.tenderDescription || '').trim();
@@ -343,7 +346,7 @@ function buildJanitorialTable(pageBidders, locList, bidSecurityAmt, totalLabel) 
 
     const bidderName = bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || '';
     const dupVal = bidder?.duplicateReceived || bidder?.duplicate || '';
-    const bankPiv = bidder?.bankPiv || '';
+    const bankPiv = resolveBidderBankPivDisplay(bidder, true);
     const bondNo = bidder?.bondNo || '';
     const expiry = bidder?.bidBondExpiredDate || bidder?.bidBondExpiredOn || '';
     const remarks = bidder?.remarks || bidder?.remaks || '';
@@ -453,7 +456,7 @@ function buildCompactOfficialsAndReceipt(data) {
     cantSplit: true,
     children: [
       jCell('', { width: 450, borders: noneBorders, size: 17 }),
-      jCell('NAME', { width: 4100, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.CENTER }),
+      jCell('NAME', { width: 4100, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.LEFT, margins: { top: 28, bottom: 28, left: 113, right: 45 } }),
       jCell('Designation', { width: 2300, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.CENTER }),
       jCell('SIGNATURE', { width: 2250, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.CENTER })
     ]
@@ -466,7 +469,7 @@ function buildCompactOfficialsAndReceipt(data) {
           cantSplit: true,
           children: [
             jCell(`${idx + 1}`, { width: 450, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.LEFT }),
-            jCell(member.name || '', { width: 4100, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.CENTER }),
+            jCell(member.name || '', { width: 4100, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.LEFT, margins: { top: 28, bottom: 28, left: 113, right: 45 } }),
             jCell(member.designation || '', { width: 2300, borders: noneBorders, bold: true, size: 17, alignment: AlignmentType.CENTER }),
             jCell('..........................', { width: 2250, borders: noneBorders, bold: false, size: 17, alignment: AlignmentType.CENTER })
           ]

@@ -2,6 +2,8 @@ const {
   PRINTABLE_WIDTH_DXA,
   thinBorder,
   textCell,
+  resolveBidderBankPivDisplay,
+  isBidderPiv,
   buildTopBlock,
   buildOfficialsAndReceipt,
   buildFooter,
@@ -55,18 +57,14 @@ function buildPolesSupplyDocx(data) {
   // TENDER NUMBER               : {tenderNumber}
   // DISCRIPTION OF THE TENDER   : {sheetDescription}  (keep "DISCRIPTION")
   // DATE & TIME OF THE OPENING  : {openingDate} at {openingTime}
-  const openingDateStr = data.openingDateFormatted || '';
-  const openingTimeStr = data.openingTime || '10.00am';
-  const dateTimeVal = openingDateStr ? `${openingDateStr} at ${openingTimeStr}` : `at ${openingTimeStr}`;
-
-  paragraphs.push(buildTopBlock({
-    ...data,
-    openingTime: dateTimeVal
-  }, {
+  paragraphs.push(buildTopBlock(data, {
     labelWidth: 3800,
     colonWidth: 400,
     valWidth: 10938,
-    boldValues: false
+    boldValues: false,
+    dateTimeSeparator: ' at ',
+    defaultTime: '10.00am',
+    timePlaceholder: '10.00am'
   }));
 
   paragraphs.push(new Paragraph({ spacing: { before: 60, after: 60 } }));
@@ -167,14 +165,14 @@ function buildPolesSupplyDocx(data) {
       textCell('', { width: colDxa[5], spacing: { before: rowPad, after: rowPad } }),
       textCell('', { width: colDxa[6], spacing: { before: rowPad, after: rowPad } }),
       textCell('', { width: colDxa[7], spacing: { before: rowPad, after: rowPad } }),
-      textCell(bData?.bankPiv || '', {
+      textCell(resolveBidderBankPivDisplay(bData, false), {
         width: colDxa[8],
         font: fontName,
         size: 14,
         alignment: AlignmentType.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
-      textCell(bData?.bidSecurity?.type === 'piv' ? '' : (bData?.bidSecurity?.branch || bData?.branch || ''), {
+      textCell(isBidderPiv(bData) ? '' : (bData?.bidSecurity?.branch || bData?.branch || ''), {
         width: colDxa[9],
         font: fontName,
         size: 14,

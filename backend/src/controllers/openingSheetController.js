@@ -411,10 +411,10 @@ async function getMergedOpeningSheetData(tenderId) {
     canteenShowTotalRow: Boolean(saved?.canteen_show_total_row),
     canteenShowApplicantNamesInHeader: Boolean(saved?.canteen_show_applicant_names_in_header),
     canteen: saved?.canteen || (sheetType === 'canteen_services' ? {
-      tenderNo: finalTenderNumber,
+      tenderNo: savedTenderNumber,
       tenderNoSource: Array.isArray(saved?.overridden_fields) && saved.overridden_fields.includes('tender_number') ? 'manual' : 'auto',
-      description: finalSheetDescription,
-      openingDate: openingDate ? new Date(openingDate).toISOString().slice(0, 10) : '',
+      description: effectiveSheetDescription,
+      openingDate: openingDate && !isNaN(new Date(openingDate).getTime()) ? new Date(openingDate).toISOString().slice(0, 10) : '',
       openingTime: openingTime || '10.00 A.M.',
       applicants: normalizedBidders.map((b, idx) => ({
         id: String(b.id || b.bidderId || `b_${idx}`),
