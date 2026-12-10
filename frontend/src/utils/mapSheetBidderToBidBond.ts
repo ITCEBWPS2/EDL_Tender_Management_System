@@ -1,8 +1,11 @@
+import { BondType, resolveBondTypeAndBank } from './bidSecurity';
+
 export interface MappedSheetBidBond {
   bidderId: string;
   bidderName: string;
   bidderAddress: string;
   bidBondNumber: string;
+  bondType: BondType;
   bank: string;
   branch: string;
   expiryDate: string;
@@ -75,27 +78,35 @@ export const mapSheetBidderToBidBond = (
     bidderName = `Bidder ${idx + 1}`;
   }
 
-  // 2. Bank / PIV / Branch
+  // 2. Bank / PIV / Cheque / Branch
   const lotsArr = Array.isArray(row.lots) ? row.lots : [];
-  const firstLotWithBank = lotsArr.find((l: any) => l && (l.bank || l.branch || l.bondNo));
+  const firstLotWithBank = lotsArr.find((l: any) => l && (l.bondType || l.bank || l.branch || l.bondNo));
   const bs = row.bidSecurity && typeof row.bidSecurity === 'object' ? row.bidSecurity : null;
+  let bondType: BondType = '';
   let bank = '';
   let branch = '';
   let pivNo = '';
 
-  if (bs) {
-    if (bs.type === 'PIV') {
+  if (bs && (bs.type || bs.bank || bs.pivNo)) {
+    const rawBsType = String(bs.type || '').trim().toLowerCase();
+    if (rawBsType === 'piv') {
+      bondType = 'piv';
       bank = '';
       branch = '';
       pivNo = String(bs.pivNo || '').trim();
-    } else if (bs.type === 'Bank' || bs.bank) {
+    } else if (rawBsType === 'bank' || rawBsType === 'cheque' || bs.bank) {
+      bondType = rawBsType === 'cheque' ? 'cheque' : 'bank';
       const rawBank = String(bs.bank || '').trim();
       bank = rawBank === 'Other' ? String(bs.customBank || 'Other').trim() : rawBank;
       branch = String(bs.branch || '').trim();
     }
   } else {
-    bank = String(row.bank || row.bidBondBank || firstLotWithBank?.bank || '').trim();
-    branch = String(row.branch || row.bidBondBranch || firstLotWithBank?.branch || '').trim();
+    const rawType = row.bondType || row.securityType || firstLotWithBank?.bondType || '';
+    const rawBankText = row.securityBank || row.bankPiv || row.bank || row.bidBondBank || firstLotWithBank?.bank || '';
+    const resolved = resolveBondTypeAndBank(rawType, rawBankText);
+    bondType = resolved.bondType;
+    bank = bondType === 'piv' ? '' : resolved.bank;
+    branch = bondType === 'piv' ? '' : String(row.branch || row.bidBondBranch || firstLotWithBank?.branch || '').trim();
   }
 
   // 3. Bond No.
@@ -135,6 +146,7 @@ export const mapSheetBidderToBidBond = (
     bidderName,
     bidderAddress,
     bidBondNumber,
+    bondType,
     bank,
     branch,
     expiryDate,
@@ -158,33 +170,39 @@ export const normalizeBidBondsFromTender = (tender: any): any[] => {
         : null;
 
   if (rawList) {
-    return rawList.map((b: any) => ({
-      bidderId: b.bidderId || '',
-      bidderName: b.bidderName || '',
-      bidderAddress: b.bidderAddress || '',
-      bidBondNumber: b.bidBondNumber || b.reference || '',
-      bank: b.bank || b.issuer || '',
-      branch: b.branch || '',
-      expiryDate: normalizeIsoDate(b.expiryDate),
-      source: b.source || 'opening-sheet',
-      verification: b.verification || {
-        status: b.bidBondVerificationStatus || 'pending',
-        verifiedBy: b.bidBondVerifiedBy || '',
-        verifiedAt: b.bidBondVerifiedAt || null,
-        remark: b.bidBondVerificationNote || ''
-      }
-    }));
+    return rawList.map((b: any) => {
+      const resolved = resolveBondTypeAndBank(b.bondType, b.bank || b.issuer || '');
+      return {
+        bidderId: b.bidderId || '',
+        bidderName: b.bidderName || '',
+        bidderAddress: b.bidderAddress || '',
+        bidBondNumber: b.bidBondNumber || b.reference || '',
+        bondType: resolved.unknownRaw ? (resolved.unknownRaw as any) : resolved.bondType,
+        bank: resolved.bondType === 'piv' ? '' : resolved.bank,
+        branch: resolved.bondType === 'piv' ? '' : (b.branch || ''),
+        expiryDate: normalizeIsoDate(b.expiryDate),
+        source: b.source || 'opening-sheet',
+        verification: b.verification || {
+          status: b.bidBondVerificationStatus || 'pending',
+          verifiedBy: b.bidBondVerifiedBy || '',
+          verifiedAt: b.bidBondVerifiedAt || null,
+          remark: b.bidBondVerificationNote || ''
+        }
+      };
+    });
   }
 
-  if (tender.bidBondNumber) {
+  if (tender.bidBondNumber || tender.bidBondType || tender.bidBondBank) {
+    const resolved = resolveBondTypeAndBank(tender.bidBondType || tender.bid_bond_type, tender.bidBondBank || '');
     return [
       {
         bidderId: 'bidder_legacy_0',
         bidderName: 'Bidder 1',
         bidderAddress: '',
-        bidBondNumber: tender.bidBondNumber,
-        bank: tender.bidBondBank || '',
-        branch: tender.bidBondBranch || '',
+        bidBondNumber: tender.bidBondNumber || '',
+        bondType: resolved.unknownRaw ? (resolved.unknownRaw as any) : resolved.bondType,
+        bank: resolved.bondType === 'piv' ? '' : resolved.bank,
+        branch: resolved.bondType === 'piv' ? '' : (tender.bidBondBranch || ''),
         expiryDate: normalizeIsoDate(tender.bidValidityDate || tender.bidValidityPeriod),
         source: 'opening-sheet',
         verification: {

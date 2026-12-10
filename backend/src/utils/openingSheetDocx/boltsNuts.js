@@ -8,6 +8,8 @@ const {
   PRINTABLE_WIDTH_DXA,
   thinBorder,
   textCell,
+  formatDocxDateTime,
+  resolveBidderBankPivDisplay,
   buildOfficialsAndReceipt,
   buildFooter,
   Paragraph,
@@ -43,9 +45,10 @@ function buildBoltsTopBlock(data) {
       ]
     });
 
-  const openingDateStr = data.openingDateFormatted || '';
-  const openingTimeStr = data.openingTime || '10.00am';
-  const dateTimeStr = openingDateStr ? `${openingTimeStr}   ${openingDateStr}` : openingTimeStr;
+  const dateTimeStr = formatDocxDateTime(data, {
+    defaultTime: '10.00am',
+    timePlaceholder: '10.00am'
+  });
   const descStr = data.sheetDescription || data.tenderDescription || '';
 
   return new Table({
@@ -184,7 +187,7 @@ function buildBoltsNutsDocx(data) {
     const itemValues = Array.isArray(bData?.itemValues) ? bData.itemValues : [];
 
     const trailingVals = [
-      bData?.bankPiv || '',
+      resolveBidderBankPivDisplay(bData, false),
       bData?.bondNo || '',
       bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || bData?.bidBondExpieredOn || '',
       bData?.noOfPages || '',

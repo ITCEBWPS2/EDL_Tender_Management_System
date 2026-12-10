@@ -1,7 +1,12 @@
 const {
   PRINTABLE_WIDTH_DXA,
+  PRINTABLE_HEIGHT_DXA,
+  estimateWrappedLines,
+  computeDocxDynamicRowHeightDxa,
   thinBorder,
   textCell,
+  resolveBidderBankPivDisplay,
+  isBidderPiv,
   buildTopBlock,
   buildOfficialsAndReceipt,
   buildFooter,
@@ -33,8 +38,14 @@ function buildMaterialsSupplyDocx(data) {
     })
   );
 
-  paragraphs.push(buildTopBlock(data, { boldValues: true }));
-  paragraphs.push(new Paragraph({ spacing: { before: 60, after: 60 } }));
+  paragraphs.push(
+    buildTopBlock(data, {
+      boldValues: true,
+      defaultTime: data.sheetType === 'circuit_breakers' ? '10.00am' : '10.00A.M.',
+      timePlaceholder: data.sheetType === 'circuit_breakers' ? '10.00am' : '10.00A.M.'
+    })
+  );
+  paragraphs.push(new Paragraph({ spacing: { before: 40, after: 40 } }));
 
   // 13 Columns Setup (Sum = 15138 DXA)
   const colDxa = [
@@ -88,10 +99,16 @@ function buildMaterialsSupplyDocx(data) {
     new TableRow({ tableHeader: true, children: headerRow2 })
   ];
 
-  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 2)));
+  const isCb = data.sheetType === 'circuit_breakers';
+  const defaultBlocks = isCb ? 4 : 2;
+  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || defaultBlocks)));
   const rawItems = Array.isArray(data.items) && data.items.length > 0
     ? data.items
-    : [{ description: 'Wearable Medium Voltage Detectors', qty: '15', unit: 'Nos' }];
+    : [
+        isCb
+          ? { description: 'Moulded Case Circuit Breakers (MCCB) 1600A - 4 Pole (Without Enclosure) with Cable Extension', qty: '10', unit: 'Nos' }
+          : { description: 'Wearable Medium Voltage Detectors', qty: '15', unit: 'Nos' }
+      ];
 
   const itemsList = rawItems.map(it => ({
     description: it.description || '',
@@ -100,6 +117,22 @@ function buildMaterialsSupplyDocx(data) {
 
   const itemsPerBlock = Math.max(1, itemsList.length);
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+
+  const descLines = estimateWrappedLines(data.sheetDescription || data.tenderDescription || '', 88);
+  const committeeLen = Array.isArray(data.committee) && data.committee.length > 0 ? Math.min(5, data.committee.length) : 3;
+  const blocksOnPage1 = Math.min(isCb ? 4 : 3, totalBlocks);
+  const rowHeightDxa = computeDocxDynamicRowHeightDxa({
+    printableHeightDxa: PRINTABLE_HEIGHT_DXA,
+    titleAndTopDxa: 1100 + descLines * 240,
+    tableHeaderDxa: 900,
+    footerDxa: Math.max(1850, 750 + committeeLen * 320),
+    gapDxa: 360,
+    rowCount: blocksOnPage1 * itemsPerBlock,
+    minRowDxa: 640,
+    maxRowDxa: 1400
+  });
+  const rowCellMargins = descLines >= 3 ? { top: 20, bottom: 20, left: 40, right: 40 } : undefined;
+  const rowCellSpacing = descLines >= 3 ? { before: 20, after: 20 } : undefined;
 
   for (let b = 0; b < totalBlocks; b++) {
     const bData = bidders[b] || null;
@@ -111,21 +144,21 @@ function buildMaterialsSupplyDocx(data) {
       const rowCells = [];
 
       if (isFirst) {
-        rowCells.push(textCell(`${b + 1}`, { width: colDxa[0], rowSpan: itemsPerBlock, alignment: AlignmentType.CENTER, font: fontName, size: 16 }));
-        rowCells.push(textCell(bidderName, { width: colDxa[1], rowSpan: itemsPerBlock, font: fontName, size: 16 }));
+        rowCells.push(textCell(`${b + 1}`, { width: colDxa[0], rowSpan: itemsPerBlock, alignment: AlignmentType.CENTER, font: fontName, size: 16, margins: rowCellMargins, spacing: rowCellSpacing }));
+        rowCells.push(textCell(bidderName, { width: colDxa[1], rowSpan: itemsPerBlock, font: fontName, size: 16, margins: rowCellMargins, spacing: rowCellSpacing }));
       }
 
-      rowCells.push(textCell(it.description || '', { width: colDxa[2], font: fontName, size: 15 }));
-      rowCells.push(textCell(it.qtyFormatted || '', { width: colDxa[3], alignment: AlignmentType.CENTER, font: fontName, size: 15 }));
+      rowCells.push(textCell(it.description || '', { width: colDxa[2], font: fontName, size: 15, margins: rowCellMargins, spacing: rowCellSpacing }));
+      rowCells.push(textCell(it.qtyFormatted || '', { width: colDxa[3], alignment: AlignmentType.CENTER, font: fontName, size: 15, margins: rowCellMargins, spacing: rowCellSpacing }));
 
       for (let c = 4; c <= 7; c++) {
-        rowCells.push(textCell('', { width: colDxa[c] }));
+        rowCells.push(textCell('', { width: colDxa[c], margins: rowCellMargins, spacing: rowCellSpacing }));
       }
 
       if (isFirst) {
-        const branchStr = bData?.bidSecurity?.type === 'piv' ? '' : (bData?.bidSecurity?.branch || bData?.branch || '');
+        const branchStr = isBidderPiv(bData) ? '' : (bData?.bidSecurity?.branch || bData?.branch || '');
         const trailingVals = [
-          bData?.bankPiv || '',
+          resolveBidderBankPivDisplay(bData, false),
           branchStr,
           bData?.bondNo || '',
           bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || bData?.bidBondExpieredOn || '',
@@ -137,12 +170,14 @@ function buildMaterialsSupplyDocx(data) {
             rowSpan: itemsPerBlock,
             alignment: s === 4 ? AlignmentType.LEFT : AlignmentType.CENTER,
             font: fontName,
-            size: 15
+            size: 15,
+            margins: rowCellMargins,
+            spacing: rowCellSpacing
           }));
         }
       }
 
-      tableRows.push(new TableRow({ children: rowCells }));
+      tableRows.push(new TableRow({ cantSplit: true, height: { value: rowHeightDxa, rule: 'atLeast' }, children: rowCells }));
     }
   }
 
@@ -153,7 +188,7 @@ function buildMaterialsSupplyDocx(data) {
     })
   );
 
-  paragraphs.push(new Paragraph({ spacing: { before: 80, after: 60 } }));
+  paragraphs.push(new Paragraph({ keepNext: true, spacing: { before: 60, after: 40 } }));
   paragraphs.push(buildOfficialsAndReceipt(data));
 
   const footer = buildFooter(data.footerText || 'WPSII');

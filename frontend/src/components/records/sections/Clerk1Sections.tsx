@@ -4,7 +4,8 @@ import { Input } from '../../ui/Input';
 import { Select } from '../../ui/Select';
 import { Textarea } from '../../ui/Textarea';
 import { DatePicker } from '../../ui/DatePicker';
-import { BankSelect } from '../../clerk/BankSelect';
+import { BondTypeSelect } from '../../common/BondTypeSelect';
+import { BondType } from '../../../utils/bidSecurity';
 import { AddCommitteeModal } from '../../ui/AddCommitteeModal';
 import { Department, CategoryItem, BidOpeningCommittee } from '../../../utils/types';
 import { BecEmailLogCard } from '../BecEmailLogCard';
@@ -93,6 +94,8 @@ export interface Clerk1SectionsProps {
   // Bid Bond (Section 5)
   bidBondNumber?: string;
   onBidBondNumberChange?: (val: string) => void;
+  bidBondType?: BondType;
+  onBidBondTypeChange?: (val: BondType) => void;
   bidBondBank?: string;
   onBidBondBankChange?: (val: string) => void;
   bidValidityDate?: string;
@@ -150,6 +153,8 @@ export function Clerk1Sections({
   hiddenFields = [],
   bidBondNumber = '',
   onBidBondNumberChange,
+  bidBondType = '',
+  onBidBondTypeChange,
   bidBondBank = '',
   onBidBondBankChange,
   bidValidityDate = '',
@@ -602,11 +607,15 @@ export function Clerk1Sections({
             disabled={readOnly}
           />
 
-          <BankSelect
-            label="Bank"
-            name="bidBondBank"
-            value={bidBondBank}
-            onChange={(val) => onBidBondBankChange && onBidBondBankChange(val)}
+          <BondTypeSelect
+            label="Bank / PIV / Cheque"
+            namePrefix="bidBond"
+            bondType={bidBondType}
+            bank={bidBondBank}
+            onChange={({ bondType: nextType, bank: nextBank }) => {
+              if (onBidBondTypeChange) onBidBondTypeChange(nextType);
+              if (onBidBondBankChange) onBidBondBankChange(nextBank);
+            }}
             disabled={readOnly}
           />
 

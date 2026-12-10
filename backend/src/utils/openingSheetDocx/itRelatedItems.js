@@ -1,7 +1,12 @@
 const { BorderStyle, VerticalAlign } = require('docx');
 const {
   PRINTABLE_WIDTH_DXA,
+  PRINTABLE_HEIGHT_DXA,
+  estimateWrappedLines,
+  computeDocxDynamicRowHeightDxa,
+  buildOfficialsAndReceipt,
   textCell,
+  formatDocxDateTime,
   Paragraph,
   TextRun,
   TableRow,
@@ -40,17 +45,21 @@ function buildItTopBlock(data) {
   const fontName = 'Times New Roman';
   const noBorderStyle = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
   const cellBorders = { top: noBorderStyle, bottom: noBorderStyle, left: noBorderStyle, right: noBorderStyle };
+  const descStr = data.sheetDescription || data.tenderDescription || '';
+  const descLines = estimateWrappedLines(descStr, 80);
+  const descSize = descStr.length > 260 ? 18 : (descLines >= 3 ? 19 : 21);
+  const cellPadTopBottom = descLines >= 3 ? 8 : 14;
 
-  const makeCell = (text, width, bold = false, align = AlignmentType.LEFT) =>
+  const makeCell = (text, width, bold = false, align = AlignmentType.LEFT, size = 21) =>
     new TableCell({
       width: { size: width, type: WidthType.DXA },
       borders: cellBorders,
-      margins: { top: 15, bottom: 15, left: 20, right: 20 },
+      margins: { top: cellPadTopBottom, bottom: cellPadTopBottom, left: 20, right: 20 },
       children: [
         new Paragraph({
           alignment: align,
           spacing: { before: 0, after: 0 },
-          children: [new TextRun({ text: text || '', font: fontName, size: 22, bold })]
+          children: [new TextRun({ text: text || '', font: fontName, size, bold })]
         })
       ]
     });
@@ -58,33 +67,17 @@ function buildItTopBlock(data) {
   const labelW = 3600;
   const colonW = 260;
   const valW = PRINTABLE_WIDTH_DXA - labelW - colonW;
-  const descStr = data.sheetDescription || data.tenderDescription || '';
-  const timeStr = data.openingTime || '10.00 A.M.';
-  const dateStr = data.openingDateFormatted || '';
+  const dateTimeStr = formatDocxDateTime(data, {
+    defaultTime: '10.00 A.M.',
+    timePlaceholder: '10.00 A.M.'
+  });
 
   const dateTimeRow = new TableRow({
+    cantSplit: true,
     children: [
       makeCell('DATE & TIME OF THE OPENING', labelW, false),
       makeCell(':', colonW, false),
-      new TableCell({
-        width: { size: valW, type: WidthType.DXA },
-        borders: cellBorders,
-        margins: { top: 15, bottom: 15, left: 20, right: 20 },
-        children: [
-          new Paragraph({
-            spacing: { before: 0, after: 0 },
-            children: [
-              new TextRun({ text: timeStr, font: fontName, size: 22, bold: true }),
-              ...(dateStr
-                ? [
-                    new TextRun({ text: '\t\t\t\t\t', font: fontName, size: 22 }),
-                    new TextRun({ text: dateStr, font: fontName, size: 22, bold: true })
-                  ]
-                : [])
-            ]
-          })
-        ]
-      })
+      makeCell(dateTimeStr, valW, true)
     ]
   });
 
@@ -92,6 +85,7 @@ function buildItTopBlock(data) {
     width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA },
     rows: [
       new TableRow({
+        cantSplit: true,
         children: [
           makeCell('TENDER NUMBER', labelW, false),
           makeCell(':', colonW, false),
@@ -99,10 +93,11 @@ function buildItTopBlock(data) {
         ]
       }),
       new TableRow({
+        cantSplit: true,
         children: [
           makeCell('DISCRIPTION OF THE TENDER', labelW, false),
           makeCell(':', colonW, false),
-          makeCell(descStr, valW, true)
+          makeCell(descStr, valW, true, AlignmentType.LEFT, descSize)
         ]
       }),
       dateTimeRow
@@ -235,18 +230,36 @@ function buildItRelatedItemsDocx(data) {
   const rowsPerPage = 5;
   const totalPages = Math.max(1, Math.ceil(Math.max(bidders.length, 1) / rowsPerPage));
 
+  const descStr = data.sheetDescription || data.tenderDescription || '';
+  const descLines = estimateWrappedLines(descStr, 80);
+  const committeeLen = Array.isArray(data.committee) && data.committee.length > 0 ? Math.min(5, data.committee.length) : 3;
+  const titleAndTopDxa = 1150 + descLines * 260;
+  const footerDxa = Math.max(1750, 700 + committeeLen * 320);
+  const rowHeightDxa = computeDocxDynamicRowHeightDxa({
+    printableHeightDxa: PRINTABLE_HEIGHT_DXA,
+    titleAndTopDxa,
+    tableHeaderDxa: 820,
+    footerDxa,
+    gapDxa: 300,
+    rowCount: rowsPerPage,
+    minRowDxa: 760,
+    maxRowDxa: 1500
+  });
+  const tightMargins = descLines >= 3 ? { top: 20, bottom: 20, left: 40, right: 40 } : { top: 35, bottom: 35, left: 45, right: 45 };
+  const rowCellSpacing = descLines >= 3 ? { before: 15, after: 15 } : { before: 30, after: 30 };
+
   for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
     if (pageIdx > 0) {
       paragraphs.push(new Paragraph({ pageBreakBefore: true }));
       paragraphs.push(
         new Paragraph({
           alignment: AlignmentType.CENTER,
-          spacing: { before: 0, after: 100 },
-          children: [new TextRun({ text: headingText, bold: true, font: fontName, size: 28 })]
+          spacing: { before: 0, after: 80 },
+          children: [new TextRun({ text: headingText, bold: true, font: fontName, size: 26 })]
         })
       );
       paragraphs.push(buildItTopBlock(data));
-      paragraphs.push(new Paragraph({ spacing: { before: 50, after: 50 } }));
+      paragraphs.push(new Paragraph({ spacing: { before: 30, after: 30 } }));
     }
 
     const tableRows = [headerRow];
@@ -263,7 +276,8 @@ function buildItRelatedItemsDocx(data) {
       const vals = [nameAddr, itemDesc, itemQty, makeModel, unitPrice, totalExcl, totalVat, totalIncl, remarks];
       tableRows.push(
         new TableRow({
-          height: { value: 1580, rule: 'atLeast' },
+          cantSplit: true,
+          height: { value: rowHeightDxa, rule: 'atLeast' },
           children: vals.map((val, cIdx) => {
             const isNum = cIdx >= 4 && cIdx <= 7;
             const align = cIdx === 2 ? AlignmentType.CENTER : isNum ? AlignmentType.RIGHT : AlignmentType.LEFT;
@@ -274,13 +288,14 @@ function buildItRelatedItemsDocx(data) {
               size: cIdx === 0 ? 18 : 16,
               alignment: align,
               verticalAlign: vAlign,
+              margins: tightMargins,
               borders: {
                 top: thickBorder,
                 bottom: thickBorder,
                 left: cIdx === 0 ? thickBorder : thinVert,
                 right: cIdx === vals.length - 1 ? thickBorder : thinVert
               },
-              spacing: { before: 40, after: 40 }
+              spacing: rowCellSpacing
             });
           })
         })
@@ -294,21 +309,8 @@ function buildItRelatedItemsDocx(data) {
       })
     );
 
-    paragraphs.push(
-      new Paragraph({
-        spacing: { before: 80, after: 40 },
-        children: [
-          new TextRun({
-            text: 'BOC OFFICIALS',
-            bold: true,
-            underline: {},
-            font: fontName,
-            size: 20
-          })
-        ]
-      })
-    );
-    paragraphs.push(buildItOfficialsBlock(data));
+    paragraphs.push(new Paragraph({ keepNext: true, spacing: { before: 80, after: 40 } }));
+    paragraphs.push(buildOfficialsAndReceipt(data));
   }
 
   return paragraphs;

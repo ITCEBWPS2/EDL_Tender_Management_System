@@ -9,6 +9,7 @@ import { useAuth } from '../../context/AuthContext';
 import { getClerkLevel } from '../../utils/rolePath';
 import { WorkflowStageBadgeComponent } from '../../components/shared/WorkflowStepper';
 import { formatDate } from '../../utils/date';
+import { formatBondTypeDisplay } from '../../utils/bidSecurity';
 
 export function ClerkDashboard() {
   const navigate = useNavigate();
@@ -228,7 +229,9 @@ export function ClerkDashboard() {
         accessorKey: 'bidBondNumber' as keyof TmsRecord,
         cell: (record: TmsRecord) => (
           <span className="text-slate-800 text-sm font-medium whitespace-nowrap">
-            {record.bidBondNumber ? `${record.bidBondNumber} (${record.bidBondBank || 'Bank'})` : '—'}
+            {record.bidBondNumber
+              ? `${record.bidBondNumber} (${formatBondTypeDisplay(record.bidBondType, record.bidBondBank) || 'Bank'})`
+              : '—'}
           </span>
         )
       },
@@ -237,7 +240,9 @@ export function ClerkDashboard() {
         accessorKey: 'performanceBondNumber' as keyof TmsRecord,
         cell: (record: TmsRecord) => (
           <span className="text-slate-800 text-sm font-medium whitespace-nowrap">
-            {record.performanceBondNumber ? `${record.performanceBondNumber} (${record.performanceBondBank || 'Bank'})` : '—'}
+            {record.performanceBondNumber
+              ? `${record.performanceBondNumber} (${formatBondTypeDisplay(record.performanceBondType, record.performanceBondBank) || 'Bank'})`
+              : '—'}
           </span>
         )
       },

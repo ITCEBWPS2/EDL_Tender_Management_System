@@ -22,8 +22,9 @@ function getBidderLots(bidder, defaultCount = 6) {
       lotNo: Number(l.lotNo) || idx + 1,
       priceExclVat: formatNum(l.priceExclVat),
       priceInclVat: formatNum(l.priceInclVat),
+      bondType: String(l.bondType ?? ''),
       bank: String(l.bank ?? ''),
-      branch: String(l.branch ?? ''),
+      branch: l.bondType === 'piv' ? '' : String(l.branch ?? ''),
       bondNo: String(l.bondNo ?? ''),
       bidBondExpiredOn: formatLotDateDot(l.bidBondExpiredOn)
     }));
@@ -33,9 +34,10 @@ function getBidderLots(bidder, defaultCount = 6) {
   const vals = bidder?.values && typeof bidder.values === 'object' ? bidder.values : {};
   const legacyExcl = formatNum(vals.priceExclVat ?? bidder?.priceExclVat ?? '');
   const legacyIncl = formatNum(vals.priceInclVat ?? bidder?.priceInclVat ?? '');
+  const legacyBondType = String(bidder?.bondType || bidder?.bidSecurity?.type || '');
   const legacyBank = String(vals.bankPiv ?? bidder?.bankPiv ?? '');
   const legacyBranch = String(
-    bidder?.bidSecurity?.type === 'piv'
+    legacyBondType === 'piv' || bidder?.bidSecurity?.type === 'piv'
       ? ''
       : (bidder?.bidSecurity?.branch || vals.branch || bidder?.branch || '')
   );
@@ -52,6 +54,7 @@ function getBidderLots(bidder, defaultCount = 6) {
     lotNo: idx + 1,
     priceExclVat: idx === 0 ? legacyExcl : '',
     priceInclVat: idx === 0 ? legacyIncl : '',
+    bondType: idx === 0 ? legacyBondType : '',
     bank: idx === 0 ? legacyBank : '',
     branch: idx === 0 ? legacyBranch : '',
     bondNo: idx === 0 ? legacyBondNo : '',

@@ -5,6 +5,7 @@ const {
   textCell,
   buildFooter,
   formatDotDate,
+  formatDocxDateTime,
   formatTenderNumberForSheet,
   Paragraph,
   TextRun,
@@ -22,8 +23,12 @@ function buildBuildingRentalDocx(data) {
   const paragraphs = [];
 
   const formattedTenderNo = formatTenderNumberForSheet(data.tenderNumber);
-  const openingDateStr = formatDotDate(data.openingDate);
-  const openingDateTimeStr = `${openingDateStr} - ${data.openingTime || '10.00 A.M.'}`;
+  const openingDateTimeStr = formatDocxDateTime(data, {
+    separator: ' - ',
+    defaultTime: '10.00 A.M.',
+    datePlaceholder: '[Date]',
+    timePlaceholder: '10.00 A.M.'
+  });
 
   const topRows = [
     { label: 'Name of the Tender', val: data.sheetDescription || data.tenderDescription || '' },

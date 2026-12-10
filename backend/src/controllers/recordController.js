@@ -368,6 +368,9 @@ const formatRecord = (
     bidBondNumber:
       row.bid_bond_number || '',
 
+    bidBondType:
+      row.bid_bond_type || '',
+
     bidBondBank:
       row.bid_bond_bank || '',
 
@@ -495,6 +498,9 @@ const formatRecord = (
 
     performanceBondNumber:
       row.performance_bond_number || '',
+
+    performanceBondType:
+      row.performance_bond_type || '',
 
     performanceBondBank:
       row.performance_bond_bank || '',
@@ -866,8 +872,11 @@ const mapRecordInput = (body) => {
       if (primary.bidBondNumber !== undefined && result.bid_bond_number === undefined) {
         result.bid_bond_number = primary.bidBondNumber || '';
       }
+      if (primary.bondType !== undefined && result.bid_bond_type === undefined) {
+        result.bid_bond_type = primary.bondType || '';
+      }
       if (primary.bank !== undefined && result.bid_bond_bank === undefined) {
-        result.bid_bond_bank = primary.bank || '';
+        result.bid_bond_bank = primary.bondType === 'piv' ? '' : (primary.bank || '');
       }
       if (primary.branch !== undefined && result.bid_bond_branch === undefined) {
         result.bid_bond_branch = primary.branch || '';
@@ -890,8 +899,11 @@ const mapRecordInput = (body) => {
       if (primary.bidBondNumber !== undefined && result.bid_bond_number === undefined) {
         result.bid_bond_number = primary.bidBondNumber || '';
       }
+      if (primary.bondType !== undefined && result.bid_bond_type === undefined) {
+        result.bid_bond_type = primary.bondType || '';
+      }
       if (primary.bank !== undefined && result.bid_bond_bank === undefined) {
-        result.bid_bond_bank = primary.bank || '';
+        result.bid_bond_bank = primary.bondType === 'piv' ? '' : (primary.bank || '');
       }
       if (primary.branch !== undefined && result.bid_bond_branch === undefined) {
         result.bid_bond_branch = primary.branch || '';
@@ -958,10 +970,20 @@ const mapRecordInput = (body) => {
   }
 
   if (
+    body.bidBondType !== undefined
+  ) {
+    result.bid_bond_type =
+      body.bidBondType || '';
+    if (result.bid_bond_type === 'piv') {
+      result.bid_bond_bank = '';
+    }
+  }
+
+  if (
     body.bidBondBank !== undefined
   ) {
     result.bid_bond_bank =
-      body.bidBondBank;
+      result.bid_bond_type === 'piv' ? '' : body.bidBondBank;
   }
 
   if (
@@ -1147,11 +1169,23 @@ const mapRecordInput = (body) => {
   }
 
   if (
+    body.performanceBondType !==
+    undefined
+  ) {
+    result.performance_bond_type =
+      body.performanceBondType || '';
+    if (result.performance_bond_type === 'piv') {
+      result.performance_bond_bank = '';
+      result.performance_bond_branch = '';
+    }
+  }
+
+  if (
     body.performanceBondBank !==
     undefined
   ) {
     result.performance_bond_bank =
-      body.performanceBondBank;
+      result.performance_bond_type === 'piv' ? '' : body.performanceBondBank;
   }
 
   if (
@@ -1644,7 +1678,7 @@ exports.update = async (
       delete updates.bid_closing_date;
 
       // If Clerk 1 changed any Bid Bond field, reset verification to "pending" and notify Clerk 3
-      const bondFields = ['bid_bond_number', 'bid_bond_bank', 'bid_validity_period'];
+      const bondFields = ['bid_bond_number', 'bid_bond_type', 'bid_bond_bank', 'bid_validity_period'];
       const bondChanged = bondFields.some(f => {
         if (updates[f] === undefined) return false;
         const oldVal = previousRecord[f] instanceof Date ? previousRecord[f].toISOString().slice(0, 10) : (previousRecord[f] || '');

@@ -1,8 +1,11 @@
+import { BondType } from '../utils/bidSecurity';
+
 export interface BidBondItem {
   bidderId: string;
   bidderName: string;
   bidderAddress: string;
   bidBondNumber: string;
+  bondType?: BondType;
   bank: string;
   branch?: string;
   expiryDate: string; // ISO or YYYY-MM-DD

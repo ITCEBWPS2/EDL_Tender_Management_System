@@ -27,6 +27,7 @@ import { TenderItemsTable, TenderItemRow } from '../../components/clerk/TenderIt
 import { buildEdlEmail, validateEdlEmail, getEdlDomain } from '../../utils/edlEmailHelper';
 import { extractStaffUnit } from '../../utils/becMember';
 import { mapSheetBidderToBidBond } from '../../utils/mapSheetBidderToBidBond';
+import { BondType, resolveBondTypeAndBank } from '../../utils/bidSecurity';
 import {
   getOpeningSheetForCategory,
   getTemplateKeyForCategoryName,
@@ -193,6 +194,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
   const [bidBonds, setBidBonds] = useState<BidBondItem[]>([]);
   const [activeBidBondTabIndex, setActiveBidBondTabIndex] = useState<number>(0);
   const [bidBondNumber, setBidBondNumber] = useState<string>('');
+  const [bidBondType, setBidBondType] = useState<BondType>('');
   const [bidBondBank, setBidBondBank] = useState<string>('');
   const [bidValidityDate, setBidValidityDate] = useState<string>('');
   const [bidBondSource, setBidBondSource] = useState<'manual' | 'opening_sheet'>('manual');
@@ -611,23 +613,27 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           }
         }));
       } else if (Array.isArray(data.bid_bonds) && data.bid_bonds.length > 0) {
-        loadedBidBonds = data.bid_bonds.map((b: any) => ({
-          bidderId: b.bidderId || '',
-          bidderName: b.bidderName || '',
-          bidderAddress: b.bidderAddress || '',
-          bidBondNumber: b.bidBondNumber || b.reference || '',
-          bank: b.bank || b.issuer || '',
-          expiryDate: b.expiryDate ? String(b.expiryDate).slice(0, 10) : '',
-          source: b.source || 'opening-sheet',
-          verification: b.verification || {
-            status: 'pending',
-            remark: ''
-          }
-        }));
+        loadedBidBonds = data.bid_bonds.map((b: any) => {
+          const resolved = resolveBondTypeAndBank(b.bondType, b.bank || b.issuer || '');
+          return {
+            bidderId: b.bidderId || '',
+            bidderName: b.bidderName || '',
+            bidderAddress: b.bidderAddress || '',
+            bidBondNumber: b.bidBondNumber || b.reference || '',
+            bondType: resolved.bondType,
+            bank: resolved.bondType === 'piv' ? '' : resolved.bank,
+            expiryDate: b.expiryDate ? String(b.expiryDate).slice(0, 10) : '',
+            source: b.source || 'opening-sheet',
+            verification: b.verification || {
+              status: 'pending',
+              remark: ''
+            }
+          };
+        });
       } else if (parsedBidders.length > 0) {
         // Fallback: populate from opening sheet bidders
         const legacyNum = data.bidBondNumber || data.bid_bond_number || '';
-        const legacyBank = data.bidBondBank || data.bid_bond_bank || '';
+        const legacyResolved = resolveBondTypeAndBank(data.bidBondType || data.bid_bond_type, data.bidBondBank || data.bid_bond_bank || '');
         const legacyExp = data.bidValidityDate || data.bidValidityPeriod || data.bid_validity_period;
 
         loadedBidBonds = parsedBidders.map((pb: SheetBidder, idx: number) => ({
@@ -635,7 +641,8 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           bidderName: pb.name || `Bidder ${idx + 1}`,
           bidderAddress: pb.address || '',
           bidBondNumber: idx === 0 ? legacyNum : '',
-          bank: idx === 0 ? legacyBank : '',
+          bondType: idx === 0 ? legacyResolved.bondType : '',
+          bank: idx === 0 && legacyResolved.bondType !== 'piv' ? legacyResolved.bank : '',
           expiryDate: idx === 0 && legacyExp ? String(legacyExp).slice(0, 10) : '',
           source: 'opening-sheet',
           verification: {
@@ -646,8 +653,10 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       }
       setBidBonds(loadedBidBonds);
 
+      const topResolved = resolveBondTypeAndBank(data.bidBondType || data.bid_bond_type, data.bidBondBank || data.bid_bond_bank || '');
       setBidBondNumber(data.bidBondNumber || data.bid_bond_number || '');
-      setBidBondBank(data.bidBondBank || data.bid_bond_bank || '');
+      setBidBondType(topResolved.bondType);
+      setBidBondBank(topResolved.bondType === 'piv' ? '' : topResolved.bank);
       const valDate = data.bidValidityDate || data.bidValidityPeriod || data.bid_validity_period;
       setBidValidityDate(valDate ? String(valDate).slice(0, 10) : '');
       setBidBondSource(data.bidBondSource === 'opening_sheet' ? 'opening_sheet' : 'manual');
@@ -928,12 +937,15 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
 
           if (existing) {
             const edits = (existing as any).manualEdits || {};
+            const nextBondType = edits.bondType ? (existing.bondType || '') : mapped.bondType;
+            const nextBank = nextBondType === 'piv' ? '' : (edits.bank ? existing.bank : mapped.bank);
             return {
               ...existing,
               bidderName: edits.bidderName ? existing.bidderName : mapped.bidderName,
               bidderAddress: edits.bidderAddress ? existing.bidderAddress : mapped.bidderAddress,
               bidBondNumber: edits.bidBondNumber ? existing.bidBondNumber : mapped.bidBondNumber,
-              bank: edits.bank ? existing.bank : mapped.bank,
+              bondType: nextBondType,
+              bank: nextBank,
               expiryDate: edits.expiryDate ? existing.expiryDate : mapped.expiryDate,
               source: 'opening-sheet',
               removedFromSheet: false
@@ -945,7 +957,8 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
             bidderName: mapped.bidderName,
             bidderAddress: mapped.bidderAddress,
             bidBondNumber: mapped.bidBondNumber,
-            bank: mapped.bank,
+            bondType: mapped.bondType,
+            bank: mapped.bondType === 'piv' ? '' : mapped.bank,
             expiryDate: mapped.expiryDate,
             source: 'opening-sheet',
             verification: {
@@ -961,7 +974,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           if (!seenIds.has(bId)) {
             const hasManual =
               Boolean((bond as any).manualEdits && Object.values((bond as any).manualEdits).some(Boolean)) ||
-              Boolean(bond.bidBondNumber || bond.bank || bond.expiryDate);
+              Boolean(bond.bidBondNumber || bond.bondType || bond.bank || bond.expiryDate);
             if (hasManual) {
               removedWithData.push({ ...bond, removedFromSheet: true } as BidBondItem);
             }
@@ -1047,6 +1060,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       bidBonds: (bidBonds || []).map(b => ({
         bidderId: b.bidderId || '',
         num: b.bidBondNumber || '',
+        bondType: b.bondType || '',
         bank: b.bank || '',
         exp: b.expiryDate || ''
       }))
@@ -1297,8 +1311,16 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         newErrors[`bidBonds[${idx}].bidBondNumber`] = 'Bid Bond Number is required';
         hasBidderError = true;
       }
-      if (!bond.bank || !bond.bank.trim()) {
-        newErrors[`bidBonds[${idx}].bank`] = 'Bank is required';
+      const resolvedBond = resolveBondTypeAndBank(bond.bondType, bond.bank);
+      if (resolvedBond.bondType === 'bank' || resolvedBond.bondType === 'cheque') {
+        if (!resolvedBond.bank) {
+          newErrors[`bidBonds[${idx}].bank`] = 'Select the bank';
+          hasBidderError = true;
+        }
+      } else if (resolvedBond.bondType === 'piv') {
+        // PIV does not require a bank
+      } else if (!resolvedBond.bank) {
+        newErrors[`bidBonds[${idx}].bank`] = 'Select the bank';
         hasBidderError = true;
       }
       if (!bond.expiryDate) {
@@ -1400,9 +1422,20 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         member2: { ...member2, unit: member2.unit || '' },
         member3: { ...member3, unit: member3.unit || '' }
       },
-      bidBonds: bidBonds.map(({ branch: _omitBranch, ...rest }) => rest),
+      bidBonds: bidBonds.map(({ branch: _omitBranch, ...rest }) => {
+        const normType = rest.bondType || '';
+        return {
+          ...rest,
+          bondType: normType,
+          bank: normType === 'piv' || !normType ? '' : (rest.bank || '')
+        };
+      }),
       bidBondNumber: bidBonds[0]?.bidBondNumber ? bidBonds[0].bidBondNumber.trim() : (bidBondNumber ? bidBondNumber.trim() : ''),
-      bidBondBank: bidBonds[0]?.bank ? bidBonds[0].bank.trim() : (bidBondBank ? bidBondBank.trim() : ''),
+      bidBondType: bidBonds[0]?.bondType !== undefined ? (bidBonds[0].bondType || '') : bidBondType,
+      bidBondBank:
+        (bidBonds[0]?.bondType || bidBondType) === 'piv'
+          ? ''
+          : (bidBonds[0]?.bank ? bidBonds[0].bank.trim() : (bidBondBank ? bidBondBank.trim() : '')),
       bidValidityDate: bidBonds[0]?.expiryDate || bidValidityDate || null,
       bidValidityPeriod: bidBonds[0]?.expiryDate || bidValidityDate || null,
       bidBondSource,

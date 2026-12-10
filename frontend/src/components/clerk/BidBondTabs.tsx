@@ -15,7 +15,8 @@ import {
 import { Input } from '../ui/Input';
 import { DatePicker } from '../ui/DatePicker';
 import { Button } from '../ui/Button';
-import { BankSelect } from './BankSelect';
+import { BondTypeSelect } from '../common/BondTypeSelect';
+import { formatBondTypeDisplay, resolveBondTypeAndBank } from '../../utils/bidSecurity';
 import { BidBondItem, generateManualBidderId } from '../../types/bidBond';
 
 export interface BidBondTabsProps {
@@ -81,6 +82,7 @@ export function BidBondTabs({
       bidderName: `Bidder ${bidBonds.length + 1}`,
       bidderAddress: '',
       bidBondNumber: '',
+      bondType: '',
       bank: '',
       expiryDate: '',
       source: 'manual',
@@ -101,7 +103,7 @@ export function BidBondTabs({
     if (!target) return;
     if (target.source !== 'manual') return;
 
-    const hasData = target.bidBondNumber || target.bank || target.expiryDate || target.bidderAddress;
+    const hasData = target.bidBondNumber || target.bondType || target.bank || target.expiryDate || target.bidderAddress;
     if (hasData) {
       const ok = window.confirm(`Remove manual bidder "${target.bidderName || `Bidder ${index + 1}`}" and its bid bond details?`);
       if (!ok) return;
@@ -122,6 +124,20 @@ export function BidBondTabs({
       return {
         ...bond,
         [field]: value
+      };
+    });
+    if (onChange) onChange(updated);
+  };
+
+  // Combined bondType + bank update for active bidder
+  const handleBondTypeBankChange = (nextBondType: BidBondItem['bondType'], nextBank: string) => {
+    if (readOnly || !currentBond) return;
+    const updated = bidBonds.map((bond, idx) => {
+      if (idx !== activeTab) return bond;
+      return {
+        ...bond,
+        bondType: nextBondType,
+        bank: nextBondType === 'piv' || !nextBondType ? '' : nextBank
       };
     });
     if (onChange) onChange(updated);
@@ -385,14 +401,26 @@ export function BidBondTabs({
                 )}
               </div>
 
-              <BankSelect
-                label="Bank"
-                name={`bank_${activeTab}`}
-                value={currentBond.bank || ''}
-                onChange={(val) => handleFieldChange('bank', val)}
-                disabled={readOnly}
-                error={errors[`bidBonds[${activeTab}].bank`]}
-              />
+              {readOnly ? (
+                <Input
+                  label="Bank / PIV / Cheque"
+                  name={`bank_${activeTab}`}
+                  value={formatBondTypeDisplay(currentBond.bondType, currentBond.bank) || '—'}
+                  disabled
+                />
+              ) : (
+                <BondTypeSelect
+                  label="Bank / PIV / Cheque"
+                  namePrefix={`bidBond_${activeTab}`}
+                  bondType={currentBond.bondType ?? ''}
+                  bank={currentBond.bank || ''}
+                  onChange={({ bondType: nextType, bank: nextBank }) =>
+                    handleBondTypeBankChange(nextType, nextBank)
+                  }
+                  disabled={readOnly}
+                  error={errors[`bidBonds[${activeTab}].bank`] || errors[`bidBonds[${activeTab}].bondType`]}
+                />
+              )}
 
               <DatePicker
                 label="Bid Bond Expired on"
@@ -403,7 +431,10 @@ export function BidBondTabs({
                 error={errors[`bidBonds[${activeTab}].expiryDate`]}
               />
 
-              {readOnly && showLegacyBranch && Boolean(currentBond.branch && currentBond.branch.trim()) && (
+              {readOnly &&
+                showLegacyBranch &&
+                resolveBondTypeAndBank(currentBond.bondType, currentBond.bank).bondType !== 'piv' &&
+                Boolean(currentBond.branch && currentBond.branch.trim()) && (
                 <Input
                   label="Branch"
                   name={`branch_${activeTab}`}

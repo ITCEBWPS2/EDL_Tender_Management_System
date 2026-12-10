@@ -13,6 +13,8 @@ const {
   UnderlineType,
   BorderStyle,
   formatDotDate,
+  formatDocxDateTime,
+  resolveBidderBankPivDisplay,
   formatTenderNumberForSheet
 } = require('./shared');
 const { VerticalAlign, HeightRule } = require('docx');
@@ -145,9 +147,10 @@ function buildJanitorialHeaderParagraphs(data, isFirstPage, pageIdx, totalPages)
     );
 
     const formattedTenderNo = formatTenderNumberForSheet(data.tenderNumber);
-    const openingDateStr = formatDotDate(data.openingDate);
-    const openingTimeStr = (data.openingTime || '10.00A.M.').trim();
-    const dateTimeVal = openingDateStr ? `${openingTimeStr}          ${openingDateStr}` : openingTimeStr;
+    const dateTimeVal = formatDocxDateTime(data, {
+      defaultTime: '10.00A.M.',
+      timePlaceholder: '10.00A.M.'
+    });
     const tenderDesc = (data.sheetDescription !== undefined && data.sheetDescription !== null)
         ? String(data.sheetDescription).trim()
         : String(data.defaultSheetDescription || data.tenderDescription || '').trim();
@@ -343,7 +346,7 @@ function buildJanitorialTable(pageBidders, locList, bidSecurityAmt, totalLabel) 
 
     const bidderName = bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || '';
     const dupVal = bidder?.duplicateReceived || bidder?.duplicate || '';
-    const bankPiv = bidder?.bankPiv || '';
+    const bankPiv = resolveBidderBankPivDisplay(bidder, true);
     const bondNo = bidder?.bondNo || '';
     const expiry = bidder?.bidBondExpiredDate || bidder?.bidBondExpiredOn || '';
     const remarks = bidder?.remarks || bidder?.remaks || '';

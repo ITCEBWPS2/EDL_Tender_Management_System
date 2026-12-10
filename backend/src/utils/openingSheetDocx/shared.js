@@ -11,8 +11,36 @@ const {
   PageOrientation
 } = require('docx');
 const { formatDotDate, formatTenderNumberForSheet } = require('../openingSheetPdfGenerator');
+const { formatOpeningDateTime, resolveOpeningDateTimeParts } = require('../../config/openingSheetConfig');
+const { resolveBidderBankPivDisplay, formatBondTypeDisplay, isBidderPiv } = require('../bondTypeHelper');
 
 const PRINTABLE_WIDTH_DXA = 15138;
+const PRINTABLE_HEIGHT_DXA = 10546; // 11906 - (680 * 2) top/bottom margins
+
+function estimateWrappedLines(text, charsPerLine = 88) {
+  const safe = String(text || '').trim();
+  if (!safe) return 1;
+  return safe.split(/\r?\n/).reduce((sum, part) => sum + Math.max(1, Math.ceil(part.length / charsPerLine)), 0);
+}
+
+function computeDocxDynamicRowHeightDxa({
+  printableHeightDxa = PRINTABLE_HEIGHT_DXA,
+  titleAndTopDxa = 1500,
+  tableHeaderDxa = 800,
+  footerDxa = 1800,
+  gapDxa = 360,
+  rowCount = 5,
+  minRowDxa = 760,
+  maxRowDxa = 1580
+} = {}) {
+  const avail = printableHeightDxa - titleAndTopDxa - tableHeaderDxa - footerDxa - gapDxa;
+  const count = Math.max(1, rowCount);
+  const raw = Math.floor(avail / count);
+  if (avail >= minRowDxa * count) {
+    return Math.min(maxRowDxa, Math.max(minRowDxa, raw));
+  }
+  return Math.min(maxRowDxa, Math.max(420, raw));
+}
 const thinBorder = { style: BorderStyle.SINGLE, size: 4, color: '000000' };
 const allBorders = { top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder };
 const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
@@ -48,6 +76,7 @@ function textCell(text, opts = {}) {
   const size = opts.size || 16;
   const paragraph = new Paragraph({
     alignment: opts.alignment,
+    keepNext: !!opts.keepNext,
     spacing: opts.spacing || { before: 40, after: 40 },
     children: [
       new TextRun({
@@ -82,6 +111,19 @@ function textCell(text, opts = {}) {
   return new TableCell(cellConfig);
 }
 
+function formatDocxDateTime(data = {}, opts = {}) {
+  const openingDateStr = data.openingDateFormatted || formatDotDate(data.openingDate);
+  return formatOpeningDateTime({
+    date: openingDateStr,
+    time: data.openingTime,
+    defaultTime: opts.defaultTime !== undefined ? opts.defaultTime : '10.00 A.M.',
+    separator: opts.separator,
+    spacer: opts.spacer !== undefined ? opts.spacer : '    ',
+    datePlaceholder: opts.datePlaceholder || '',
+    timePlaceholder: opts.timePlaceholder !== undefined ? opts.timePlaceholder : (opts.defaultTime || '10.00 A.M.')
+  });
+}
+
 function buildTopBlock(data, opts = {}) {
   const fontName = 'Times New Roman';
   const labelWidth = opts.labelWidth || 3800;
@@ -89,22 +131,29 @@ function buildTopBlock(data, opts = {}) {
   const valWidth = opts.valWidth || 10938;
 
   const formattedTenderNo = formatTenderNumberForSheet(data.tenderNumber);
-  const openingDateStr = formatDotDate(data.openingDate);
-  const openingTimeStr = (data.openingTime || '10.00A.M.').trim();
-  const dateTimeVal = openingDateStr ? `${openingTimeStr}   ${openingDateStr}` : openingTimeStr;
+  const dateTimeVal = formatDocxDateTime(data, {
+    separator: opts.dateTimeSeparator,
+    defaultTime: opts.defaultTime !== undefined ? opts.defaultTime : '10.00A.M.',
+    datePlaceholder: opts.datePlaceholder,
+    timePlaceholder: opts.timePlaceholder
+  });
   const tenderDesc = (data.sheetDescription || data.tenderDescription || '').trim();
+  const isLongDesc = tenderDesc.length > 180;
+  const descSize = tenderDesc.length > 260 ? 18 : 20;
+  const rowSpacing = isLongDesc ? { before: 15, after: 15 } : { before: 30, after: 30 };
 
   const rowsData = [
-    { label: opts.tenderNumLabel || 'TENDER NUMBER', val: formattedTenderNo, bold: !!opts.boldValues },
-    { label: opts.descLabel || 'DISCRIPTION OF THE TENDER', val: tenderDesc, bold: true },
-    { label: opts.dateLabel || 'DATE & TIME OF THE OPENING', val: dateTimeVal, bold: !!opts.boldValues }
+    { label: opts.tenderNumLabel || 'TENDER NUMBER', val: formattedTenderNo, bold: !!opts.boldValues, size: 20 },
+    { label: opts.descLabel || 'DISCRIPTION OF THE TENDER', val: tenderDesc, bold: true, size: descSize },
+    { label: opts.dateLabel || 'DATE & TIME OF THE OPENING', val: dateTimeVal, bold: !!opts.boldValues, size: 20 }
   ];
 
   const tableRows = rowsData.map(r => new TableRow({
+    cantSplit: true,
     children: [
-      textCell(r.label, { width: labelWidth, borders: noneBorders, bold: true, size: 20, font: fontName, spacing: { before: 30, after: 30 } }),
-      textCell(':', { width: colonWidth, borders: noneBorders, bold: true, size: 20, font: fontName, alignment: AlignmentType.CENTER, spacing: { before: 30, after: 30 } }),
-      textCell(r.val, { width: valWidth, borders: noneBorders, bold: r.bold, size: 20, font: fontName, spacing: { before: 30, after: 30 } })
+      textCell(r.label, { width: labelWidth, borders: noneBorders, bold: true, size: 20, font: fontName, spacing: rowSpacing }),
+      textCell(':', { width: colonWidth, borders: noneBorders, bold: true, size: 20, font: fontName, alignment: AlignmentType.CENTER, spacing: rowSpacing }),
+      textCell(r.val, { width: valWidth, borders: noneBorders, bold: r.bold, size: r.size, font: fontName, spacing: rowSpacing })
     ]
   }));
 
@@ -125,13 +174,15 @@ function buildOfficialsAndReceipt(data) {
       ];
 
   const nameMargins = { left: 113, right: 60 }; // ~2mm left indent
+  const officialSpacing = { before: 20, after: 20 };
   const bocOfficialRows = [
     new TableRow({
+      cantSplit: true,
       children: [
-        textCell('', { width: 500, borders: noneBorders }),
-        textCell('NAME', { width: 3600, borders: noneBorders, bold: true, size: 18, font: fontName, alignment: AlignmentType.LEFT, margins: nameMargins }),
-        textCell('DESIGNATION', { width: 2400, borders: noneBorders, bold: true, size: 18, font: fontName }),
-        textCell('SIGNATURE', { width: 2700, borders: noneBorders, bold: true, size: 18, font: fontName })
+        textCell('', { width: 500, borders: noneBorders, spacing: officialSpacing }),
+        textCell('NAME', { width: 3600, borders: noneBorders, bold: true, size: 18, font: fontName, alignment: AlignmentType.LEFT, margins: nameMargins, spacing: officialSpacing, keepNext: true }),
+        textCell('DESIGNATION', { width: 2400, borders: noneBorders, bold: true, size: 18, font: fontName, spacing: officialSpacing, keepNext: true }),
+        textCell('SIGNATURE', { width: 2700, borders: noneBorders, bold: true, size: 18, font: fontName, spacing: officialSpacing, keepNext: true })
       ]
     })
   ];
@@ -139,24 +190,27 @@ function buildOfficialsAndReceipt(data) {
   committee.slice(0, 5).forEach((member, idx) => {
     bocOfficialRows.push(
       new TableRow({
+        cantSplit: true,
         children: [
-          textCell(`${idx + 1}`, { width: 500, borders: noneBorders, bold: true, size: 18, font: fontName }),
-          textCell(member.name || '', { width: 3600, borders: noneBorders, bold: true, size: 18, font: fontName, alignment: AlignmentType.LEFT, margins: nameMargins }),
-          textCell(member.designation || '', { width: 2400, borders: noneBorders, bold: true, size: 18, font: fontName }),
-          textCell('..........................', { width: 2700, borders: noneBorders, size: 18, font: fontName })
+          textCell(`${idx + 1}`, { width: 500, borders: noneBorders, bold: true, size: 18, font: fontName, spacing: officialSpacing }),
+          textCell(member.name || '', { width: 3600, borders: noneBorders, bold: true, size: 18, font: fontName, alignment: AlignmentType.LEFT, margins: nameMargins, spacing: officialSpacing }),
+          textCell(member.designation || '', { width: 2400, borders: noneBorders, bold: true, size: 18, font: fontName, spacing: officialSpacing }),
+          textCell('..........................', { width: 2700, borders: noneBorders, size: 18, font: fontName, spacing: officialSpacing })
         ]
       })
     );
   });
 
   const bottomSectionRow = new TableRow({
+    cantSplit: true,
     children: [
       new TableCell({
         width: { size: 9200, type: WidthType.DXA },
         borders: noneBorders,
         children: [
           new Paragraph({
-            spacing: { before: 30, after: 60 },
+            keepNext: true,
+            spacing: { before: 20, after: 40 },
             children: [
               new TextRun({
                 text: 'BOC OFFICIALS',
@@ -178,19 +232,22 @@ function buildOfficialsAndReceipt(data) {
         borders: noneBorders,
         children: [
           new Paragraph({
-            spacing: { before: 30, after: 30 },
+            keepNext: true,
+            spacing: { before: 20, after: 20 },
             children: [new TextRun({ text: 'Received ................originals & duplicates of the above tender.', bold: true, font: fontName, size: 18 })]
           }),
           new Paragraph({
-            spacing: { before: 30, after: 30 },
+            keepNext: true,
+            spacing: { before: 20, after: 20 },
             children: [new TextRun({ text: 'Name        :..............................', bold: true, font: fontName, size: 18 })]
           }),
           new Paragraph({
-            spacing: { before: 30, after: 30 },
+            keepNext: true,
+            spacing: { before: 20, after: 20 },
             children: [new TextRun({ text: 'Designation :..............................', bold: true, font: fontName, size: 18 })]
           }),
           new Paragraph({
-            spacing: { before: 30, after: 30 },
+            spacing: { before: 20, after: 20 },
             children: [new TextRun({ text: 'Signature   :..............................', bold: true, font: fontName, size: 18 })]
           })
         ]
@@ -222,12 +279,21 @@ function buildFooter(text = 'WPSII') {
 
 module.exports = {
   PRINTABLE_WIDTH_DXA,
+  PRINTABLE_HEIGHT_DXA,
+  estimateWrappedLines,
+  computeDocxDynamicRowHeightDxa,
   thinBorder,
   allBorders,
   noBorder,
   noneBorders,
   getA4LandscapeSectionProperties,
   textCell,
+  formatDocxDateTime,
+  resolveOpeningDateTimeParts,
+  formatOpeningDateTime,
+  resolveBidderBankPivDisplay,
+  formatBondTypeDisplay,
+  isBidderPiv,
   buildTopBlock,
   buildOfficialsAndReceipt,
   buildFooter,

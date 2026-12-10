@@ -4,8 +4,84 @@ const path = require('path');
 const {
   BOLTS_NUTS_COL_PCT: BOLTS_COL_PCT,
   computeBoltsRowFinancials,
-  DEFAULT_BOLTS_NUTS_ITEMS
+  DEFAULT_BOLTS_NUTS_ITEMS,
+  HEADER_CONFIG,
+  resolveOpeningDateTimeParts,
+  formatOpeningDateTime
 } = require('../config/openingSheetConfig');
+const {
+  resolveBidderBankPivDisplay,
+  formatBondTypeDisplay,
+  isBidderPiv
+} = require('./bondTypeHelper');
+
+/**
+ * Shared PDF renderer for the Opening Sheet "Date & Time of the Opening" value area.
+ * Draws date first then time (or reversed if HEADER_CONFIG.dateTimeOrder === 'time-date'),
+ * left-aligned right after the colon with a fixed ~7mm (20pt) gap, or using a custom separator.
+ */
+function drawOpeningDateTimePdf(doc, valueX, curY, opts = {}) {
+  const parts = resolveOpeningDateTimeParts({
+    date: opts.date,
+    time: opts.time,
+    defaultTime: opts.defaultTime,
+    datePlaceholder: opts.datePlaceholder,
+    timePlaceholder: opts.timePlaceholder,
+    order: opts.order || HEADER_CONFIG.dateTimeOrder
+  });
+  if (!parts.first) return;
+  if (!parts.hasBoth) {
+    doc.text(parts.first, valueX, curY, { lineBreak: false });
+    return;
+  }
+  if (opts.separator !== undefined && opts.separator !== null) {
+    doc.text(`${parts.first}${opts.separator}${parts.second}`, valueX, curY, { lineBreak: false });
+    return;
+  }
+  const gapPt = opts.gapPt !== undefined ? opts.gapPt : HEADER_CONFIG.dateTimeGapPt;
+  const firstW = doc.widthOfString(parts.first);
+  doc.text(parts.first, valueX, curY, { lineBreak: false });
+  doc.text(parts.second, valueX + firstW + gapPt, curY, { lineBreak: false });
+}
+
+function drawCompactDescriptionPdf(doc, text, x, y, width, {
+  fontBold = 'Times-Bold',
+  baseSize = 10.5,
+  minSize = 9,
+  lineGap = 1
+} = {}) {
+  const safeText = String(text || '');
+  let size = baseSize;
+  doc.font(fontBold).fontSize(size);
+  let h = doc.heightOfString(safeText || 'X', { width, lineGap });
+  while (size > minSize && h > size * 1.25 * 3.15) {
+    size = Math.max(minSize, size - 0.5);
+    doc.fontSize(size);
+    h = doc.heightOfString(safeText || 'X', { width, lineGap });
+  }
+  if (safeText) {
+    doc.text(safeText, x, y, { width, lineGap });
+  }
+  return Math.max(size + 3, h + 3);
+}
+
+function computeDynamicPdfRowHeight({
+  pageHeight,
+  marginTopBottom,
+  curY,
+  footerHeight,
+  rowCount,
+  minRowH,
+  maxRowH,
+  gapPt = 10
+}) {
+  const avail = pageHeight - marginTopBottom - curY - footerHeight - gapPt;
+  const raw = avail / Math.max(1, rowCount);
+  if (avail >= minRowH * Math.max(1, rowCount)) {
+    return Math.min(maxRowH, Math.max(minRowH, raw));
+  }
+  return Math.min(maxRowH, Math.max(20, raw));
+}
 const {
   CANTEEN_COL_PCT,
   CANTEEN_MASTER_ITEMS,
@@ -137,10 +213,10 @@ function renderCanteenServicesPdf(doc, data, metrics) {
       doc.text(':', colonX, curY);
       let lineHeightUsed = 12;
       if (opts.dateAndTime) {
-        doc.text(opts.dateStr || '', valX, curY);
-        if (opts.timeStr) {
-          doc.text(opts.timeStr, valX + 110, curY);
-        }
+        drawOpeningDateTimePdf(doc, valX, curY, {
+          date: opts.dateStr || '',
+          time: opts.timeStr || ''
+        });
       } else if (val) {
         doc.font(opts.boldValue ? sBold : sRegular).fontSize(8.2);
         const maxValW = rightEdge - valX - 10;
@@ -350,7 +426,7 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
   const headingText = data.companyHeading || 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED';
   const descText = data.sheetDescription || data.tenderDescription || '';
   const openingDateStr = data.openingDateFormatted || (data.openingDate ? formatDotDate(data.openingDate) : '');
-  const openingTimeStr = data.openingTime || '10.00 A.M.';
+  const openingTimeVal = data.openingTime;
 
   const colWidths = IT_COL_PCT.map((p) => (p / 100) * contentWidth);
   const colXs = [];
@@ -407,16 +483,27 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
     };
 
     drawMeta('TENDER NUMBER', data.tenderNumber || '');
-    drawMeta('DISCRIPTION OF THE TENDER', descText);
+
+    doc.fontSize(10.5).font(fontRegular);
+    doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: labelW });
+    doc.text(':', colonX, curY);
+    curY += drawCompactDescriptionPdf(doc, descText, valX, curY, valW, {
+      fontBold,
+      baseSize: 10.5,
+      minSize: 9,
+      lineGap: 1
+    });
 
     doc.fontSize(10.5).font(fontRegular);
     doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: labelW });
     doc.text(':', colonX, curY);
     doc.font(fontBold);
-    doc.text(openingTimeStr, valX, curY);
-    if (openingDateStr) {
-      doc.text(openingDateStr, marginLeftRight + contentWidth - 140, curY, { width: 130, align: 'right' });
-    }
+    drawOpeningDateTimePdf(doc, valX, curY, {
+      date: openingDateStr,
+      time: openingTimeVal,
+      defaultTime: '10.00 A.M.',
+      timePlaceholder: '10.00 A.M.'
+    });
     curY += 18;
 
     const headerH = 40;
@@ -435,9 +522,25 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
 
     curY += headerH;
 
-    const footerReserve = 78;
-    const availBodyH = pageHeight - marginTopBottom - curY - footerReserve;
-    const rowH = Math.max(48, Math.min(82, availBodyH / rowsPerPage));
+    const committee = Array.isArray(data.committee) && data.committee.length > 0
+      ? data.committee
+      : [
+          { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
+          { name: 'Mrs.D.H.G.A.Ariyadasa', designation: 'AA (Exp.)' },
+          { name: 'Mrs.T.A.T.E.Preathilaka', designation: 'Pro. Clerk 1' }
+        ];
+    const committeeRows = committee.slice(0, 5);
+    const footerReserve = Math.max(82, 32 + committeeRows.length * 14 + 8);
+    const rowH = computeDynamicPdfRowHeight({
+      pageHeight,
+      marginTopBottom,
+      curY,
+      footerHeight: footerReserve,
+      rowCount: rowsPerPage,
+      minRowH: 38,
+      maxRowH: 82,
+      gapPt: 8
+    });
 
     for (let r = 0; r < rowsPerPage; r++) {
       const bData = bidders[pageIdx * rowsPerPage + r] || null;
@@ -499,8 +602,8 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
 
     const bocHeaderY = curY + 14;
     const colNameX = marginLeftRight + 18;
-    const colDesigX = marginLeftRight + contentWidth * 0.28;
-    const colSigX = marginLeftRight + contentWidth * 0.43;
+    const colDesigX = marginLeftRight + contentWidth * 0.25;
+    const colSigX = marginLeftRight + contentWidth * 0.39;
 
     doc.fontSize(9.5).font(fontBold);
     doc.text('NAME', colNameX, bocHeaderY);
@@ -508,23 +611,29 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
     doc.text('SIGNATURE', colSigX, bocHeaderY);
 
     let officialY = bocHeaderY + 14;
-    const committee = Array.isArray(data.committee) && data.committee.length > 0
-      ? data.committee
-      : [
-          { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
-          { name: 'Mrs.D.H.G.A.Ariyadasa', designation: 'AA (Exp.)' },
-          { name: 'Mrs.T.A.T.E.Preathilaka', designation: 'Pro. Clerk 1' }
-        ];
-
-    committee.slice(0, 5).forEach((member, idx) => {
+    committeeRows.forEach((member, idx) => {
       doc.fontSize(9).font(fontBold);
       doc.text(`${idx + 1}`, marginLeftRight, officialY);
       doc.text(member.name || '', colNameX, officialY, { width: colDesigX - colNameX - 6 });
       doc.text(member.designation || '', colDesigX, officialY, { width: colSigX - colDesigX - 6 });
       doc.font(fontRegular);
-      doc.text('..............................', colSigX, officialY);
+      doc.text('......................', colSigX, officialY);
       officialY += 14;
     });
+
+    // Receipt block on right side of footer
+    const receiptX = marginLeftRight + contentWidth * 0.58;
+    let rY = curY;
+    doc.fontSize(9).font(fontBold);
+    doc.text('Received.............Originals &.............Duplicates of the above Tender.', receiptX, rY, {
+      width: contentWidth * 0.42
+    });
+    rY += 16;
+    doc.text('Name        :..............................', receiptX, rY);
+    rY += 14;
+    doc.text('Designation :..............................', receiptX, rY);
+    rY += 14;
+    doc.text('Signature   :..............................', receiptX, rY);
   }
 }
 
@@ -551,8 +660,6 @@ function renderBoltsNutsPdf(doc, data, metrics) {
 
   const descText = data.sheetDescription || data.tenderDescription || '';
   const openingDateStr = data.openingDateFormatted || (data.openingDate ? formatDotDate(data.openingDate) : '');
-  const openingTimeStr = data.openingTime || '10.00am';
-  const dateTimeVal = openingDateStr ? `${openingTimeStr}   ${openingDateStr}` : openingTimeStr;
 
   const drawMetaRow = (label, val) => {
     doc.fontSize(9.5).font(fontRegular);
@@ -565,8 +672,16 @@ function renderBoltsNutsPdf(doc, data, metrics) {
 
   drawMetaRow('Tender No', data.tenderNumber || '');
   drawMetaRow('Description of the Tender', descText);
-  drawMetaRow('Date & Time of the Opening', dateTimeVal);
-  curY += 4;
+  doc.fontSize(9.5).font(fontRegular);
+  doc.text('Date & Time of the Opening', labelX, curY, { width: labelW });
+  doc.text(':', colonX, curY);
+  drawOpeningDateTimePdf(doc, valX, curY, {
+    date: openingDateStr,
+    time: data.openingTime,
+    defaultTime: '10.00am',
+    timePlaceholder: '10.00am'
+  });
+  curY += 17;
 
   const colWidths = BOLTS_COL_PCT.map((p) => (p / 100) * contentWidth);
   const colXs = [];
@@ -665,7 +780,7 @@ function renderBoltsNutsPdf(doc, data, metrics) {
     drawCenteredCellText(bidderName, colXs[1], blockStartY, colWidths[1], blockH, bodyFontSize, false, 'left');
 
     const trailingVals = [
-      bData?.bankPiv || '',
+      resolveBidderBankPivDisplay(bData, false),
       bData?.bondNo || '',
       bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || bData?.bidBondExpieredOn || '',
       bData?.noOfPages || '',
@@ -830,8 +945,15 @@ function renderBuildingRentalPdf(doc, data, metrics) {
 
   let curY = marginTopBottom + 6;
   const formattedTenderNo = formatTenderNumberForSheet(data.tenderNumber);
-  const openingDateStr = formatDotDate(data.openingDate);
-  const openingDateTimeStr = `${openingDateStr} - ${data.openingTime || '10.00 A.M.'}`;
+  const openingDateStr = data.openingDateFormatted || formatDotDate(data.openingDate);
+  const openingDateTimeStr = formatOpeningDateTime({
+    date: openingDateStr,
+    time: data.openingTime,
+    defaultTime: '10.00 A.M.',
+    separator: ' - ',
+    datePlaceholder: '[Date]',
+    timePlaceholder: '10.00 A.M.'
+  });
 
   const topFields = [
     { label: 'Name of the Tender', val: data.sheetDescription || data.tenderDescription || '' },
@@ -1036,8 +1158,7 @@ function renderVehicleHiringPdf(doc, data, metrics) {
   const valueWidth = contentWidth - (valueX - labelX);
 
   const formattedTenderNo = data.tenderNumber || '';
-  const openingDateStr = formatDotDate(data.openingDate);
-  const openingTimeStr = data.openingTime || '10.00A.M.';
+  const openingDateStr = data.openingDateFormatted || formatDotDate(data.openingDate);
 
   // Line 1: TENDER NUMBER
   doc.fontSize(10).font(fontRegular);
@@ -1051,19 +1172,25 @@ function renderVehicleHiringPdf(doc, data, metrics) {
   doc.fontSize(10).font(fontRegular);
   doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: colonX - labelX - 5 });
   doc.text(':', colonX, curY);
-  doc.font(fontBold);
   const vhDesc = data.sheetDescription || data.tenderDescription || '';
-  const descHeight = doc.heightOfString(vhDesc, { width: valueWidth, lineGap: 1 });
-  doc.text(vhDesc, valueX, curY, { width: valueWidth, lineGap: 1 });
-  curY += Math.max(descHeight, 13) + 4;
+  curY += drawCompactDescriptionPdf(doc, vhDesc, valueX, curY, valueWidth, {
+    fontBold,
+    baseSize: 10,
+    minSize: 9,
+    lineGap: 1
+  }) + 1;
 
-  // Line 3: DATE & TIME OF THE OPENING : {time}      {date}
+  // Line 3: DATE & TIME OF THE OPENING : {date}   {time}
   doc.fontSize(10).font(fontRegular);
   doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: colonX - labelX - 5 });
   doc.text(':', colonX, curY);
   doc.font(fontBold);
-  doc.text(openingTimeStr, valueX, curY);
-  doc.text(openingDateStr, valueX + 160, curY);
+  drawOpeningDateTimePdf(doc, valueX, curY, {
+    date: openingDateStr,
+    time: data.openingTime,
+    defaultTime: '10.00A.M.',
+    timePlaceholder: '10.00A.M.'
+  });
   curY += 18;
 
   // 3. Bidders Table (15 columns, 2-level header with merged groups)
@@ -1181,8 +1308,10 @@ function renderVehicleHiringPdf(doc, data, metrics) {
         if (Array.isArray(rowData)) {
           cellVal = rowData[c] || '';
         } else if (typeof rowData === 'object') {
-          if (c === 11) {
-            cellVal = rowData.bidSecurity?.type === 'piv' ? '' : (rowData.bidSecurity?.branch || rowData.branch || '');
+          if (c === 10) {
+            cellVal = resolveBidderBankPivDisplay(rowData, false);
+          } else if (c === 11) {
+            cellVal = isBidderPiv(rowData) ? '' : (rowData.bidSecurity?.branch || rowData.branch || '');
           } else {
             const keys = [
               'offerNo', 'bidderNameAddress', 'duplicateReceived', 'capitalCost',
@@ -1331,8 +1460,7 @@ function renderSecurityServicesPdf(doc, data, metrics) {
   const valueWidth = contentWidth - (valueX - labelX);
 
   const formattedTenderNo = data.tenderNumber || '';
-  const openingDateStr = formatDotDate(data.openingDate);
-  const openingTimeStr = data.openingTime || '10.00 A.M.';
+  const openingDateStr = data.openingDateFormatted || formatDotDate(data.openingDate);
 
   // Line 1: TENDER NUMBER
   doc.fontSize(10).font(fontRegular);
@@ -1346,19 +1474,25 @@ function renderSecurityServicesPdf(doc, data, metrics) {
   doc.fontSize(10).font(fontRegular);
   doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: colonX - labelX - 5 });
   doc.text(':', colonX, curY);
-  doc.font(fontBold);
   const vhDesc = data.sheetDescription || data.tenderDescription || '';
-  const descHeight = doc.heightOfString(vhDesc, { width: valueWidth, lineGap: 1 });
-  doc.text(vhDesc, valueX, curY, { width: valueWidth, lineGap: 1 });
-  curY += Math.max(descHeight, 13) + 4;
+  curY += drawCompactDescriptionPdf(doc, vhDesc, valueX, curY, valueWidth, {
+    fontBold,
+    baseSize: 10,
+    minSize: 9,
+    lineGap: 1
+  }) + 1;
 
   // Line 3: DATE & TIME OF THE OPENING
   doc.fontSize(10).font(fontRegular);
   doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: colonX - labelX - 5 });
   doc.text(':', colonX, curY);
   doc.font(fontBold);
-  doc.text(openingTimeStr, valueX, curY);
-  doc.text(openingDateStr, valueX + 160, curY);
+  drawOpeningDateTimePdf(doc, valueX, curY, {
+    date: openingDateStr,
+    time: data.openingTime,
+    defaultTime: '10.00 A.M.',
+    timePlaceholder: '10.00 A.M.'
+  });
   curY += 16;
 
   // 3. 19-Column Table
@@ -1411,8 +1545,22 @@ function renderSecurityServicesPdf(doc, data, metrics) {
   const daysCount = data.security_config?.labels?.daysCount || 366;
   const rowsPerBidder = rowTemplates.length;
 
-  // Height per sub-row so 3 blocks (12 rows) fit cleanly on one A4 Landscape page
-  const rowSubH = rowsPerBidder >= 4 ? 18 : 22;
+  const committee = Array.isArray(data.committee) && data.committee.length > 0
+      ? data.committee
+      : [
+        { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
+        { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)' },
+        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
+      ];
+  const committeeRows = committee.slice(0, 5);
+  const secFooterReserve = Math.max(92, 36 + committeeRows.length * 18 + 12);
+  const blocksPerPageSec = Math.min(3, totalBlocks);
+  const availSecBody = pageHeight - marginTopBottom - (curY + totalHeaderH) - secFooterReserve - 10;
+  const maxSecSubH = rowsPerBidder >= 4 ? 20 : 24;
+  const rawSecSubH = availSecBody / Math.max(1, blocksPerPageSec * rowsPerBidder);
+  const rowSubH = availSecBody >= 14 * blocksPerPageSec * rowsPerBidder
+    ? Math.min(maxSecSubH, Math.max(14, rawSecSubH))
+    : Math.min(maxSecSubH, Math.max(11, rawSecSubH));
   const blockHeight = rowSubH * rowsPerBidder;
 
   function drawSecurityHeader(y) {
@@ -1577,9 +1725,9 @@ function renderSecurityServicesPdf(doc, data, metrics) {
     x = rowStartX + blockTotalMiddleW;
 
     // Cols 13, 14, 15, 16: Vertically merged bid security cells
-    const branchStr = bidderData?.bidSecurity?.type === 'piv' ? '' : (bidderData?.bidSecurity?.branch || bidderData?.branch || '');
+    const branchStr = isBidderPiv(bidderData) ? '' : (bidderData?.bidSecurity?.branch || bidderData?.branch || '');
     // Cols 13, 14, 15: Vertically merged bid security cells
-    drawMergedCell(13, bidderData?.bankPiv || '', 'center');
+    drawMergedCell(13, resolveBidderBankPivDisplay(bidderData, false), 'center');
     drawMergedCell(14, bidderData?.bondNo || '', 'center');
     drawMergedCell(15, bidderData?.bidBondExpiredDate || bidderData?.bidBondExpiredOn || '', 'center');
 
@@ -1592,10 +1740,10 @@ function renderSecurityServicesPdf(doc, data, metrics) {
 
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
   for (let b = 0; b < totalBlocks; b++) {
-    const bottomNeeded = 110;
-    const isNearBottom = curY + blockHeight > pageHeight - marginTopBottom - (b === totalBlocks - 1 ? bottomNeeded : 15);
+    const isLastBlock = b === totalBlocks - 1;
+    const needPageBreak = (b > 0 && b % 3 === 0) || (curY + blockHeight > pageHeight - marginTopBottom - (isLastBlock ? secFooterReserve : 10));
 
-    if (isNearBottom) {
+    if (needPageBreak) {
       doc.addPage();
       curY = marginTopBottom + 6;
       drawSecurityHeader(curY);
@@ -1607,8 +1755,8 @@ function renderSecurityServicesPdf(doc, data, metrics) {
   }
 
   // 4. Bottom Section: BOC OFFICIALS (Left) + Receipt Block (Right)
-  curY += 10;
-  if (curY + 95 > pageHeight - marginTopBottom) {
+  curY += 8;
+  if (curY + secFooterReserve - 8 > pageHeight - marginTopBottom) {
     doc.addPage();
     curY = marginTopBottom + 6;
   }
@@ -1638,21 +1786,14 @@ function renderSecurityServicesPdf(doc, data, metrics) {
   doc.text('SIGNATURE', bocCol4X, bocHeaderY);
 
   let officialRowY = bocHeaderY + 16;
-  const committee = Array.isArray(data.committee) && data.committee.length > 0
-      ? data.committee
-      : [
-        { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
-        { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)' },
-        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
-      ];
 
-  committee.slice(0, 5).forEach((member, idx) => {
+  committeeRows.forEach((member, idx) => {
     doc.fontSize(9).font(fontBold);
     const nameStr = member.name || '';
     const desigStr = member.designation || '';
     const nameH = doc.heightOfString(nameStr, { width: bocCol2W - 10 });
     const desigH = doc.heightOfString(desigStr, { width: bocCol3W - 4 });
-    const rowStep = Math.max(20, nameH + 5, desigH + 5);
+    const rowStep = Math.max(17, nameH + 4, desigH + 4);
 
     doc.text(`${idx + 1}`, bocCol1X, officialRowY);
     doc.text(nameStr, bocCol2X + nameIndent, officialRowY, { width: bocCol2W - 10, align: 'left' });
@@ -1732,8 +1873,7 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
   const valueWidth = contentWidth - (valueX - labelX);
 
   const formattedTenderNo = data.tenderNumber || '';
-  const openingDateStr = formatDotDate(data.openingDate);
-  const openingTimeStr = data.openingTime || '10.00A.M.';
+  const openingDateStr = data.openingDateFormatted || formatDotDate(data.openingDate);
 
   doc.fontSize(10).font(fontRegular);
   doc.text('TENDER NUMBER', labelX, curY, { width: colonX - labelX - 5 });
@@ -1755,8 +1895,12 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
   doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: colonX - labelX - 5 });
   doc.text(':', colonX, curY);
   doc.font(fontBold);
-  const dateTimeStr = openingDateStr ? `${openingTimeStr}   ${openingDateStr}` : openingTimeStr;
-  doc.text(dateTimeStr, valueX, curY);
+  drawOpeningDateTimePdf(doc, valueX, curY, {
+    date: openingDateStr,
+    time: data.openingTime,
+    defaultTime: '10.00A.M.',
+    timePlaceholder: '10.00A.M.'
+  });
   curY += 15;
 
   // 3. 14-Column Table Layout (tuned so header words never split mid-word or overflow)
@@ -2088,7 +2232,7 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
     // Trailing Bid Security & Remarks columns (Cols 10..13, each spans full blockHeight)
     let trailX = col9X + colWidths[9];
     const trailingCols = [
-      { idx: 10, val: bidderData?.bankPiv || '' },
+      { idx: 10, val: resolveBidderBankPivDisplay(bidderData, true) },
       { idx: 11, val: bidderData?.bondNo || '' },
       { idx: 12, val: bidderData?.bidBondExpiredDate || bidderData?.bidBondExpiredOn || '' },
       { idx: 13, val: bidderData?.remarks || bidderData?.remaks || '' }
@@ -2226,8 +2370,7 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
   const valueWidth = contentWidth - (valueX - labelX);
 
   const formattedTenderNo = data.tenderNumber || '';
-  const openingDateStr = formatDotDate(data.openingDate);
-  const openingTimeStr = data.openingTime || '10.00A.M.';
+  const openingDateStr = data.openingDateFormatted || formatDotDate(data.openingDate);
   const tenderDesc = data.sheetDescription || data.tenderDescription || '';
 
   doc.fontSize(10).font(fontRegular);
@@ -2240,17 +2383,23 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
   doc.fontSize(10).font(fontRegular);
   doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: colonX - labelX - 5 });
   doc.text(':', colonX, curY);
-  doc.font(fontBold);
-  const descHeight = doc.heightOfString(tenderDesc, { width: valueWidth, lineGap: 1 });
-  doc.text(tenderDesc, valueX, curY, { width: valueWidth, lineGap: 1 });
-  curY += Math.max(descHeight, 12) + 4;
+  curY += drawCompactDescriptionPdf(doc, tenderDesc, valueX, curY, valueWidth, {
+    fontBold,
+    baseSize: 10,
+    minSize: 9,
+    lineGap: 1
+  }) + 1;
 
   doc.fontSize(10).font(fontRegular);
   doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: colonX - labelX - 5 });
   doc.text(':', colonX, curY);
   doc.font(fontBold);
-  const dateTimeStr = openingDateStr ? `${openingTimeStr}   ${openingDateStr}` : openingTimeStr;
-  doc.text(dateTimeStr, valueX, curY);
+  drawOpeningDateTimePdf(doc, valueX, curY, {
+    date: openingDateStr,
+    time: data.openingTime,
+    defaultTime: data.sheetType === 'circuit_breakers' ? '10.00am' : '10.00A.M.',
+    timePlaceholder: data.sheetType === 'circuit_breakers' ? '10.00am' : '10.00A.M.'
+  });
   curY += 16;
 
   const fixedSum = 36 + 126 + 100 + 40 + 48 + 50 + 44 + 52 + 44 + 44 + 44 + 52;
@@ -2263,7 +2412,9 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
   const headerR2H = 22;
   const totalHeaderH = headerR1H + headerR2H;
 
-  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 2)));
+  const isCb = data.sheetType === 'circuit_breakers';
+  const defaultBlocks = isCb ? 4 : 2;
+  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || defaultBlocks)));
   const rawItems = Array.isArray(data.items) && data.items.length > 0
     ? data.items
     : [
@@ -2276,11 +2427,27 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
   }));
 
   const itemsPerBlock = Math.max(1, itemsList.length);
-
-  let itemRowH = 60;
-  if (totalBlocks * itemsPerBlock > 2) {
-    itemRowH = Math.max(28, 120 / (totalBlocks * itemsPerBlock));
-  }
+  const matCommittee = Array.isArray(data.committee) && data.committee.length > 0
+    ? data.committee
+    : [
+        { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
+        { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)' },
+        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
+      ];
+  const matCommitteeRows = matCommittee.slice(0, 5);
+  const matFooterReserve = Math.max(96, 40 + matCommitteeRows.length * 18 + 16);
+  const blocksPerPageMat = isCb ? 4 : 3;
+  const blocksOnPage1 = Math.min(blocksPerPageMat, totalBlocks);
+  const itemRowH = computeDynamicPdfRowHeight({
+    pageHeight,
+    marginTopBottom,
+    curY: curY + totalHeaderH,
+    footerHeight: matFooterReserve,
+    rowCount: blocksOnPage1 * itemsPerBlock,
+    minRowH: 26,
+    maxRowH: 72,
+    gapPt: 10
+  });
   const blockHeight = itemRowH * itemsPerBlock;
 
   const bidSecurityAmt = data.bidSecurityAmount || '20,000/-';
@@ -2376,8 +2543,8 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
 
     x = bodyXStart + colWidths[2] + colWidths[3] + colWidths[4] + colWidths[5] + colWidths[6] + colWidths[7];
 
-    const matBranch = bidderData?.bidSecurity?.type === 'piv' ? '' : (bidderData?.bidSecurity?.branch || bidderData?.branch || '');
-    drawMergedBlockCell(8, bidderData?.bankPiv || '', 'center');
+    const matBranch = isBidderPiv(bidderData) ? '' : (bidderData?.bidSecurity?.branch || bidderData?.branch || '');
+    drawMergedBlockCell(8, resolveBidderBankPivDisplay(bidderData, false), 'center');
     drawMergedBlockCell(9, matBranch, 'center');
     drawMergedBlockCell(10, bidderData?.bondNo || '', 'center');
     drawMergedBlockCell(11, bidderData?.bidBondExpiredDate || bidderData?.bidBondExpiredOn || bidderData?.bidBondExpieredOn || '', 'center');
@@ -2389,8 +2556,9 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
 
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
   for (let b = 0; b < totalBlocks; b++) {
-    const bottomNeeded = 95;
-    const isNearBottom = curY + blockHeight > pageHeight - marginTopBottom - (b === totalBlocks - 1 ? bottomNeeded : 15);
+    const isLastBlock = b === totalBlocks - 1;
+    const bottomNeeded = isLastBlock ? matFooterReserve : 12;
+    const isNearBottom = curY + blockHeight > pageHeight - marginTopBottom - bottomNeeded;
 
     if (isNearBottom) {
       doc.addPage();
@@ -2403,8 +2571,8 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
     curY += blockHeight;
   }
 
-  curY += 10;
-  if (curY + 95 > pageHeight - marginTopBottom) {
+  curY += 8;
+  if (curY + matFooterReserve - 8 > pageHeight - marginTopBottom) {
     doc.addPage();
     curY = marginTopBottom + 6;
   }
@@ -2434,18 +2602,11 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
   doc.text('SIGNATURE', bocCol4X, bocHeaderY);
 
   let officialRowY = bocHeaderY + 16;
-  const committee = Array.isArray(data.committee) && data.committee.length > 0
-    ? data.committee
-    : [
-        { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
-        { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)' },
-        { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
-      ];
 
-  committee.slice(0, 5).forEach((member, idx) => {
+  matCommitteeRows.forEach((member, idx) => {
     doc.fontSize(9.5).font(fontBold);
     const nameH = doc.heightOfString(member.name || '', { width: bocCol2W - 10 });
-    const rowStep = Math.max(18, nameH + 5);
+    const rowStep = Math.max(17, nameH + 4);
     doc.text(`${idx + 1}`, bocCol1X, officialRowY);
     doc.text(member.name || '', bocCol2X + nameIndent, officialRowY, { width: bocCol2W - 10, align: 'left' });
     doc.text(member.designation || '', bocCol3X, officialRowY, { width: bocCol3W - 4 });
@@ -2468,9 +2629,10 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
   const footerText = data.footerText || 'WPSII';
   if (footerText) {
     doc.fontSize(10).font(fontBold);
-    doc.text(footerText, marginLeftRight, pageHeight - marginTopBottom - 8, {
+    doc.text(footerText, marginLeftRight, pageHeight - marginTopBottom - 14, {
       width: contentWidth,
-      align: 'right'
+      align: 'right',
+      lineBreak: false
     });
   }
 }
@@ -2504,15 +2666,12 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
 
   // 2. Top Block: Aligned colons, exact spelling "DISCRIPTION"
   const formattedTenderNo = formatTenderNumberForSheet(data.tenderNumber);
-  const openingDateStr = formatDotDate(data.openingDate);
-  const openingTimeStr = (data.openingTime || '10.00A.M').replace(/\s+/g, '');
-  const openingDateTimeStr = openingDateStr ? `${openingTimeStr}   ${openingDateStr}` : openingTimeStr;
+  const openingDateStr = data.openingDateFormatted || formatDotDate(data.openingDate);
   const displayDescription = (data.sheetDescription || data.tenderDescription || '').trim();
 
   const topFields = [
     { label: 'TENDER NUMBER', val: formattedTenderNo, isBold: false },
-    { label: 'DISCRIPTION OF THE TENDER', val: displayDescription, isBold: true },
-    { label: 'DATE & TIME OF THE OPENING', val: openingDateTimeStr, isBold: false }
+    { label: 'DISCRIPTION OF THE TENDER', val: displayDescription, isBold: true }
   ];
 
   doc.fontSize(10);
@@ -2522,6 +2681,16 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
     doc.font(field.isBold ? fontBold : fontRegular).text(field.val, valueX, curY, { width: valueWidth });
     curY += 13.5;
   });
+  doc.font(fontBold).text('DATE & TIME OF THE OPENING', labelX, curY);
+  doc.text(':', colonX, curY);
+  doc.font(fontRegular);
+  drawOpeningDateTimePdf(doc, valueX, curY, {
+    date: openingDateStr,
+    time: data.openingTime,
+    defaultTime: '10.00A.M',
+    timePlaceholder: '10.00A.M'
+  });
+  curY += 13.5;
 
   curY += 6;
 
@@ -2696,8 +2865,8 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
       const lotVals = [
         lot.priceExclVat || '',
         lot.priceInclVat || '',
-        lot.bank || '',
-        lot.branch || '',
+        formatBondTypeDisplay(lot.bondType, lot.bank),
+        lot.bondType === 'piv' ? '' : (lot.branch || ''),
         lot.bondNo || '',
         lot.bidBondExpiredOn || ''
       ];
@@ -2864,11 +3033,16 @@ function renderCivilBoqPdf(doc, data, metrics) {
 
   const tenderDesc = openingConfig.buildSheetDescription(data.sheetDescription || data.tenderDescription || '');
   const tenderNo = String(data.tenderNumber || '').trim();
-  const dateStr = formatCivilDotDate(data.openingDate) || '..........';
-  const timeStr = String(data.openingTime || tplConfig.defaultOpeningTime || '10.00am').trim();
-  const dateTimeLine = isNumbered
-    ? `Tender Opening Date & Time : ${dateStr}     ${timeStr}`
-    : `Tender Opening Date & Time : ${dateStr} at ${timeStr}`;
+  const dateStr = formatCivilDotDate(data.openingDate);
+  const civilDateTimeVal = formatOpeningDateTime({
+    date: dateStr,
+    time: data.openingTime,
+    defaultTime: tplConfig.defaultOpeningTime || '10.00am',
+    separator: isNumbered ? '     ' : ' at ',
+    datePlaceholder: '..........',
+    timePlaceholder: tplConfig.defaultOpeningTime || '10.00am'
+  });
+  const dateTimeLine = `Tender Opening Date & Time : ${civilDateTimeVal}`;
 
   const committee = Array.isArray(data.committee) && data.committee.length > 0
     ? data.committee
@@ -3001,7 +3175,9 @@ function renderCivilBoqPdf(doc, data, metrics) {
         pageBidders.forEach(({ bidder }, i) => {
           const bx = marginLeftRight + leftTotalW + i * bidderColW;
           doc.rect(bx, curY, bidderColW, baseRowH).stroke();
-          const val = bidder?.[bm.field] || bidder?.values?.[bm.field] || '';
+          const val = bm.field === 'bidBondBank'
+            ? resolveBidderBankPivDisplay(bidder, true)
+            : (bidder?.[bm.field] || bidder?.values?.[bm.field] || '');
           if (val) {
             doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + Math.max(2, (baseRowH - 8) / 2), { width: bidderColW - 4, align: 'center' });
           }
@@ -3105,17 +3281,25 @@ function renderPolesSupplyPdf(doc, data, metrics) {
   doc.fontSize(10).font(fontRegular);
   doc.text('DISCRIPTION OF THE TENDER', labelX, curY, { width: colonX - labelX - 5 });
   doc.text(':', colonX, curY);
-  doc.font(fontBold);
-  const descHeight = doc.heightOfString(tenderDesc, { width: valueWidth, lineGap: 1 });
-  doc.text(tenderDesc, valueX, curY, { width: valueWidth, lineGap: 1 });
-  curY += Math.max(descHeight, 12) + 4;
+  curY += drawCompactDescriptionPdf(doc, tenderDesc, valueX, curY, valueWidth, {
+    fontBold,
+    baseSize: 10,
+    minSize: 9,
+    lineGap: 1
+  }) + 1;
 
   // Line 3: DATE & TIME OF THE OPENING "dd.mm.yyyy at 10.00am"
   doc.fontSize(10).font(fontRegular);
   doc.text('DATE & TIME OF THE OPENING', labelX, curY, { width: colonX - labelX - 5 });
   doc.text(':', colonX, curY);
   doc.font(fontBold);
-  const dateTimeStr = openingDateStr ? `${openingDateStr} at ${openingTimeStr}` : `at ${openingTimeStr}`;
+  const dateTimeStr = formatOpeningDateTime({
+    date: openingDateStr,
+    time: data.openingTime,
+    defaultTime: '10.00am',
+    separator: ' at ',
+    timePlaceholder: '10.00am'
+  });
   doc.text(dateTimeStr, valueX, curY);
   curY += 16;
 
@@ -3251,16 +3435,17 @@ function renderPolesSupplyPdf(doc, data, metrics) {
     }
 
     // Col 8: Bank/PIV
-    if (bData && bData.bankPiv) {
+    const polesBankPiv = resolveBidderBankPivDisplay(bData, false);
+    if (polesBankPiv) {
       doc.fontSize(7.5).font(fontRegular);
-      doc.text(bData.bankPiv, colX[8], y + (rowHeight / 2) - 5, {
+      doc.text(polesBankPiv, colX[8], y + (rowHeight / 2) - 5, {
         width: colWidths[8],
         align: 'center'
       });
     }
 
     // Col 9: Branch
-    const polesBranch = bData?.bidSecurity?.type === 'piv' ? '' : (bData?.bidSecurity?.branch || bData?.branch || '');
+    const polesBranch = isBidderPiv(bData) ? '' : (bData?.bidSecurity?.branch || bData?.branch || '');
     if (polesBranch) {
       doc.fontSize(7.5).font(fontRegular);
       doc.text(polesBranch, colX[9], y + (rowHeight / 2) - 5, {
@@ -3417,11 +3602,16 @@ function renderCivilBoqPdf(doc, data, metrics) {
 
   const tenderDesc = openingConfig.buildSheetDescription(data.sheetDescription || data.tenderDescription || '');
   const tenderNo = String(data.tenderNumber || '').trim();
-  const dateStr = formatCivilDotDate(data.openingDate) || '..........';
-  const timeStr = String(data.openingTime || tplConfig.defaultOpeningTime || '10.00am').trim();
-  const dateTimeLine = isNumbered
-    ? `Tender Opening Date & Time : ${dateStr}     ${timeStr}`
-    : `Tender Opening Date & Time : ${dateStr} at ${timeStr}`;
+  const dateStr = formatCivilDotDate(data.openingDate);
+  const civilDateTimeVal = formatOpeningDateTime({
+    date: dateStr,
+    time: data.openingTime,
+    defaultTime: tplConfig.defaultOpeningTime || '10.00am',
+    separator: isNumbered ? '     ' : ' at ',
+    datePlaceholder: '..........',
+    timePlaceholder: tplConfig.defaultOpeningTime || '10.00am'
+  });
+  const dateTimeLine = `Tender Opening Date & Time : ${civilDateTimeVal}`;
 
   const committee = Array.isArray(data.committee) && data.committee.length > 0
     ? data.committee
@@ -3554,7 +3744,9 @@ function renderCivilBoqPdf(doc, data, metrics) {
         pageBidders.forEach(({ bidder }, i) => {
           const bx = marginLeftRight + leftTotalW + i * bidderColW;
           doc.rect(bx, curY, bidderColW, baseRowH).stroke();
-          const val = bidder?.[bm.field] || bidder?.values?.[bm.field] || '';
+          const val = bm.field === 'bidBondBank'
+            ? resolveBidderBankPivDisplay(bidder, true)
+            : (bidder?.[bm.field] || bidder?.values?.[bm.field] || '');
           if (val) {
             doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + Math.max(2, (baseRowH - 8) / 2), { width: bidderColW - 4, align: 'center' });
           }

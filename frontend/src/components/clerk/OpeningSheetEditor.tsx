@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { SecuritySheetConfig, createDefaultSecuritySheetConfig, SRI_LANKAN_BANKS } from '../../config/securitySheetConfig';
 import { SecurityTableDesigner } from './SecurityTableDesigner';
 import { SecuritySheetPreview } from './SecuritySheetPreview';
+import { OpeningDateTimeValue } from './OpeningDateTimeValue';
+import { FieldHighlightProvider, useFieldHighlight } from '../../context/FieldHighlightContext';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Download,
@@ -25,8 +27,11 @@ import {
   ArrowDown,
   ZoomIn,
   ZoomOut,
-  Edit2
+  Edit2,
+  AlertTriangle
 } from 'lucide-react';
+import { MeasuredSheetPage } from './MeasuredSheetPage';
+import { SHEET_LAYOUT } from '../../config/sheetLayout';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { DatePicker } from '../../components/ui/DatePicker';
@@ -40,10 +45,11 @@ import {
 import { AmountInput } from '../common/AmountInput';
 import { YesNoSelect } from '../common/YesNoSelect';
 import { BankPivInput } from '../common/BankPivInput';
+import { BondTypeSelect } from '../common/BondTypeSelect';
 import { BidderSelect, BidderSelectionValue } from '../common/BidderSelect';
 import { formatAmount } from '../../utils/amountFormat';
 import { normalizeDuplicateValue } from '../../utils/duplicateValue';
-import { BidSecurityValue } from '../../utils/bidSecurity';
+import { BidSecurityValue, formatBidSecurityText, formatBondTypeDisplay, resolveBidSecurityValue } from '../../utils/bidSecurity';
 import {
   calcJanitorialTotals,
   getBidderJanitorialLocations,
@@ -320,7 +326,7 @@ const getIndependentJanitorialLocations = (
 };
 
 
-export function OpeningSheetEditor({
+function OpeningSheetEditorInner({
   tenderId: propTenderId,
   type: propType,
   lockType = false,
@@ -328,6 +334,7 @@ export function OpeningSheetEditor({
   showBack = true
 }: OpeningSheetEditorProps = {}) {
   const { effectivePermissions } = useAuth();
+  const { focusField, blurField, triggerFlash } = useFieldHighlight();
   const canAddSupplier = Boolean(effectivePermissions?.suppliers?.add);
   const [canteenTenderNoEditing, setCanteenTenderNoEditing] = useState(false);
 
@@ -373,7 +380,14 @@ export function OpeningSheetEditor({
   const [customZoom, setCustomZoom] = useState<number>(1);
   const [expandedBidders, setExpandedBidders] = useState<Record<string, boolean>>({});
   const [rowCountInput, setRowCountInput] = useState<string>('3');
+  const [pageOverflowMap, setPageOverflowMap] = useState<Record<number, boolean>>({});
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setPageOverflowMap({});
+  }, [formData?.sheetType]);
+
+  const hasContentOverflow = Object.values(pageOverflowMap).some(Boolean);
 
   useEffect(() => {
     if (formData?.bidders) {
@@ -966,10 +980,12 @@ export function OpeningSheetEditor({
         openingDateFormatted: formatDotDate(val)
       };
     });
+    triggerFlash('openingDate');
   };
 
   const handleTimeChange = (val: string) => {
     setFormData(prev => (prev ? { ...prev, openingTime: val } : prev));
+    triggerFlash('openingTime');
   };
 
   const handleRowCountChange = (val: number) => {
@@ -1377,8 +1393,17 @@ export function OpeningSheetEditor({
       return normalizeDuplicateValue(v);
     }
     if (fieldKey === 'branch') {
-      if (bidder.bidSecurity?.type === 'piv') return '';
+      if (bidder.bidSecurity?.type === 'piv' || bidder.bondType === 'piv' || bidder.securityType === 'piv') return '';
       return String(bidder.bidSecurity?.branch || bidder.branch || bidder.values?.branch || '');
+    }
+    if (fieldKey === 'bankPiv' || fieldKey === 'bidBondBank') {
+      const rawVal = bidder.values?.[fieldKey] ?? bidder[fieldKey] ?? bidder.bankPiv ?? bidder.bidBondBank ?? '';
+      const resolvedBs = resolveBidSecurityValue(
+        String(rawVal || ''),
+        bidder.bidSecurity,
+        bidder.bondType || bidder.securityType
+      );
+      return formatBidSecurityText(resolvedBs);
     }
     if (fieldKey === 'remarks') {
       return String(bidder.remarks || bidder.remaks || '');
@@ -1735,14 +1760,16 @@ export function OpeningSheetEditor({
     const updated = [...(formData.bidders || [])];
     const b = { ...(updated[index] || {}) };
     if (!b.values) b.values = {};
-    b.bidSecurity = nextBidSecurity;
-    const branchVal = nextBidSecurity.type === 'bank' ? nextBidSecurity.branch : '';
-    b.branch = branchVal;
-    b.values.branch = branchVal;
+    const { branch: _omitBranch, ...cleanBidSecurity } = nextBidSecurity;
+    b.bidSecurity = cleanBidSecurity;
+    b.bondType = nextBidSecurity.type || '';
+    b.securityType = nextBidSecurity.type || '';
+    b.securityBank = nextBidSecurity.bank || '';
     b.values[fieldKey] = printedText;
     (b as any)[fieldKey] = printedText;
     b.bankPiv = printedText;
     b.bidBondBank = printedText;
+    b.bank = printedText;
     updated[index] = b;
     setFormData(prev => prev ? { ...prev, bidders: updated } : prev);
   };
@@ -2092,7 +2119,7 @@ export function OpeningSheetEditor({
   <title>Opening Sheet</title>
   ${headStyles}
   <style>
-    @page { size: A4 landscape; margin: 10mm; }
+    @page { size: ${isCanteen ? 'A4 portrait' : 'A4 landscape'}; margin: ${isCanteen ? '12mm' : '8mm 10mm'}; }
     html, body {
       margin: 0 !important;
       padding: 0 !important;
@@ -2109,6 +2136,7 @@ export function OpeningSheetEditor({
       padding: 0 !important;
       border: none !important;
       box-shadow: none !important;
+      overflow: visible !important;
       page-break-after: always !important;
       break-after: page !important;
     }
@@ -2120,13 +2148,16 @@ export function OpeningSheetEditor({
       display: flex !important;
       flex-direction: column !important;
       justify-content: space-between !important;
+      position: static !important;
       transform: none !important;
       width: 100% !important;
-      min-height: calc(210mm - 20mm) !important;
+      height: ${isCanteen ? 'auto' : '194mm'} !important;
+      min-height: ${isCanteen ? 'auto' : '194mm'} !important;
       padding: 0 !important;
       margin: 0 auto !important;
       border: none !important;
       box-shadow: none !important;
+      overflow: visible !important;
     }
     table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; }
     th, td {
@@ -2145,6 +2176,7 @@ export function OpeningSheetEditor({
     thead { display: table-header-group !important; }
     tr { page-break-inside: avoid !important; break-inside: avoid !important; }
     .no-print { display: none !important; }
+    [data-field], .sheet-field-highlight { outline: none !important; background: transparent !important; }
   </style>
 </head>
 <body>${container.outerHTML}</body>
@@ -2419,21 +2451,18 @@ export function OpeningSheetEditor({
     const isFirstPage = pageIdx === 0;
     const isLastPage = pageIdx === total - 1;
 
-    // Stretch body rows equally to fill the printable A4 landscape height (clamped 18mm-45mm)
-    const availableBodyPx = 470;
-    const computedRowPx = Math.max(68, Math.min(170, Math.floor(availableBodyPx / Math.max(1, displayCount))));
-    const rowHeight = `${computedRowPx}px`;
+    const rowHeight = 'var(--sheet-row-h, 74px)';
 
     return (
-      <div className="flex flex-col justify-between h-full">
-        <div>
+      <div className="flex flex-col justify-between flex-1 h-full">
+        <div className="flex-1 min-h-0">
           {/* Top Block: Times New Roman, bold values, colons column aligned */}
           {isFirstPage ? (
-            <div className="mb-5 space-y-2 text-[14.5px]">
+            <div data-sheet-header className="mb-3 space-y-1.5 text-[14px] shrink-0">
               <div className="flex items-start">
                 <span className="w-56 shrink-0 font-normal">Name of the Tender</span>
                 <span className="w-6 shrink-0 text-center font-normal">:</span>
-                <span className="font-bold flex-1" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                <span data-sheet-desc data-base-pt="10.5" className="font-bold flex-1 leading-[1.15]" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                   {formData.sheetDescription || formData.tenderDescription || OPENING_SHEET_DESCRIPTION_PREFIX.trim()}
                 </span>
               </div>
@@ -2447,13 +2476,18 @@ export function OpeningSheetEditor({
               <div className="flex items-start">
                 <span className="w-56 shrink-0 font-normal">Date & Time of the Opening</span>
                 <span className="w-6 shrink-0 text-center font-normal">:</span>
-                <span className="font-bold flex-1">
-                  {formData.openingDateFormatted || formatDotDate(formData.openingDate) || '[Date]'} - {formData.openingTime || '10.00 A.M.'}
-                </span>
+                <OpeningDateTimeValue
+                  date={formData.openingDateFormatted || formatDotDate(formData.openingDate)}
+                  time={formData.openingTime}
+                  separator=" - "
+                  datePlaceholder="[Date]"
+                  timePlaceholder="10.00 A.M."
+                  className="font-bold flex-1"
+                />
               </div>
             </div>
           ) : (
-            <div className="mb-4 pb-2 border-b border-black text-[13.5px] flex items-center justify-between">
+            <div data-sheet-header className="mb-3 pb-2 border-b border-black text-[13.5px] flex items-center justify-between shrink-0">
               <div>
                 <span className="font-bold">Tender No.: </span>
                 <span>{formData.spacedTenderNumber || formData.tenderNumber}</span>
@@ -2548,7 +2582,7 @@ export function OpeningSheetEditor({
 
         {/* Committee block on the last page */}
         {isLastPage && (
-          <div className="space-y-2 text-[14.5px] mt-auto pt-2">
+          <div data-sheet-footer className="shrink-0 space-y-2 text-[14.5px] mt-auto pt-2">
             <div>
               <span className="font-bold text-[15px]">Tender Opening Committee:</span>
             </div>
@@ -2594,16 +2628,16 @@ export function OpeningSheetEditor({
       const pageBidders = (formData.bidders || []).slice(pageIdx * 4, (pageIdx + 1) * 4);
       const displayCount = pageBidders.length;
       return (
-        <div className="flex flex-col justify-between h-full">
-          <div>
+        <div className="flex flex-col justify-between flex-1 h-full">
+          <div className="flex-1 min-h-0">
             {isFirstPage ? (
-              <>
-                <div className="text-center font-bold text-[18px] mb-3 text-slate-900">
+              <div data-sheet-header className="shrink-0">
+                <div className="text-center font-bold text-[18px] mb-2 text-slate-900">
                   {formData.companyHeading && formData.companyHeading.trim()
                     ? formData.companyHeading.trim()
                     : 'Electricity Distribution Lanka (Private) Limited'}
                 </div>
-                <div className="mb-3 space-y-1.5 text-[13px]">
+                <div className="mb-2 space-y-1 text-[13px] leading-[1.15]">
                   <div className="flex items-start">
                     <span className="w-60 shrink-0 font-normal">TENDER NUMBER</span>
                     <span className="w-6 shrink-0 text-center font-normal">:</span>
@@ -2612,7 +2646,7 @@ export function OpeningSheetEditor({
                   <div className="flex items-start">
                     <span className="w-60 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
                     <span className="w-6 shrink-0 text-center font-normal">:</span>
-                    <span className="font-bold flex-1 leading-snug" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                    <span data-sheet-desc data-base-pt="10" className="font-bold flex-1 leading-[1.15]" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       {formData.sheetDescription !== undefined && formData.sheetDescription !== null
                         ? formData.sheetDescription
                         : (formData.defaultSheetDescription || formData.tenderDescription || '[Tender Description]')}
@@ -2621,16 +2655,18 @@ export function OpeningSheetEditor({
                   <div className="flex items-start">
                     <span className="w-60 shrink-0 font-normal">DATE & TIME OF THE OPENING</span>
                     <span className="w-6 shrink-0 text-center font-normal">:</span>
-                    <span className="font-bold flex-1">
-                      {(formData.openingDateFormatted || formatDotDate(formData.openingDate))
-                        ? `${formData.openingDateFormatted || formatDotDate(formData.openingDate)} at ${formData.openingTime || '10.00am'}`
-                        : `at ${formData.openingTime || '10.00am'}`}
-                    </span>
+                    <OpeningDateTimeValue
+                      date={formData.openingDateFormatted || formatDotDate(formData.openingDate)}
+                      time={formData.openingTime}
+                      separator=" at "
+                      timePlaceholder="10.00am"
+                      className="font-bold flex-1"
+                    />
                   </div>
                 </div>
-              </>
+              </div>
             ) : (
-              <div className="mb-3 pb-2 border-b border-black text-[12px] flex items-center justify-between">
+              <div data-sheet-header className="mb-3 pb-2 border-b border-black text-[12px] flex items-center justify-between shrink-0">
                 <div>
                   <span className="font-bold">TENDER NUMBER: </span>
                   <span>{formData.tenderNumber}</span>
@@ -2676,7 +2712,7 @@ export function OpeningSheetEditor({
                     const serialNum = (pageIdx * 4) + rIdx + 1;
                     const globalRowIdx = (pageIdx * 4) + rIdx;
                     return (
-                      <tr key={rIdx} style={{ height: displayCount <= 4 ? '70px' : '55px' }} className="group">
+                      <tr key={rIdx} style={{ height: 'var(--sheet-row-h, 64px)' }} className="group">
                         <td style={{ border: '1px solid #000' }} className="text-center font-bold align-middle relative">
                           {renderRowHoverActions(globalRowIdx)}
                           {bidder ? serialNum : ''}
@@ -2703,7 +2739,7 @@ export function OpeningSheetEditor({
           </div>
 
           {isLastPage && (
-            <div>
+            <div data-sheet-footer className="shrink-0">
               <div className="grid grid-cols-12 gap-4 text-xs mt-2">
                 <div className="col-span-7">
                   <div className="font-bold underline mb-1.5 text-[13px]">BOC OFFICIALS</div>
@@ -2752,16 +2788,16 @@ export function OpeningSheetEditor({
       const lotsCount = formData.lotCount || 6;
 
       return (
-        <div className="flex flex-col justify-between h-full">
-          <div>
+        <div className="flex flex-col justify-between flex-1 h-full">
+          <div className="flex-1 min-h-0">
             {isFirstPage ? (
-              <>
-                <div className="text-center font-bold text-[17px] mb-3 text-slate-900">
+              <div data-sheet-header className="shrink-0">
+                <div className="text-center font-bold text-[17px] mb-2 text-slate-900">
                   {formData.companyHeading && formData.companyHeading.trim()
                     ? formData.companyHeading.trim()
                     : 'Electricity Distribution Lanka (Private) Limited'}
                 </div>
-                <div className="mb-3 space-y-1.5 text-[13px]">
+                <div className="mb-2 space-y-1 text-[13px] leading-[1.15]">
                   <div className="flex items-start">
                     <span className="w-60 shrink-0 font-normal">TENDER NUMBER</span>
                     <span className="w-6 shrink-0 text-center font-normal">:</span>
@@ -2770,7 +2806,7 @@ export function OpeningSheetEditor({
                   <div className="flex items-start">
                     <span className="w-60 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
                     <span className="w-6 shrink-0 text-center font-normal">:</span>
-                    <span className="font-bold flex-1 leading-snug" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                    <span data-sheet-desc data-base-pt="10" className="font-bold flex-1 leading-[1.15]" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       {formData.sheetDescription !== undefined && formData.sheetDescription !== null
                         ? formData.sheetDescription
                         : (formData.defaultSheetDescription || formData.tenderDescription || '[Tender Description]')}
@@ -2779,15 +2815,17 @@ export function OpeningSheetEditor({
                   <div className="flex items-start">
                     <span className="w-60 shrink-0 font-normal">DATE & TIME OF THE OPENING</span>
                     <span className="w-6 shrink-0 text-center font-normal">:</span>
-                    <div className="font-bold flex items-center gap-16">
-                      <span>{formData.openingTime || '10.00A.M'}</span>
-                      <span>{formData.openingDateFormatted || formatDotDate(formData.openingDate) || ''}</span>
-                    </div>
+                    <OpeningDateTimeValue
+                      date={formData.openingDateFormatted || formatDotDate(formData.openingDate)}
+                      time={formData.openingTime}
+                      timePlaceholder="10.00A.M"
+                      className="font-bold flex-1"
+                    />
                   </div>
                 </div>
-              </>
+              </div>
             ) : (
-              <div className="mb-3 pb-2 border-b border-black text-[12px] flex items-center justify-between">
+              <div data-sheet-header className="mb-3 pb-2 border-b border-black text-[12px] flex items-center justify-between shrink-0">
                 <div>
                   <span className="font-bold">TENDER NUMBER: </span>
                   <span>{formData.tenderNumber}</span>
@@ -2863,8 +2901,8 @@ export function OpeningSheetEditor({
                           <td className="p-0.5 text-center align-middle font-bold text-[9px]" style={{ border: '1px solid #000' }}>{lot.lotNo}</td>
                           <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{lot.priceExclVat ? formatAmount(lot.priceExclVat) : ''}</td>
                           <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{lot.priceInclVat ? formatAmount(lot.priceInclVat) : ''}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lot.bank || ''}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lot.branch || ''}</td>
+                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{formatBondTypeDisplay(lot.bondType, lot.bank)}</td>
+                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lot.bondType === 'piv' ? '' : (lot.branch || '')}</td>
                           <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{lot.bondNo || ''}</td>
                           <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{formatLotDateDot(lot.bidBondExpiredOn)}</td>
                           {isFirstLot && (
@@ -2883,7 +2921,7 @@ export function OpeningSheetEditor({
           </div>
 
           {isLastPage && (
-            <div>
+            <div data-sheet-footer className="shrink-0">
               <div className="flex items-start justify-between gap-6 pt-1 text-[11px]">
                 <div className="w-[58%]">
                   <div className="font-bold underline text-[12.5px] mb-1.5 tracking-wide">BOC OFFICIALS</div>
@@ -2941,19 +2979,19 @@ export function OpeningSheetEditor({
           ? formData.sheetDescription
           : formData.tenderDescription || 'Supply and Delivery of Bolts & Nuts';
       const openDateStr = formData.openingDateFormatted || formatDotDate(formData.openingDate);
-      const openTimeStr = formData.openingTime || '10.00am';
+      const openTimeStr = formData.openingTime ?? '';
 
       return (
-        <div className="flex flex-col justify-between h-full">
-          <div>
+        <div className="flex flex-col justify-between flex-1 h-full">
+          <div className="flex-1 min-h-0">
             {isFirstPage && (
-              <>
-                <div className="text-center font-bold text-[15px] mb-2 text-slate-900">
+              <div data-sheet-header className="shrink-0">
+                <div className="text-center font-bold text-[15px] mb-1.5 text-slate-900">
                   {formData.companyHeading && formData.companyHeading.trim()
                     ? formData.companyHeading.trim()
                     : 'Electricity Distribution Lanka (Private) Limited'}
                 </div>
-                <div className="mb-2 space-y-0.5 text-[11px] leading-snug">
+                <div className="mb-2 space-y-0.5 text-[11px] leading-[1.15]">
                   <div className="flex items-start">
                     <span className="w-48 shrink-0 font-normal">Tender No</span>
                     <span className="w-4 shrink-0 text-center font-normal">:</span>
@@ -2964,20 +3002,22 @@ export function OpeningSheetEditor({
                   <div className="flex items-start">
                     <span className="w-48 shrink-0 font-normal">Description of the Tender</span>
                     <span className="w-4 shrink-0 text-center font-normal">:</span>
-                    <span className="flex-1 font-normal" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                    <span data-sheet-desc data-base-pt="10" className="flex-1 font-normal leading-[1.15]" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       {descVal}
                     </span>
                   </div>
                   <div className="flex items-start">
                     <span className="w-48 shrink-0 font-normal">Date &amp; Time of the Opening</span>
                     <span className="w-4 shrink-0 text-center font-normal">:</span>
-                    <span className="flex-1 font-normal">
-                      {openTimeStr}
-                      {openDateStr ? `\u00A0\u00A0\u00A0${openDateStr}` : ''}
-                    </span>
+                    <OpeningDateTimeValue
+                      date={openDateStr}
+                      time={openTimeStr}
+                      timePlaceholder="10.00am"
+                      className="flex-1 font-normal"
+                    />
                   </div>
                 </div>
-              </>
+              </div>
             )}
 
             <table
@@ -3186,7 +3226,7 @@ export function OpeningSheetEditor({
           </div>
 
           {isLastPage && (
-            <div className="pt-2">
+            <div data-sheet-footer className="shrink-0 pt-2">
               <div className="grid grid-cols-12 gap-4 items-start">
                 <div className="col-span-7 space-y-1">
                   <div className="font-bold text-[12px]">
@@ -3245,7 +3285,7 @@ export function OpeningSheetEditor({
           : formData.tenderDescription || '';
       const descVal = rawDesc ? buildSheetDescription(rawDesc) : '';
       const openDateStr = formData.openingDateFormatted || formatDotDate(formData.openingDate);
-      const openTimeStr = formData.openingTime || '10.00 A.M.';
+      const openTimeStr = formData.openingTime ?? '';
       const itColPcts = [25.0, 12.0, 4.5, 8.0, 9.5, 10.5, 8.5, 11.0, 11.0];
       const formatItNum = (v: string) => {
         if (!v || !String(v).trim()) return '';
@@ -3256,149 +3296,174 @@ export function OpeningSheetEditor({
       };
 
       return (
-        <div className="flex flex-col justify-start h-full bg-white">
-          <div className="text-center font-bold text-[18px] mb-2 text-black tracking-wide">
-            {formData.companyHeading && formData.companyHeading.trim()
-              ? formData.companyHeading.trim()
-              : 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED'}
-          </div>
+        <div className="flex flex-col justify-between flex-1 h-full bg-white">
+          <div data-sheet-header className="shrink-0">
+            <div className="text-center font-bold text-[17px] mb-1.5 text-black tracking-wide">
+              {formData.companyHeading && formData.companyHeading.trim()
+                ? formData.companyHeading.trim()
+                : 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED'}
+            </div>
 
-          <div className="mb-2 space-y-0.5 text-[14px] leading-snug text-black">
-            <div className="flex items-start">
-              <span className="w-60 shrink-0 font-normal">TENDER NUMBER</span>
-              <span className="w-4 shrink-0 text-center font-normal">:</span>
-              <span className="font-bold flex-1">{formData.tenderNumber || ''}</span>
-            </div>
-            <div className="flex items-start">
-              <span className="w-60 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
-              <span className="w-4 shrink-0 text-center font-normal">:</span>
-              <span className="font-bold flex-1">{descVal}</span>
-            </div>
-            <div className="flex items-center">
-              <span className="w-60 shrink-0 font-normal">DATE &amp; TIME OF THE OPENING</span>
-              <span className="w-4 shrink-0 text-center font-normal">:</span>
-              <div className="flex-1 flex items-center justify-between pr-24">
-                <span className="font-bold">{openTimeStr}</span>
-                <span className="font-bold">{openDateStr}</span>
+            <div className="mb-2 space-y-0.5 text-[13.5px] leading-[1.15] text-black">
+              <div className="flex items-start">
+                <span className="w-60 shrink-0 font-normal">TENDER NUMBER</span>
+                <span className="w-4 shrink-0 text-center font-normal">:</span>
+                <span className="font-bold flex-1">{formData.tenderNumber || ''}</span>
+              </div>
+              <div className="flex items-start">
+                <span className="w-60 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
+                <span className="w-4 shrink-0 text-center font-normal">:</span>
+                <span
+                  data-sheet-desc
+                  data-base-pt="10.5"
+                  className="font-bold flex-1"
+                  style={{ lineHeight: 1.15, overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+                >
+                  {descVal}
+                </span>
+              </div>
+              <div className="flex items-center">
+                <span className="w-60 shrink-0 font-normal">DATE &amp; TIME OF THE OPENING</span>
+                <span className="w-4 shrink-0 text-center font-normal">:</span>
+                <OpeningDateTimeValue
+                  date={openDateStr}
+                  time={openTimeStr}
+                  timePlaceholder="10.00 A.M."
+                  className="font-bold flex-1"
+                />
               </div>
             </div>
           </div>
 
-          <table
-            className="it-equipment-table w-full border-collapse"
-            style={{ tableLayout: 'fixed', border: '2px solid #000' }}
-          >
-            <colgroup>
-              {itColPcts.map((wPct, cIdx) => (
-                <col key={cIdx} style={{ width: `${wPct}%` }} />
-              ))}
-            </colgroup>
-            <thead>
-              <tr style={{ height: '54px', backgroundColor: '#ffffff' }}>
-                <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', borderLeft: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>NAME &amp; ADDRESS OF THE BIDDER</th>
-                <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Description of Items</th>
-                <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Qty</th>
-                <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Make/Model</th>
-                <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Unit Price without VAT Rs.</th>
-                <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Total Price without VAT Rs.</th>
-                <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Total VAT Rs.</th>
-                <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Total Price with VAT</th>
-                <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', borderRight: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>REMAKS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: 5 }).map((_, rIdx) => {
-                const bidder = pageBidders[rIdx] || null;
-                const globalIdx = pageIdx * 5 + rIdx;
-                const nameAddr = bidder ? getBidderFieldValue(bidder, 'bidderNameAddress') : '';
-                const makeModel = bidder ? getBidderFieldValue(bidder, 'makeModel') : '';
-                const unitPrice = bidder ? formatItNum(getBidderFieldValue(bidder, 'unitPriceWithoutVat')) : '';
-                const totalExcl = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalPriceWithoutVat')) : '';
-                const totalVat = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalVat')) : '';
-                const totalIncl = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalPriceWithVat')) : '';
-                const remarks = bidder ? getBidderFieldValue(bidder, 'remarks') : '';
-
-                return (
-                  <tr key={rIdx} className="group relative" style={{ height: '98px' }}>
-                    <td
-                      className="it-align-left it-align-top"
-                      style={{
-                        border: '1px solid #000',
-                        borderTop: '2px solid #000',
-                        borderBottom: '2px solid #000',
-                        borderLeft: '2px solid #000',
-                        padding: '4px 5px',
-                        fontSize: '9pt',
-                        verticalAlign: 'top',
-                        textAlign: 'left',
-                        whiteSpace: 'pre-wrap',
-                        position: 'relative'
-                      }}
-                    >
-                      {nameAddr}
-                      {bidder && renderRowHoverActions(globalIdx)}
-                    </td>
-                    <td className="it-align-left" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px 5px', fontSize: '8pt', textAlign: 'left' }}>
-                      {itemDesc}
-                    </td>
-                    <td style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px 2px', fontSize: '8pt', textAlign: 'center' }}>
-                      {itemQty}
-                    </td>
-                    <td style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt' }}>
-                      {makeModel}
-                    </td>
-                    <td className="it-align-right" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'right' }}>
-                      {unitPrice}
-                    </td>
-                    <td className="it-align-right" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'right' }}>
-                      {totalExcl}
-                    </td>
-                    <td className="it-align-right" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'right' }}>
-                      {totalVat}
-                    </td>
-                    <td className="it-align-right" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'right' }}>
-                      {totalIncl}
-                    </td>
-                    <td className="it-align-left" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', borderRight: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'left' }}>
-                      {remarks}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          <div className="pt-2 text-black">
-            <div className="font-bold text-[12px] mb-1">
-              <span className="underline underline-offset-4">BOC OFFICIALS</span>
-            </div>
-            <table className="w-[62%] border-none border-collapse text-[11.5px]">
+          <div className="flex-1 min-h-0">
+            <table
+              className="it-equipment-table w-full border-collapse"
+              style={{ tableLayout: 'fixed', border: '2px solid #000' }}
+            >
+              <colgroup>
+                {itColPcts.map((wPct, cIdx) => (
+                  <col key={cIdx} style={{ width: `${wPct}%` }} />
+                ))}
+              </colgroup>
               <thead>
-                <tr>
-                  <th className="w-6"></th>
-                  <th className="text-left pb-0.5 font-bold" style={{ width: '42%' }}>NAME</th>
-                  <th className="text-left pb-0.5 font-bold" style={{ width: '24%' }}>DESIGNATION</th>
-                  <th className="text-left pb-0.5 font-bold" style={{ width: '34%' }}>SIGNATURE</th>
+                <tr style={{ height: '42px', backgroundColor: '#ffffff' }}>
+                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', borderLeft: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>NAME &amp; ADDRESS OF THE BIDDER</th>
+                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Description of Items</th>
+                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Qty</th>
+                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Make/Model</th>
+                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Unit Price without VAT Rs.</th>
+                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Total Price without VAT Rs.</th>
+                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Total VAT Rs.</th>
+                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Total Price with VAT</th>
+                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', borderRight: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>REMAKS</th>
                 </tr>
               </thead>
               <tbody>
-                {formData.committee.map((member, idx) => (
-                  <tr key={idx} style={{ height: '19px' }}>
-                    <td className="align-middle font-bold">{idx + 1}</td>
-                    <td className="align-middle font-bold pr-2">{member.name}</td>
-                    <td className="align-middle font-bold pr-2">{member.designation}</td>
-                    <td className="align-middle font-normal">..............................</td>
-                  </tr>
-                ))}
+                {Array.from({ length: 5 }).map((_, rIdx) => {
+                  const bidder = pageBidders[rIdx] || null;
+                  const globalIdx = pageIdx * 5 + rIdx;
+                  const nameAddr = bidder ? getBidderFieldValue(bidder, 'bidderNameAddress') : '';
+                  const makeModel = bidder ? getBidderFieldValue(bidder, 'makeModel') : '';
+                  const unitPrice = bidder ? formatItNum(getBidderFieldValue(bidder, 'unitPriceWithoutVat')) : '';
+                  const totalExcl = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalPriceWithoutVat')) : '';
+                  const totalVat = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalVat')) : '';
+                  const totalIncl = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalPriceWithVat')) : '';
+                  const remarks = bidder ? getBidderFieldValue(bidder, 'remarks') : '';
+
+                  return (
+                    <tr key={rIdx} className="group relative" style={{ height: 'var(--sheet-row-h, 74px)' }}>
+                      <td
+                        className="it-align-left it-align-top"
+                        style={{
+                          border: '1px solid #000',
+                          borderTop: '2px solid #000',
+                          borderBottom: '2px solid #000',
+                          borderLeft: '2px solid #000',
+                          padding: '4px 5px',
+                          fontSize: '9pt',
+                          verticalAlign: 'top',
+                          textAlign: 'left',
+                          whiteSpace: 'pre-wrap',
+                          position: 'relative'
+                        }}
+                      >
+                        {nameAddr}
+                        {bidder && renderRowHoverActions(globalIdx)}
+                      </td>
+                      <td className="it-align-left" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px 5px', fontSize: '8pt', textAlign: 'left' }}>
+                        {itemDesc}
+                      </td>
+                      <td style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px 2px', fontSize: '8pt', textAlign: 'center' }}>
+                        {itemQty}
+                      </td>
+                      <td style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt' }}>
+                        {makeModel}
+                      </td>
+                      <td className="it-align-right" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'right' }}>
+                        {unitPrice}
+                      </td>
+                      <td className="it-align-right" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'right' }}>
+                        {totalExcl}
+                      </td>
+                      <td className="it-align-right" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'right' }}>
+                        {totalVat}
+                      </td>
+                      <td className="it-align-right" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'right' }}>
+                        {totalIncl}
+                      </td>
+                      <td className="it-align-left" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', borderRight: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'left' }}>
+                        {remarks}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
+          </div>
+
+          <div data-sheet-footer className="shrink-0 pt-2 text-black">
+            <div className="grid grid-cols-12 gap-4 items-start">
+              <div className="col-span-7">
+                <div className="font-bold text-[11.5px] mb-0.5">
+                  <span className="underline underline-offset-4">BOC OFFICIALS</span>
+                </div>
+                <table className="w-full border-none border-collapse text-[11px]">
+                  <thead>
+                    <tr>
+                      <th className="w-6"></th>
+                      <th className="officials-name-col text-left pb-0.5 font-bold" style={{ width: '42%' }}>NAME</th>
+                      <th className="text-left pb-0.5 font-bold" style={{ width: '24%' }}>DESIGNATION</th>
+                      <th className="text-left pb-0.5 font-bold" style={{ width: '34%' }}>SIGNATURE</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {formData.committee.map((member, idx) => (
+                      <tr key={idx} style={{ height: '18px' }}>
+                        <td className="align-middle font-bold">{idx + 1}</td>
+                        <td className="officials-name-col align-middle font-bold pr-2">{member.name}</td>
+                        <td className="align-middle font-bold pr-2">{member.designation}</td>
+                        <td className="align-middle font-normal">..............................</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="col-span-5 space-y-0.5 text-[11px] font-bold pl-3 pt-1">
+                <div>Received.............Originals &amp; .............Duplicates of the above Tender.</div>
+                <div className="pt-0.5">Name        :..............................</div>
+                <div>Designation :..............................</div>
+                <div>Signature   :..............................</div>
+              </div>
+            </div>
           </div>
         </div>
       );
     }
 
     if (isMaterials || isCircuitBreakers) {
-      const pageBidders = (formData.bidders || []).slice(pageIdx * 3, (pageIdx + 1) * 3);
+      const perPage = isCircuitBreakers ? 4 : 3;
+      const pageBidders = (formData.bidders || []).slice(pageIdx * perPage, (pageIdx + 1) * perPage);
       const displayCount = pageBidders.length;
       const itemsList = (formData.items && formData.items.length > 0)
         ? formData.items
@@ -3406,16 +3471,16 @@ export function OpeningSheetEditor({
       const itemsPerBlock = itemsList.length;
 
       return (
-        <div className="flex flex-col justify-between h-full">
-          <div>
+        <div className="flex flex-col justify-between flex-1 h-full">
+          <div className="flex-1 min-h-0">
             {isFirstPage ? (
-              <>
-                <div className="text-center font-bold text-[17px] mb-3 text-slate-900">
+              <div data-sheet-header className="shrink-0">
+                <div className="text-center font-bold text-[17px] mb-2 text-slate-900">
                   {formData.companyHeading && formData.companyHeading.trim()
                     ? formData.companyHeading.trim()
                     : 'Electricity Distribution Lanka (Private) Limited'}
                 </div>
-                <div className="mb-3 space-y-1.5 text-[13px]">
+                <div className="mb-2 space-y-1 text-[13px] leading-[1.15]">
                   <div className="flex items-start">
                     <span className="w-60 shrink-0 font-normal">TENDER NUMBER</span>
                     <span className="w-6 shrink-0 text-center font-normal">:</span>
@@ -3424,7 +3489,7 @@ export function OpeningSheetEditor({
                   <div className="flex items-start">
                     <span className="w-60 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
                     <span className="w-6 shrink-0 text-center font-normal">:</span>
-                    <span className="font-bold flex-1 leading-snug" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                    <span data-sheet-desc data-base-pt="10" className="font-bold flex-1 leading-[1.15]" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       {formData.sheetDescription !== undefined && formData.sheetDescription !== null
                         ? formData.sheetDescription
                         : (formData.defaultSheetDescription || formData.tenderDescription || '[Tender Description]')}
@@ -3433,15 +3498,17 @@ export function OpeningSheetEditor({
                   <div className="flex items-start">
                     <span className="w-60 shrink-0 font-normal">DATE & TIME OF THE OPENING</span>
                     <span className="w-6 shrink-0 text-center font-normal">:</span>
-                    <div className="font-bold flex items-center gap-16">
-                      <span>{formData.openingTime || '10.00A.M.'}</span>
-                      <span>{formData.openingDateFormatted || formatDotDate(formData.openingDate) || ''}</span>
-                    </div>
+                    <OpeningDateTimeValue
+                      date={formData.openingDateFormatted || formatDotDate(formData.openingDate)}
+                      time={formData.openingTime}
+                      timePlaceholder={isCircuitBreakers ? '10.00am' : '10.00A.M.'}
+                      className="font-bold flex-1"
+                    />
                   </div>
                 </div>
-              </>
+              </div>
             ) : (
-              <div className="mb-3 pb-2 border-b border-black text-[12px] flex items-center justify-between">
+              <div data-sheet-header className="mb-3 pb-2 border-b border-black text-[12px] flex items-center justify-between shrink-0">
                 <div>
                   <span className="font-bold">TENDER NUMBER: </span>
                   <span>{formData.tenderNumber}</span>
@@ -3481,12 +3548,12 @@ export function OpeningSheetEditor({
                 <tbody>
                   {Array.from({ length: displayCount }).map((_, bIdx) => {
                     const bidder = pageBidders[bIdx];
-                    const serialNum = (pageIdx * 3) + bIdx + 1;
-                    const globalRowIdx = (pageIdx * 3) + bIdx;
+                    const serialNum = (pageIdx * perPage) + bIdx + 1;
+                    const globalRowIdx = (pageIdx * perPage) + bIdx;
                     return (
                       <React.Fragment key={bIdx}>
                         {itemsList.map((it, iIdx) => (
-                          <tr key={iIdx} style={{ height: itemsPerBlock === 1 ? (displayCount <= 2 ? '78px' : '48px') : '32px' }} className="group">
+                          <tr key={iIdx} style={{ height: itemsPerBlock === 1 ? 'var(--sheet-row-h, 64px)' : `calc(var(--sheet-row-h, 64px) / ${itemsPerBlock})` }} className="group">
                             {iIdx === 0 && (
                               <td rowSpan={itemsPerBlock} className="p-1 align-middle text-center font-normal relative" style={{ border: '1px solid #000' }}>
                                 {renderRowHoverActions(globalRowIdx)}
@@ -3528,7 +3595,7 @@ export function OpeningSheetEditor({
           </div>
 
           {isLastPage && (
-            <div>
+            <div data-sheet-footer className="shrink-0">
               <div className="grid grid-cols-12 gap-6 pt-2">
                 <div className="col-span-7 space-y-2">
                   <div className="font-bold text-[13.5px]">
@@ -3626,10 +3693,12 @@ export function OpeningSheetEditor({
                   <span className="w-8 shrink-0 font-bold">02&apos;</span>
                   <span className="w-36 shrink-0">දිනය සහ වේලාව</span>
                   <span className="w-3 shrink-0">:</span>
-                  <div className="flex-1 flex items-baseline gap-16">
-                    <span>{dateStr}</span>
-                    <span>{timeStr}</span>
-                  </div>
+                  <OpeningDateTimeValue
+                    date={dateStr}
+                    time={timeStr}
+                    preserveRawDate
+                    className="flex-1"
+                  />
                 </div>
 
                 {setBidders.map((b, idx) => {
@@ -3896,16 +3965,16 @@ export function OpeningSheetEditor({
       const BW = { border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' } as const;
 
       return (
-          <div className="flex flex-col justify-between h-full">
-            <div>
+          <div className="flex flex-col justify-between flex-1 h-full">
+            <div className="flex-1 min-h-0">
               {isFirstPage ? (
-                  <>
-                    <div className="text-center font-bold text-[17px] mb-3 text-slate-900">
+                  <div data-sheet-header className="shrink-0">
+                    <div className="text-center font-bold text-[17px] mb-2 text-slate-900">
                       {formData.companyHeading && formData.companyHeading.trim()
                           ? formData.companyHeading.trim()
                           : 'Electricity Distribution Lanka (Private) Limited'}
                     </div>
-                    <div className="mb-3 space-y-1.5 text-[13px]">
+                    <div className="mb-2 space-y-1 text-[13px] leading-[1.15]">
                       <div className="flex items-start">
                         <span className="w-60 shrink-0 font-normal">TENDER NUMBER</span>
                         <span className="w-6 shrink-0 text-center font-normal">:</span>
@@ -3914,7 +3983,7 @@ export function OpeningSheetEditor({
                       <div className="flex items-start">
                         <span className="w-60 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
                         <span className="w-6 shrink-0 text-center font-normal">:</span>
-                        <span className="font-bold flex-1 leading-snug" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                        <span data-sheet-desc data-base-pt="10" className="font-bold flex-1 leading-[1.15]" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       {formData.sheetDescription !== undefined && formData.sheetDescription !== null
                           ? formData.sheetDescription
                           : (formData.defaultSheetDescription || formData.tenderDescription || '[Tender Description]')}
@@ -3923,15 +3992,17 @@ export function OpeningSheetEditor({
                       <div className="flex items-start">
                         <span className="w-60 shrink-0 font-normal">DATE & TIME OF THE OPENING</span>
                         <span className="w-6 shrink-0 text-center font-normal">:</span>
-                        <div className="font-bold flex items-center gap-16">
-                          <span>{formData.openingTime || '10.00A.M.'}</span>
-                          <span>{formData.openingDateFormatted || formatDotDate(formData.openingDate) || ''}</span>
-                        </div>
+                        <OpeningDateTimeValue
+                          date={formData.openingDateFormatted || formatDotDate(formData.openingDate)}
+                          time={formData.openingTime}
+                          timePlaceholder="10.00A.M."
+                          className="font-bold flex-1"
+                        />
                       </div>
                     </div>
-                  </>
+                  </div>
               ) : (
-                  <div className="mb-3 pb-2 border-b border-black text-[12px] flex items-center justify-between">
+                  <div data-sheet-header className="mb-3 pb-2 border-b border-black text-[12px] flex items-center justify-between shrink-0">
                     <div>
                       <span className="font-bold">TENDER NUMBER: </span>
                       <span>{formData.tenderNumber}</span>
@@ -4052,7 +4123,7 @@ export function OpeningSheetEditor({
 
             {/* BOC officials + receipt block – unchanged from the old version */}
             {isLastPage && (
-                <div className="grid grid-cols-12 gap-6 pt-2">
+                <div data-sheet-footer className="shrink-0 grid grid-cols-12 gap-6 pt-2">
                   <div className="col-span-7 space-y-2">
                     <div className="font-bold text-[13.5px]">
                       <span className="underline underline-offset-4">BOC OFFICIALS</span>
@@ -4118,10 +4189,13 @@ export function OpeningSheetEditor({
                   <div className="flex items-start">
                     <span className="w-60 shrink-0 font-normal">DATE & TIME OF THE OPENING</span>
                     <span className="w-6 shrink-0 text-center font-normal">:</span>
-                    <div className="font-bold flex items-center gap-16">
-                      <span>{formData.openingTime || '10.00 A.M.'}</span>
-                      <span>{formData.openingDateFormatted || formatDotDate(formData.openingDate) || '[Date]'}</span>
-                    </div>
+                    <OpeningDateTimeValue
+                      date={formData.openingDateFormatted || formatDotDate(formData.openingDate)}
+                      time={formData.openingTime}
+                      datePlaceholder="[Date]"
+                      timePlaceholder="10.00 A.M."
+                      className="font-bold flex-1"
+                    />
                   </div>
                 </div>
               </>
@@ -4271,14 +4345,14 @@ export function OpeningSheetEditor({
       const displayCount = pageBidders.length;
 
       return (
-        <div className="flex flex-col justify-between h-full">
-          <div>
+        <div className="flex flex-col justify-between flex-1 h-full">
+          <div className="flex-1 min-h-0">
             {isFirstPage ? (
-              <>
-                <div className="text-center font-bold text-[18px] mb-3 text-slate-900">
+              <div data-sheet-header className="shrink-0">
+                <div className="text-center font-bold text-[18px] mb-2 text-slate-900">
                   Electricity Distribution Lanka (Private) Limited
                 </div>
-                <div className="mb-3 space-y-1.5 text-[13.5px]">
+                <div className="mb-2 space-y-1 text-[13.5px] leading-[1.15]">
                   <div className="flex items-start">
                     <span className="w-64 shrink-0 font-normal">TENDER NUMBER</span>
                     <span className="w-8 shrink-0 text-center font-normal">:</span>
@@ -4287,20 +4361,23 @@ export function OpeningSheetEditor({
                   <div className="flex items-start">
                     <span className="w-64 shrink-0 font-normal">DISCRIPTION OF THE TENDER</span>
                     <span className="w-8 shrink-0 text-center font-normal">:</span>
-                    <span className="font-bold flex-1 leading-snug" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{formData.tenderDescription || '[Tender Description]'}</span>
+                    <span data-sheet-desc data-base-pt="10" className="font-bold flex-1 leading-[1.15]" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{formData.tenderDescription || '[Tender Description]'}</span>
                   </div>
                   <div className="flex items-start">
                     <span className="w-64 shrink-0 font-normal">DATE & TIME OF THE OPENING</span>
                     <span className="w-8 shrink-0 text-center font-normal">:</span>
-                    <div className="font-bold flex items-center gap-16">
-                      <span>{formData.openingTime || '10.00A.M.'}</span>
-                      <span>{formData.openingDateFormatted || formatDotDate(formData.openingDate) || '[Date]'}</span>
-                    </div>
+                    <OpeningDateTimeValue
+                      date={formData.openingDateFormatted || formatDotDate(formData.openingDate)}
+                      time={formData.openingTime}
+                      datePlaceholder="[Date]"
+                      timePlaceholder="10.00A.M."
+                      className="font-bold flex-1"
+                    />
                   </div>
                 </div>
-              </>
+              </div>
             ) : (
-              <div className="mb-3 pb-2 border-b border-black text-[12px] flex items-center justify-between">
+              <div data-sheet-header className="mb-3 pb-2 border-b border-black text-[12px] flex items-center justify-between shrink-0">
                 <div>
                   <span className="font-bold">TENDER NUMBER: </span>
                   <span>{formData.tenderNumber}</span>
@@ -4376,7 +4453,7 @@ export function OpeningSheetEditor({
           </div>
 
           {isLastPage && (
-            <div>
+            <div data-sheet-footer className="shrink-0">
               <div className="grid grid-cols-12 gap-6 pt-2">
                 <div className="col-span-7 space-y-2">
                   <div className="font-bold text-[14px]">
@@ -4920,6 +4997,8 @@ export function OpeningSheetEditor({
                 <DatePicker
                   value={toDateInputString(formData.openingDate)}
                   onChange={(e) => handleDateChange(e.target.value)}
+                  onFocus={() => focusField('openingDate')}
+                  onBlur={blurField}
                 />
               </div>
 
@@ -4929,6 +5008,8 @@ export function OpeningSheetEditor({
                   type="text"
                   value={formData.openingTime}
                   onChange={(e) => handleTimeChange(e.target.value)}
+                  onFocus={() => focusField('openingTime')}
+                  onBlur={blurField}
                   placeholder="10.00 A.M."
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-[#8B0A2B]"
                 />
@@ -5574,88 +5655,14 @@ export function OpeningSheetEditor({
                                         km/L
                                       </span>
                                     </div>
-                                  ) : field.type === 'bank_piv' && isSecurity ? (
-                                    (() => {
-                                      const secType = (bidder.securityType || '').toLowerCase();
-                                      const secBank = bidder.securityBank || '';
-                                      const isOtherBank = secBank !== '' && !SRI_LANKAN_BANKS.slice(0, -1).includes(secBank);
-                                      const selectBankVal = isOtherBank ? 'Other' : secBank;
-                                      const updateSec = (nextType: string, nextBank: string) => {
-                                        const printed =
-                                          nextType === 'piv'
-                                            ? 'PIV'
-                                            : nextType === 'bank'
-                                            ? (nextBank ? `Bank - ${nextBank}` : 'Bank')
-                                            : nextType === 'cheque'
-                                            ? (nextBank ? `Cheque - ${nextBank}` : 'Cheque')
-                                            : '';
-                                        setFormData((prev) => {
-                                          if (!prev) return prev;
-                                          const nextBidders = [...prev.bidders];
-                                          nextBidders[bIdx] = {
-                                            ...nextBidders[bIdx],
-                                            securityType: nextType,
-                                            securityBank: nextBank,
-                                            bankPiv: printed,
-                                            bank: printed
-                                          } as any;
-                                          return { ...prev, bidders: nextBidders };
-                                        });
-
-                                      };
-                                      return (
-                                        <div className="space-y-1.5">
-                                          <select
-                                            value={secType}
-                                            onChange={(e) => {
-                                              const nextType = e.target.value;
-                                              const nextBank = nextType === 'piv' || nextType === '' ? '' : secBank;
-                                              updateSec(nextType, nextBank);
-                                            }}
-                                            className="w-full border border-slate-200 rounded px-2 py-1.5 text-xs bg-slate-50 focus:bg-white"
-                                          >
-                                            <option value="">Select</option>
-                                            <option value="bank">Bank</option>
-                                            <option value="piv">PIV</option>
-                                            <option value="cheque">Cheque</option>
-                                          </select>
-                                          {(secType === 'bank' || secType === 'cheque') && (
-                                            <>
-                                              <select
-                                                value={selectBankVal}
-                                                onChange={(e) => {
-                                                  const v = e.target.value;
-                                                  updateSec(secType, v === 'Other' ? 'Other' : v);
-                                                }}
-                                                className="w-full border border-slate-200 rounded px-2 py-1.5 text-xs bg-slate-50 focus:bg-white"
-                                              >
-                                                <option value="">Select Bank</option>
-                                                {SRI_LANKAN_BANKS.map((b) => (
-                                                  <option key={b} value={b}>{b}</option>
-                                                ))}
-                                              </select>
-                                              {(selectBankVal === 'Other' || isOtherBank) && (
-                                                <input
-                                                  type="text"
-                                                  value={secBank === 'Other' ? '' : secBank}
-                                                  onChange={(e) => updateSec(secType, e.target.value)}
-                                                  placeholder="Enter bank name..."
-                                                  className="w-full border border-slate-200 rounded px-2 py-1 text-xs bg-white"
-                                                />
-                                              )}
-                                            </>
-                                          )}
-                                        </div>
-                                      );
-                                    })()
                                   ) : field.type === 'bank_piv' ? (
                                     <BankPivInput
-                                    legacyText={val}
-                                  bidSecurity={bidder.bidSecurity}
-                                  includeBranchInText={isCivil || isJanitorial}
-                                  onChange={(nextBs, printed) => handleBidderBankPivChange(bIdx, field.key, nextBs, printed)}
-                                  ariaLabel={field.label}
-                                />
+                                      legacyText={val || bidder.securityBank || bidder.bankPiv || ''}
+                                      bidSecurity={bidder.bidSecurity}
+                                      bondType={bidder.bondType || bidder.securityType || ''}
+                                      onChange={(nextBs, printed) => handleBidderBankPivChange(bIdx, field.key, nextBs, printed)}
+                                      ariaLabel={field.label}
+                                    />
                                   ) : field.type === 'date' ? (
                                     (() => {
                                       const parsedIso = parseBidBondExpiryToIso(val);
@@ -6072,31 +6079,39 @@ export function OpeningSheetEditor({
                                               className="w-full px-1.5 py-1 border border-slate-200 rounded text-[11px] text-right"
                                             />
                                           </td>
-                                          <td className="p-1">
-                                            <input
-                                              type="text"
-                                              value={lot.bank}
-                                              onChange={(e) => {
+                                          <td className="p-1 min-w-[170px]">
+                                            <BondTypeSelect
+                                              compact
+                                              layout="stack"
+                                              bondType={lot.bondType || ''}
+                                              bank={lot.bank || ''}
+                                              ariaLabel={`Lot ${lot.lotNo} Bank/PIV`}
+                                              onChange={({ bondType: nextType, bank: nextBank }) => {
                                                 const next = [...bidderLots];
-                                                next[lIdx] = { ...lot, bank: e.target.value };
+                                                next[lIdx] = {
+                                                  ...lot,
+                                                  bondType: nextType,
+                                                  bank: nextBank,
+                                                  branch: nextType === 'piv' || nextType === '' ? '' : lot.branch
+                                                };
                                                 updateLots(next);
                                               }}
-                                              placeholder="Bank/PIV"
-                                              className="w-full px-1.5 py-1 border border-slate-200 rounded text-[11px]"
                                             />
                                           </td>
                                           <td className="p-1">
-                                            <input
-                                              type="text"
-                                              value={lot.branch}
-                                              onChange={(e) => {
-                                                const next = [...bidderLots];
-                                                next[lIdx] = { ...lot, branch: e.target.value };
-                                                updateLots(next);
-                                              }}
-                                              placeholder="Branch"
-                                              className="w-full px-1.5 py-1 border border-slate-200 rounded text-[11px]"
-                                            />
+                                            {lot.bondType !== 'piv' && (
+                                              <input
+                                                type="text"
+                                                value={lot.branch}
+                                                onChange={(e) => {
+                                                  const next = [...bidderLots];
+                                                  next[lIdx] = { ...lot, branch: e.target.value };
+                                                  updateLots(next);
+                                                }}
+                                                placeholder="Branch"
+                                                className="w-full px-1.5 py-1 border border-slate-200 rounded text-[11px]"
+                                              />
+                                            )}
                                           </td>
                                           <td className="p-1">
                                             <input
@@ -6534,7 +6549,18 @@ export function OpeningSheetEditor({
               LIVE SHEET PREVIEW ({isCivilNumbered ? 'CIVIL' : (isCivilNamed ? 'CIVIL' : (isBoltsNuts ? 'BOLTS & NUTS' : (isCircuitBreakers ? 'CIRCUIT BREAKERS' : (isItEquipment ? 'IT EQUIPMENT' : (isCanteen ? 'CANTEEN SERVICES' : (isPoles ? 'POLES SUPPLY' : (isLotWise ? 'LOT-WISE BIDS' : (isMaterials ? 'MATERIALS SUPPLY' : (isJanitorial ? 'JANITORIAL SERVICES' : (isSecurity ? 'SECURITY SERVICES' : (isVehicle ? 'VEHICLE HIRING' : 'BUILDING RENTAL')))))))))))} - {isCanteen ? 'A4 PORTRAIT 210 x 297 MM' : 'A4 LANDSCAPE 297 x 210 MM'})
             </span>
 
-            {/* Zoom Controls Toolbar */}
+            <div className="flex items-center gap-2">
+              {hasContentOverflow && !isCanteen && (
+                <span
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/95 text-slate-950 text-xs font-bold shadow-sm border border-amber-300"
+                  title="Sheet content still overflows one A4 landscape page at minimum scale (0.65)"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  Content too long for one page
+                </span>
+              )}
+
+              {/* Zoom Controls Toolbar */}
             <div className="flex items-center gap-1.5 bg-black/40 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/20 text-white text-xs shadow-sm">
               <button
                 type="button"
@@ -6576,7 +6602,7 @@ export function OpeningSheetEditor({
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
-              <span className="font-mono text-[11px] w-9 text-center">
+              <span className="text-[11px] font-mono w-9 text-center">
                 {Math.round(currentScale * 100)}%
               </span>
               <button
@@ -6590,6 +6616,7 @@ export function OpeningSheetEditor({
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
+              </div>
             </div>
           </div>
 
@@ -6651,7 +6678,7 @@ export function OpeningSheetEditor({
               @media print {
                 @page {
                   size: ${isCanteen ? 'A4 portrait' : 'A4 landscape'};
-                  margin: ${isCanteen ? '12mm' : '0'};
+                  margin: ${isCanteen ? '12mm' : '8mm 10mm'};
                 }
                 html, body {
                   -webkit-print-color-adjust: exact !important;
@@ -6699,11 +6726,12 @@ export function OpeningSheetEditor({
                   display: flex !important;
                   flex-direction: column !important;
                   justify-content: space-between !important;
+                  position: static !important;
                   transform: none !important;
                   transform-origin: top center !important;
                   width: 100% !important;
-                  height: auto !important;
-                  min-height: calc(210mm - 20mm) !important;
+                  height: ${isCanteen ? 'auto' : '194mm'} !important;
+                  min-height: ${isCanteen ? 'auto' : '194mm'} !important;
                   margin: 0 auto !important;
                   padding: 0 !important;
                   box-shadow: none !important;
@@ -6816,18 +6844,58 @@ export function OpeningSheetEditor({
                         boxSizing: 'border-box'
                       }}
                     >
-                      {isSecurity ? (
-                        <SecuritySheetPreview
-                          config={securityConfig}
-                          tenderNumber={formData.tenderNumber || ''}
-                          description={formData.tenderDescription || ''}
-                          openingTime={formData.openingTime || '10.00 A.M.'}
-                          openingDate={formData.openingDate || ''}
-                          bidSecurityAmount={formData.bidSecurityAmount}
-                          bidders={formData.bidders || []}
-                        />
-                      ) : (
+                      {isCanteen ? (
                         renderTemplatePage(pageIdx, totalPages)
+                      ) : (
+                        <MeasuredSheetPage
+                          sheetType={formData.sheetType}
+                          rowCount={
+                            isItEquipment
+                              ? 5
+                              : isSecurity
+                              ? SHEET_LAYOUT.BIDDER_ROW_COUNT
+                              : isCircuitBreakers
+                              ? Math.max(1, (formData.bidders || []).slice(pageIdx * 4, (pageIdx + 1) * 4).length)
+                              : Math.max(1, (formData.bidders || []).slice(pageIdx * biddersPerPage, (pageIdx + 1) * biddersPerPage).length)
+                          }
+                          printableWidthPx={activePageWidthPx - 44}
+                          printableHeightPx={733}
+                          zoomScale={currentScale}
+                          recomputeKey={[
+                            formData.sheetType,
+                            formData.sheetDescription,
+                            formData.tenderDescription,
+                            formData.tenderNumber,
+                            formData.openingDateFormatted || formData.openingDate,
+                            formData.openingTime,
+                            (formData.bidders || []).map((b: any) => `${b?.nameAndAddress || b?.bidderNameAddress || b?.name || ''}|${b?.remarks || ''}`).join(';'),
+                            (formData.items || []).map((it: any) => it?.description || '').join(';'),
+                            (formData.committee || []).map((c: any) => `${c?.name || ''}|${c?.designation || ''}`).join(';'),
+                            securityConfig.columns.length,
+                            securityConfig.rowTemplates.length,
+                            securityConfig.officials.length,
+                            pageIdx
+                          ].join('||')}
+                          onOverflowChange={(overflowing) => {
+                            setPageOverflowMap((prev) =>
+                              prev[pageIdx] === overflowing ? prev : { ...prev, [pageIdx]: overflowing }
+                            );
+                          }}
+                        >
+                          {isSecurity ? (
+                            <SecuritySheetPreview
+                              config={securityConfig}
+                              tenderNumber={formData.tenderNumber || ''}
+                              description={formData.sheetDescription || formData.tenderDescription || ''}
+                              openingTime={formData.openingTime ?? ''}
+                              openingDate={formData.openingDateFormatted || formatDotDate(formData.openingDate)}
+                              bidSecurityAmount={formData.bidSecurityAmount}
+                              bidders={formData.bidders || []}
+                            />
+                          ) : (
+                            renderTemplatePage(pageIdx, totalPages)
+                          )}
+                        </MeasuredSheetPage>
                       )}
                     </div>
                   </div>
@@ -6838,5 +6906,13 @@ export function OpeningSheetEditor({
         </div>
       </div>
     </div>
+  );
+}
+
+export function OpeningSheetEditor(props: OpeningSheetEditorProps = {}) {
+  return (
+    <FieldHighlightProvider>
+      <OpeningSheetEditorInner {...props} />
+    </FieldHighlightProvider>
   );
 }
