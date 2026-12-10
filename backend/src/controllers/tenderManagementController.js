@@ -344,6 +344,7 @@ exports.updateManage = async (req, res, next) => {
 // --- UPDATE CLERK 3 DETAILS (Performance Bond, Status, Remark, Final Remark) ---
 const clerk3Schema = Joi.object({
   bidBondNumber: Joi.any(),
+  bidBondType: Joi.any(),
   bidBondBank: Joi.any(),
   bidBondBranch: Joi.any(),
   bidValidityDate: Joi.any(),
@@ -351,6 +352,7 @@ const clerk3Schema = Joi.object({
   performanceBondNumber: Joi.string().trim().max(100).allow('', null).messages({
     'string.max': 'Performance Bond Number must not exceed 100 characters'
   }),
+  performanceBondType: Joi.string().valid('bank', 'piv', 'cheque', '').allow('', null),
   performanceBondBank: Joi.string().trim().max(150).allow('', null).messages({
     'string.max': 'Performance Bond Bank name must not exceed 150 characters'
   }),
@@ -427,10 +429,17 @@ exports.updateClerk3 = async (req, res, next) => {
     if (value.performanceBondNumber !== undefined) {
       updates.performance_bond_number = value.performanceBondNumber ? value.performanceBondNumber.trim() : '';
     }
-    if (value.performanceBondBank !== undefined) {
+    if (value.performanceBondType !== undefined) {
+      updates.performance_bond_type = value.performanceBondType ? value.performanceBondType.trim() : '';
+      if (updates.performance_bond_type === 'piv' || !updates.performance_bond_type) {
+        updates.performance_bond_bank = '';
+        updates.performance_bond_branch = '';
+      }
+    }
+    if (value.performanceBondBank !== undefined && updates.performance_bond_type !== 'piv') {
       updates.performance_bond_bank = value.performanceBondBank ? value.performanceBondBank.trim() : '';
     }
-    if (value.performanceBondBranch !== undefined) {
+    if (value.performanceBondBranch !== undefined && updates.performance_bond_type !== 'piv') {
       updates.performance_bond_branch = value.performanceBondBranch ? value.performanceBondBranch.trim() : '';
     }
     if (value.performanceBondExpiry !== undefined || value.performanceBondExpiryDate !== undefined) {
@@ -489,6 +498,7 @@ exports.updateClerk3 = async (req, res, next) => {
       plCode: updated.pl_code,
       description: updated.description,
       bidBondNumber: updated.bid_bond_number || '',
+      bidBondType: updated.bid_bond_type || '',
       bidBondBank: updated.bid_bond_bank || '',
       bidBondBranch: updated.bid_bond_branch || '',
       bidValidityDate: formatDate(updated.bid_validity_period),
@@ -498,6 +508,7 @@ exports.updateClerk3 = async (req, res, next) => {
       bidBondVerifiedAt: formatDate(updated.bid_bond_verified_at),
       bidBondVerificationNote: updated.bid_bond_verification_note || '',
       performanceBondNumber: updated.performance_bond_number || '',
+      performanceBondType: updated.performance_bond_type || '',
       performanceBondBank: updated.performance_bond_bank || '',
       performanceBondBranch: updated.performance_bond_branch || '',
       performanceBondExpiry: formatDate(updated.performance_bond_expiry),

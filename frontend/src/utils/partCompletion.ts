@@ -1,6 +1,7 @@
 import { Record as TmsRecord } from './types';
 import { isPlCodeRequired } from '../config/plCodeRule';
 import { getBidderFormType, resolveBidderTenderType } from '../config/bidderFormType';
+import { resolveBondTypeAndBank } from './bidSecurity';
 
 export type PartStatus = 'completed' | 'in_progress' | 'not_filled';
 
@@ -109,7 +110,25 @@ export const PART2_REQUIRED_FIELDS: FieldDef[] = [
 
 export const PART3_REQUIRED_FIELDS: FieldDef[] = [
   { key: 'bidBondNumber', altKey: 'bid_bond_number', label: 'Bid Bond Number' },
-  { key: 'bidBondBank', altKey: 'bid_bond_bank', label: 'Bid Bond Bank' },
+  {
+    key: 'bidBondBank',
+    altKey: 'bid_bond_bank',
+    label: 'Bid Bond Bank',
+    customCheck: (rec: any) => {
+      if (!rec) return false;
+      const firstBond = Array.isArray(rec.bidBonds) && rec.bidBonds.length > 0
+        ? rec.bidBonds[0]
+        : (Array.isArray(rec.bid_bonds) && rec.bid_bonds.length > 0 ? rec.bid_bonds[0] : null);
+      const rawType = firstBond?.bondType ?? rec.bidBondType ?? rec.bid_bond_type ?? '';
+      const rawBank = firstBond?.bank ?? rec.bidBondBank ?? rec.bid_bond_bank ?? '';
+      const resolved = resolveBondTypeAndBank(rawType, rawBank);
+      if (resolved.bondType === 'piv') return true;
+      if (resolved.bondType === 'bank' || resolved.bondType === 'cheque') {
+        return Boolean(resolved.bank);
+      }
+      return Boolean(String(rawBank || '').trim());
+    }
+  },
   {
     key: 'bidValidityPeriod',
     altKey: 'bid_validity_period',
@@ -121,7 +140,22 @@ export const PART3_REQUIRED_FIELDS: FieldDef[] = [
     }
   },
   { key: 'performanceBondNumber', altKey: 'performance_bond_number', label: 'Performance Bond Number' },
-  { key: 'performanceBondBank', altKey: 'performance_bond_bank', label: 'Performance Bond Bank' },
+  {
+    key: 'performanceBondBank',
+    altKey: 'performance_bond_bank',
+    label: 'Performance Bond Bank',
+    customCheck: (rec: any) => {
+      if (!rec) return false;
+      const rawType = rec.performanceBondType ?? rec.performance_bond_type ?? '';
+      const rawBank = rec.performanceBondBank ?? rec.performance_bond_bank ?? '';
+      const resolved = resolveBondTypeAndBank(rawType, rawBank);
+      if (resolved.bondType === 'piv') return true;
+      if (resolved.bondType === 'bank' || resolved.bondType === 'cheque') {
+        return Boolean(resolved.bank);
+      }
+      return Boolean(String(rawBank || '').trim());
+    }
+  },
   { key: 'status', altKey: 'status', label: 'Status' }
 ];
 

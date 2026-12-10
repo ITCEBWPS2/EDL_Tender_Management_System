@@ -16,7 +16,8 @@ const openingConfig = require('../../config/openingSheetConfig');
 const {
   PRINTABLE_WIDTH_DXA,
   allBorders,
-  noneBorders
+  noneBorders,
+  resolveBidderBankPivDisplay
 } = require('./shared');
 
 function formatYyyyMmDdDot(dateVal) {
@@ -83,11 +84,16 @@ function buildCivilBoqDocx(data = {}) {
 
   const tenderDesc = openingConfig.buildSheetDescription(data.sheetDescription || data.tenderDescription || '');
   const tenderNo = String(data.tenderNumber || '').trim();
-  const dateStr = formatYyyyMmDdDot(data.openingDate) || '..........';
-  const timeStr = String(data.openingTime || tplConfig.defaultOpeningTime || '10.00am').trim();
-  const dateTimeLine = isNumbered
-    ? `Tender Opening Date & Time : ${dateStr}     ${timeStr}`
-    : `Tender Opening Date & Time : ${dateStr} at ${timeStr}`;
+  const dateStr = formatYyyyMmDdDot(data.openingDate);
+  const civilDateTimeVal = openingConfig.formatOpeningDateTime({
+    date: dateStr,
+    time: data.openingTime,
+    defaultTime: tplConfig.defaultOpeningTime || '10.00am',
+    separator: isNumbered ? '     ' : ' at ',
+    datePlaceholder: '..........',
+    timePlaceholder: tplConfig.defaultOpeningTime || '10.00am'
+  });
+  const dateTimeLine = `Tender Opening Date & Time : ${civilDateTimeVal}`;
 
   const billColW = 1150;
   const descColW = 3750;
@@ -345,7 +351,9 @@ function buildCivilBoqDocx(data = {}) {
         );
 
         pageBidders.forEach(({ bidder }, i) => {
-          const val = bidder?.[bm.field] || bidder?.values?.[bm.field] || '';
+          const val = bm.field === 'bidBondBank'
+            ? resolveBidderBankPivDisplay(bidder, true)
+            : (bidder?.[bm.field] || bidder?.values?.[bm.field] || '');
           rowCells.push(
             makeCell(
               [

@@ -1,7 +1,9 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React from 'react';
 import { SecuritySheetConfig } from '../../config/securitySheetConfig';
-import { SHEET_LAYOUT, computeBidderBlockHeightMm } from '../../config/sheetLayout';
+import { SHEET_LAYOUT } from '../../config/sheetLayout';
 import { useFieldHighlight } from '../../context/FieldHighlightContext';
+import { OpeningDateTimeValue } from './OpeningDateTimeValue';
+import { formatBidSecurityText, resolveBidSecurityValue } from '../../utils/bidSecurity';
 
 interface SecuritySheetPreviewProps {
   config: SecuritySheetConfig;
@@ -36,26 +38,7 @@ export const SecuritySheetPreview: React.FC<SecuritySheetPreviewProps> = ({
   const totalWidthPct = visibleCols.reduce((sum, c) => sum + (Number(c.widthPct) || 5), 0) || 100;
   const colWidthStyle = (w: number) => `${((Number(w) || 5) / totalWidthPct) * 100}%`;
   const blockCount = SHEET_LAYOUT.BIDDER_ROW_COUNT;
-  const blockHeightMm = computeBidderBlockHeightMm(blockCount);
   const { activeField, flashField } = useFieldHighlight();
-
-  const contentRef = useRef<HTMLDivElement>(null);
-  const [fitScale, setFitScale] = useState(1);
-
-  useLayoutEffect(() => {
-    const el = contentRef.current;
-    if (!el) return;
-    const measure = () => {
-      const sw = el.scrollWidth || 1047;
-      const sh = el.scrollHeight || 733;
-      const next = Math.min(1047 / sw, 733 / sh, 1);
-      setFitScale(Math.max(0.65, Number(next.toFixed(3))));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [visibleCols.length, blockCount, config.rowTemplates.length, config.officials.length]);
 
   const hlClass = (key: string) =>
     activeField === key
@@ -68,50 +51,59 @@ export const SecuritySheetPreview: React.FC<SecuritySheetPreviewProps> = ({
   const groupName = 'VALUE OF THE BID SECURITY';
   const groupCols = visibleCols.filter((c) => c.group === groupName);
 
-const SHEET_FONT_SIZE = `${SHEET_LAYOUT.TABLE_PT}pt`;
+  const SHEET_FONT_SIZE = `${SHEET_LAYOUT.TABLE_PT}pt`;
 
-    return (
+  return (
     <div
-      ref={contentRef}
-      className="bg-white text-black mx-auto flex flex-col"
+      className="bg-white text-black w-full flex flex-col flex-1 min-h-0"
       style={{
-        ['--bidder-block-height' as any]: `${blockHeightMm}mm`,
         fontFamily: SHEET_LAYOUT.FONT_FAMILY,
-        width: fitScale < 1 ? `${(100 / fitScale).toFixed(2)}%` : '100%',
         fontSize: SHEET_FONT_SIZE,
         lineHeight: 1.05,
         wordBreak: 'normal',
         overflowWrap: 'normal',
-        hyphens: 'none',
-        transform: `scale(${fitScale})`,
-        transformOrigin: 'top left'
+        hyphens: 'none'
       }}
     >
-      {/* Centered Title */}
-      <div className="text-center font-bold mb-1" style={{ fontSize: `${SHEET_LAYOUT.TITLE_PT}pt` }}>
-        {config.title}
-      </div>
+      <div data-sheet-header className="shrink-0">
+        {/* Centered Title */}
+        <div className="text-center font-bold mb-1" style={{ fontSize: `${SHEET_LAYOUT.TITLE_PT}pt` }}>
+          {config.title}
+        </div>
 
-      {/* Header Metadata */}
-      <div className="space-y-0.5 mb-[3mm]" style={{ fontSize: `${SHEET_LAYOUT.DETAIL_PT}pt` }}>
-        <div className={`flex ${hlClass('tenderNumber')}`} data-field="tenderNumber">
-          <span className="w-[62mm] flex-shrink-0 whitespace-nowrap">{config.labels.tenderNumberLabel}</span>
-          <span className="font-bold">: {tenderNumber}</span>
-        </div>
-        <div className={`flex ${hlClass('description')}`} data-field="description">
-          <span className="w-[62mm] flex-shrink-0 whitespace-nowrap">{config.labels.descriptionLabel}</span>
-          <span className="font-bold">: {description}</span>
-        </div>
-        <div className={`flex ${hlClass('openingDateTime')}`} data-field="openingDateTime">
-          <span className="w-[62mm] flex-shrink-0 whitespace-nowrap">{config.labels.openingDateTimeLabel}</span>
-          <span className="font-bold">
-            : {openingTime} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; {openingDate}
-          </span>
+        {/* Header Metadata */}
+        <div className="space-y-0.5 mb-2" style={{ fontSize: '10pt', lineHeight: 1.15 }}>
+          <div className={`flex ${hlClass('tenderNumber')}`} data-field="tenderNumber">
+            <span className="w-[62mm] flex-shrink-0 whitespace-nowrap">{config.labels.tenderNumberLabel.replace(/\s*:\s*$/, '')}</span>
+            <span className="font-bold">: {tenderNumber}</span>
+          </div>
+          <div className={`flex items-start ${hlClass('description')}`} data-field="description">
+            <span className="w-[62mm] flex-shrink-0 whitespace-nowrap">{config.labels.descriptionLabel.replace(/\s*:\s*$/, '')}</span>
+            <span className="font-bold mr-1">:</span>
+            <span
+              data-sheet-desc
+              data-base-pt="10"
+              className="font-bold flex-1"
+              style={{ lineHeight: 1.15, overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+            >
+              {description}
+            </span>
+          </div>
+          <div className={`flex items-baseline ${hlClass('openingDateTime')}`} data-field="openingDateTime">
+            <span className="w-[62mm] flex-shrink-0 whitespace-nowrap">{config.labels.openingDateTimeLabel.replace(/\s*:\s*$/, '')}</span>
+            <span className="font-bold mr-1">:</span>
+            <OpeningDateTimeValue
+              date={openingDate}
+              time={openingTime}
+              timePlaceholder="10.00 A.M."
+              className="font-bold"
+            />
+          </div>
         </div>
       </div>
 
       {/* Main Table */}
-      <div>
+      <div className="flex-1 min-h-0">
       <table
         className="w-full border-collapse border border-black break-inside-avoid"
         style={{ fontSize: SHEET_FONT_SIZE, tableLayout: 'fixed', pageBreakInside: 'avoid' }}
@@ -192,13 +184,10 @@ const SHEET_FONT_SIZE = `${SHEET_LAYOUT.TABLE_PT}pt`;
                     else if (col.id === 'name_address') val = bidder.bidderNameAddress || bidder.nameAddressText || bidder.name || bidder.companyName || '';
                     else if (col.id === 'duplicate_received') val = bidder.duplicateReceived || '';
                     else if (col.id === 'bank_piv') {
-                      const rawType = String(bidder.securityType || bidder.bankPiv || bidder.bank || '').trim();
-                      const low = rawType.toLowerCase();
-                      const bankName = String(bidder.securityBank || '').trim();
-                      if (low === 'piv') val = 'PIV';
-                      else if (low === 'bank') val = bankName ? `Bank - ${bankName}` : 'Bank';
-                      else if (low === 'cheque') val = bankName ? `Cheque - ${bankName}` : 'Cheque';
-                      else val = rawType;
+                      const rawType = bidder.bondType || bidder.securityType || bidder.bidSecurity?.type || '';
+                      const rawBank = bidder.securityBank || bidder.bidSecurity?.bank || bidder.bankPiv || bidder.bank || '';
+                      const resolvedBs = resolveBidSecurityValue(rawBank, bidder.bidSecurity, rawType);
+                      val = formatBidSecurityText(resolvedBs);
                     }
                     else if (col.id === 'bond_no') val = bidder.bondNo || bidder.bidBondNo || '';
                     else if (col.id === 'bond_expiry') {
@@ -214,7 +203,11 @@ const SHEET_FONT_SIZE = `${SHEET_LAYOUT.TABLE_PT}pt`;
                         key={col.id}
                         rowSpan={rowCount}
                         className="border border-black px-1 py-1 align-top"
-                        style={{ textAlign: col.align }}
+                        style={{
+                          textAlign: col.align,
+                          overflowWrap: 'anywhere',
+                          wordBreak: 'break-word'
+                        }}
                       >
                         {val}
                       </td>
@@ -297,7 +290,7 @@ const SHEET_FONT_SIZE = `${SHEET_LAYOUT.TABLE_PT}pt`;
               return (
                 <tr
                   key={`b${bIdx}-r${rIdx}`}
-                  style={{ height: `calc(var(--bidder-block-height) / ${rowCount})` }}
+                  style={{ height: `calc(var(--bidder-block-height, 36mm) / ${rowCount})` }}
                 >
                   {cells}
                 </tr>
@@ -309,14 +302,14 @@ const SHEET_FONT_SIZE = `${SHEET_LAYOUT.TABLE_PT}pt`;
       </div>
 
       {/* Footer: BOC Officials (Left) + Receipt Block (Right) */}
-      <div className="mt-[8mm] flex justify-between items-start break-inside-avoid" style={{ fontSize: '8pt', pageBreakInside: 'avoid' }}>
+      <div data-sheet-footer className="shrink-0 mt-2 flex justify-between items-start break-inside-avoid" style={{ fontSize: '8pt', pageBreakInside: 'avoid' }}>
         <div className={`w-[55%] ${hlClass('bocOfficials')}`} data-field="bocOfficials">
           <div className="font-bold underline mb-0.5">BOC OFFICIALS</div>
           <table className="w-full" style={{ fontSize: SHEET_FONT_SIZE }}>
             <thead>
               <tr>
                 <th className="w-6"></th>
-                <th className="text-center font-bold pb-1">NAME</th>
+                <th className="officials-name-col text-left font-bold pb-1">NAME</th>
                 <th className="text-center font-bold pb-1">DESIGNATION</th>
                 <th className="text-center font-bold pb-1">SIGNATURE</th>
               </tr>
@@ -325,7 +318,7 @@ const SHEET_FONT_SIZE = `${SHEET_LAYOUT.TABLE_PT}pt`;
               {config.officials.map((off, idx) => (
                 <tr key={idx}>
                   <td className="py-0.5 font-bold">{idx + 1}</td>
-                  <td className="py-0.5 font-bold">{off.name}</td>
+                  <td className="officials-name-col py-0.5 font-bold">{off.name}</td>
                   <td className="py-0.5 font-bold text-center">{off.designation}</td>
                   <td className="py-0.5 text-center">……………………..</td>
                 </tr>

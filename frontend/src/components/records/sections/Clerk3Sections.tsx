@@ -2,7 +2,8 @@ import { ShieldCheck, Building2, AlertTriangle } from 'lucide-react';
 import { getSectionTitle } from '../../../config/partSections';
 import { Input } from '../../ui/Input';
 import { DatePicker } from '../../ui/DatePicker';
-import { BankSelect } from '../../clerk/BankSelect';
+import { BondTypeSelect } from '../../common/BondTypeSelect';
+import { BondType, bondTypeRequiresBank, resolveBondTypeAndBank } from '../../../utils/bidSecurity';
 
 export interface Clerk3SectionsProps {
   readOnly?: boolean;
@@ -10,6 +11,8 @@ export interface Clerk3SectionsProps {
   // Bid Bond (optional / legacy compatibility)
   bidBondNumber?: string;
   onBidBondNumberChange?: (val: string) => void;
+  bidBondType?: BondType;
+  onBidBondTypeChange?: (val: BondType) => void;
   bidBondBank?: string;
   onBidBondBankChange?: (val: string) => void;
   bidValidityDate?: string;
@@ -19,6 +22,8 @@ export interface Clerk3SectionsProps {
   // Performance Bond
   performanceBondNumber: string;
   onPerformanceBondNumberChange?: (val: string) => void;
+  performanceBondType?: BondType;
+  onPerformanceBondTypeChange?: (val: BondType) => void;
   performanceBondBank: string;
   onPerformanceBondBankChange?: (val: string) => void;
   performanceBondBranch?: string;
@@ -39,12 +44,16 @@ export function Clerk3Sections({
   showBidBond = false,
   bidBondNumber = '',
   onBidBondNumberChange,
+  bidBondType = '',
+  onBidBondTypeChange,
   bidBondBank = '',
   onBidBondBankChange,
   bidValidityDate = '',
   onBidValidityDateChange,
   performanceBondNumber,
   onPerformanceBondNumberChange,
+  performanceBondType = '',
+  onPerformanceBondTypeChange,
   performanceBondBank,
   onPerformanceBondBankChange,
   performanceBondBranch = '',
@@ -58,6 +67,9 @@ export function Clerk3Sections({
     !isNaN(Date.parse(performanceBondExpiryDate)) &&
     new Date(performanceBondExpiryDate).setHours(0, 0, 0, 0) < new Date().setHours(0, 0, 0, 0)
   );
+  const resolvedPerfBond = resolveBondTypeAndBank(performanceBondType, performanceBondBank);
+  const showPerfBranch = bondTypeRequiresBank(resolvedPerfBond.bondType);
+
   return (
     <div className="space-y-6">
       {/* SECTION: BID BOND (Only if explicitly shown) */}
@@ -92,11 +104,15 @@ export function Clerk3Sections({
               disabled={readOnly}
             />
 
-            <BankSelect
-              label="Bank"
-              name="bidBondBank"
-              value={bidBondBank}
-              onChange={(val) => onBidBondBankChange && onBidBondBankChange(val)}
+            <BondTypeSelect
+              label="Bank / PIV / Cheque"
+              namePrefix="clerk3BidBond"
+              bondType={bidBondType}
+              bank={bidBondBank}
+              onChange={({ bondType: nextType, bank: nextBank }) => {
+                if (onBidBondTypeChange) onBidBondTypeChange(nextType);
+                if (onBidBondBankChange) onBidBondBankChange(nextBank);
+              }}
               disabled={readOnly}
             />
 
@@ -144,24 +160,33 @@ export function Clerk3Sections({
             disabled={readOnly}
           />
 
-          <BankSelect
-            label="Bank"
-            name="performanceBondBank"
-            value={performanceBondBank}
-            onChange={(val) => onPerformanceBondBankChange && onPerformanceBondBankChange(val)}
+          <BondTypeSelect
+            label="Bank / PIV / Cheque"
+            namePrefix="performanceBond"
+            bondType={performanceBondType}
+            bank={performanceBondBank}
+            onChange={({ bondType: nextType, bank: nextBank }) => {
+              if (onPerformanceBondTypeChange) onPerformanceBondTypeChange(nextType);
+              if (onPerformanceBondBankChange) onPerformanceBondBankChange(nextBank);
+              if ((nextType === 'piv' || !nextType) && onPerformanceBondBranchChange) {
+                onPerformanceBondBranchChange('');
+              }
+            }}
             disabled={readOnly}
           />
 
-          <Input
-            label="Branch"
-            name="performanceBondBranch"
-            placeholder="Enter branch"
-            value={performanceBondBranch}
-            onChange={(e) =>
-              onPerformanceBondBranchChange && onPerformanceBondBranchChange(e.target.value)
-            }
-            disabled={readOnly}
-          />
+          {showPerfBranch && (
+            <Input
+              label="Branch"
+              name="performanceBondBranch"
+              placeholder="Enter branch"
+              value={performanceBondBranch}
+              onChange={(e) =>
+                onPerformanceBondBranchChange && onPerformanceBondBranchChange(e.target.value)
+              }
+              disabled={readOnly}
+            />
+          )}
 
           <div>
             <DatePicker

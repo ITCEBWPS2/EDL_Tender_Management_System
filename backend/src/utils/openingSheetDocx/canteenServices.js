@@ -8,6 +8,9 @@ const {
   UnderlineType
 } = require('docx');
 const {
+  formatOpeningDateTime
+} = require('../../config/openingSheetConfig');
+const {
   CANTEEN_COL_PCT,
   CANTEEN_MASTER_ITEMS,
   formatCanteenDate,
@@ -69,10 +72,13 @@ function makeHeaderLine(numLabel, fieldLabel, valueText, opts = {}) {
 
   const valChildren = [];
   if (opts.dateAndTime) {
-    valChildren.push(makeRun(opts.dateStr || '', { size: 17 }));
-    if (opts.timeStr) {
-      valChildren.push(makeRun('\t', { size: 17 }));
-      valChildren.push(makeRun(opts.timeStr, { size: 17 }));
+    const dtText = formatOpeningDateTime({
+      date: opts.dateStr || '',
+      time: opts.timeStr || '',
+      spacer: '    '
+    });
+    if (dtText) {
+      valChildren.push(makeRun(dtText, { size: 17 }));
     }
   } else if (valueText) {
     valChildren.push(makeRun(valueText, { size: 17, bold: Boolean(opts.boldValue), dottedUnderline: Boolean(opts.dottedLeader) }));

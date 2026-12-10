@@ -1,5 +1,6 @@
 const Record = require('../models/Record');
 const AuditLog = require('./auditLogger');
+const { resolveBondTypeAndBank } = require('./bondTypeHelper');
 
 /**
  * Parse dd.mm.yyyy, yyyy-mm-dd, mm/dd/yyyy, or Excel serial number into { valid, date, iso, display }.
@@ -92,7 +93,11 @@ function extractBidderBondFields(bidder) {
     cf.bond_number ??
     '';
 
-  const bank =
+  const bs = bidder.bidSecurity && typeof bidder.bidSecurity === 'object' ? bidder.bidSecurity : null;
+  const rawType = bs?.type ?? bidder.bondType ?? bidder.securityType ?? cf.bondType ?? '';
+  const rawBank =
+    bs?.bank ??
+    bidder.securityBank ??
     bidder.bankName ??
     bidder.bidBondBank ??
     bidder.bank_name ??
@@ -102,10 +107,13 @@ function extractBidderBondFields(bidder) {
     cf.bank_name ??
     '';
 
+  const resolvedBond = resolveBondTypeAndBank(rawType, rawBank);
+
   return {
     expiredOn: String(expiredOn || '').trim(),
     bondNo: String(bondNo || '').trim(),
-    bank: String(bank || '').trim(),
+    bondType: resolvedBond.bondType,
+    bank: resolvedBond.bondType === 'piv' ? '' : resolvedBond.bank,
   };
 }
 
@@ -171,7 +179,7 @@ async function syncBidBondToTender({ tenderId, bidders, user, ip }) {
     return { synced: false };
   }
 
-  const { expiredOn, bondNo, bank } = extractBidderBondFields(bidder);
+  const { expiredOn, bondNo, bondType, bank } = extractBidderBondFields(bidder);
   if (!expiredOn) {
     return { synced: false, hint };
   }
@@ -186,8 +194,9 @@ async function syncBidBondToTender({ tenderId, bidders, user, ip }) {
   }
 
   const prevValidity = tender.bidValidityDate ? new Date(tender.bidValidityDate).toISOString().slice(0, 10) : '';
-  const prevBondNo = tender.bidBondNumber || '';
-  const prevBank = tender.bidBondBank || '';
+  const prevBondNo = tender.bidBondNumber || tender.bid_bond_number || '';
+  const prevBondType = tender.bid_bond_type || '';
+  const prevBank = tender.bidBondBank || tender.bid_bond_bank || '';
 
   // Do not overwrite manual tender edit unless explicit toggle is used
   if (
@@ -202,14 +211,27 @@ async function syncBidBondToTender({ tenderId, bidders, user, ip }) {
   let changed = false;
   if (prevValidity !== parsed.iso) {
     tender.bidValidityDate = parsed.date;
+    tender.bid_validity_period = parsed.date;
     changed = true;
   }
   if (bondNo && (!prevBondNo || explicitToggle) && prevBondNo !== bondNo) {
     tender.bidBondNumber = bondNo;
+    tender.bid_bond_number = bondNo;
     changed = true;
   }
-  if (bank && (!prevBank || explicitToggle) && prevBank !== bank) {
+  if (bondType && (!prevBondType || explicitToggle) && prevBondType !== bondType) {
+    tender.bid_bond_type = bondType;
+    changed = true;
+  }
+  if (bondType === 'piv') {
+    if (prevBank !== '') {
+      tender.bidBondBank = '';
+      tender.bid_bond_bank = '';
+      changed = true;
+    }
+  } else if (bank && (!prevBank || explicitToggle) && prevBank !== bank) {
     tender.bidBondBank = bank;
+    tender.bid_bond_bank = bank;
     changed = true;
   }
 

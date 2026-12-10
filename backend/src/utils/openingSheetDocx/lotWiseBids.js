@@ -2,6 +2,7 @@ const {
   PRINTABLE_WIDTH_DXA,
   thinBorder,
   textCell,
+  formatBondTypeDisplay,
   buildTopBlock,
   buildOfficialsAndReceipt,
   buildFooter,
@@ -138,8 +139,8 @@ function buildLotWiseBidsDocx(data) {
       rowCells.push(textCell(String(lot.lotNo), { width: colWidths[3], bold: true, font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
       rowCells.push(textCell(lot.priceExclVat || '', { width: colWidths[4], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
       rowCells.push(textCell(lot.priceInclVat || '', { width: colWidths[5], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell(lot.bank || '', { width: colWidths[6], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell(lot.branch || '', { width: colWidths[7], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(formatBondTypeDisplay(lot.bondType, lot.bank), { width: colWidths[6], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(lot.bondType === 'piv' ? '' : (lot.branch || ''), { width: colWidths[7], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
       rowCells.push(textCell(lot.bondNo || '', { width: colWidths[8], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
       rowCells.push(textCell(lot.bidBondExpiredOn || '', { width: colWidths[9], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
 

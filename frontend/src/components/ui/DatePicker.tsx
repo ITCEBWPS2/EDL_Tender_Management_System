@@ -14,6 +14,7 @@ export interface DatePickerProps {
   error?: string;
   value?: string; // Standard format: YYYY-MM-DD (ISO)
   onChange?: (e: { target: { name?: string; value: string } }) => void;
+  onFocus?: () => void;
   onBlur?: () => void;
   onValidityChange?: (isValid: boolean) => void;
   openOnClick?: boolean;
@@ -32,6 +33,7 @@ export function DatePicker({
   error,
   value,
   onChange,
+  onFocus,
   onBlur,
   onValidityChange,
   openOnClick = true,
@@ -327,6 +329,7 @@ export function DatePicker({
           placeholder={placeholder}
           value={displayText}
           onChange={handleInputChange}
+          onFocus={onFocus}
           onClick={() => {
             if (!disabled && openOnClick) setIsOpen(true);
           }}

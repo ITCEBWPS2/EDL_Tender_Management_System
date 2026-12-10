@@ -91,6 +91,7 @@ const recordSchema = new mongoose.Schema(
           bidderName: { type: String, default: '' },
           bidderAddress: { type: String, default: '' },
           bidBondNumber: { type: String, default: '' },
+          bondType: { type: String, enum: ['bank', 'piv', 'cheque', ''], default: '' },
           bank: { type: String, default: '' },
           branch: { type: String, default: '' },
           expiryDate: { type: Date, default: null },
@@ -117,6 +118,7 @@ const recordSchema = new mongoose.Schema(
     },
 
     bid_bond_number: { type: String, default: '' },
+    bid_bond_type: { type: String, enum: ['bank', 'piv', 'cheque', ''], default: '' },
     bid_bond_bank: { type: String, default: '' },
     bid_bond_branch: { type: String, default: '' },
     bid_validity_period: { type: Date, default: null },
@@ -193,6 +195,12 @@ const recordSchema = new mongoose.Schema(
 
     performance_bond_number: {
       type: String,
+      default: ''
+    },
+
+    performance_bond_type: {
+      type: String,
+      enum: ['bank', 'piv', 'cheque', ''],
       default: ''
     },
 

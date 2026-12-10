@@ -24,6 +24,7 @@ import { MAX_FILE_SIZE_MB } from '../config/upload';
 import { FileUpload } from '../components/ui/FileUpload';
 import { getPartCompletion, getPartStatusColor, PartStatus } from '../utils/partCompletion';
 import { WorkflowStageBadgeComponent } from '../components/shared/WorkflowStepper';
+import { formatBondTypeDisplay } from '../utils/bidSecurity';
 
 export function RecordsPage() {
   const navigate = useNavigate();
@@ -1020,7 +1021,7 @@ export function RecordsPage() {
                       <td className="px-3 py-1.5 text-slate-700 whitespace-nowrap text-[13px]">
                         {isStandardUser
                           ? '— (Restricted)'
-                          : record.bidBondBank || '-'}
+                          : formatBondTypeDisplay(record.bidBondType, record.bidBondBank) || '-'}
                       </td>
 
                       <td className="px-3 py-1.5 whitespace-nowrap">

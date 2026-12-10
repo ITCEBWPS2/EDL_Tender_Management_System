@@ -23,6 +23,7 @@ import { WorkflowStageBadgeComponent, WorkflowStageBanner } from '../../componen
 import { WorkflowConfirmModal } from '../../components/shared/WorkflowConfirmModal';
 import { BidBondTabs } from '../../components/clerk/BidBondTabs';
 import { normalizeBidBondsFromTender } from '../../utils/mapSheetBidderToBidBond';
+import { BondType, resolveBondTypeAndBank } from '../../utils/bidSecurity';
 import { BidBondItem } from '../../types/bidBond';
 
 export function Clerk3TenderManagePage({
@@ -62,7 +63,6 @@ export function Clerk3TenderManagePage({
   const [activeBidBondTabIndex, setActiveBidBondTabIndex] = useState<number>(0);
   const [bidBondNumber, setBidBondNumber] = useState('');
   const [bidBondBank, setBidBondBank] = useState('');
-  const [bidBondBranch, setBidBondBranch] = useState('');
   const [bidValidityDate, setBidValidityDate] = useState('');
   const [bidBondVerificationStatus, setBidBondVerificationStatus] = useState<'pending' | 'verified' | 'rejected'>('pending');
   const [bidBondVerifiedBy, setBidBondVerifiedBy] = useState('');
@@ -76,6 +76,7 @@ export function Clerk3TenderManagePage({
 
   // Performance Bond
   const [performanceBondNumber, setPerformanceBondNumber] = useState('');
+  const [performanceBondType, setPerformanceBondType] = useState<BondType>('');
   const [performanceBondBank, setPerformanceBondBank] = useState('');
   const [performanceBondBranch, setPerformanceBondBranch] = useState('');
   const [performanceBondExpiryDate, setPerformanceBondExpiryDate] = useState('');
@@ -96,13 +97,13 @@ export function Clerk3TenderManagePage({
       setBidBonds([]);
       setBidBondNumber('');
       setBidBondBank('');
-      setBidBondBranch('');
       setBidValidityDate('');
       setBidBondVerificationStatus('pending');
       setBidBondVerifiedBy('');
       setBidBondVerifiedAt('');
       setBidBondVerificationNote('');
       setPerformanceBondNumber('');
+      setPerformanceBondType('');
       setPerformanceBondBank('');
       setPerformanceBondBranch('');
       setPerformanceBondExpiryDate('');
@@ -115,7 +116,6 @@ export function Clerk3TenderManagePage({
 
     setBidBondNumber(tender.bidBondNumber || '');
     setBidBondBank(tender.bidBondBank || '');
-    setBidBondBranch(tender.bidBondBranch || '');
     const valDate = (tender as any).bidValidityDate || tender.bidValidityPeriod || '';
     setBidValidityDate(valDate ? String(valDate).slice(0, 10) : '');
     setBidBondVerificationStatus(tender.bidBondVerificationStatus || 'pending');
@@ -123,9 +123,11 @@ export function Clerk3TenderManagePage({
     setBidBondVerifiedAt(tender.bidBondVerifiedAt ? String(tender.bidBondVerifiedAt) : '');
     setBidBondVerificationNote(tender.bidBondVerificationNote || '');
 
+    const pbResolved = resolveBondTypeAndBank((tender as any).performanceBondType || (tender as any).performance_bond_type, tender.performanceBondBank || '');
     setPerformanceBondNumber(tender.performanceBondNumber || '');
-    setPerformanceBondBank(tender.performanceBondBank || '');
-    setPerformanceBondBranch(tender.performanceBondBranch || '');
+    setPerformanceBondType(pbResolved.bondType);
+    setPerformanceBondBank(pbResolved.bondType === 'piv' ? '' : pbResolved.bank);
+    setPerformanceBondBranch(pbResolved.bondType === 'piv' ? '' : (tender.performanceBondBranch || ''));
     const pbExp = tender.performanceBondExpiryDate || tender.performanceBondExpiry || '';
     setPerformanceBondExpiryDate(pbExp ? String(pbExp).slice(0, 10) : '');
   }, []);
@@ -233,8 +235,9 @@ export function Clerk3TenderManagePage({
 
     const payload = {
       performanceBondNumber: performanceBondNumber.trim(),
-      performanceBondBank: performanceBondBank.trim(),
-      performanceBondBranch: performanceBondBranch.trim(),
+      performanceBondType: performanceBondType || '',
+      performanceBondBank: performanceBondType === 'piv' || !performanceBondType ? '' : performanceBondBank.trim(),
+      performanceBondBranch: performanceBondType === 'piv' || !performanceBondType ? '' : performanceBondBranch.trim(),
       performanceBondExpiryDate: performanceBondExpiryDate || null
     };
 
@@ -646,6 +649,7 @@ export function Clerk3TenderManagePage({
         <BidBondTabs
           bidBonds={bidBonds}
           readOnly={true}
+          showLegacyBranch={true}
           isVerificationMode={true}
           sectionTitle={getSectionTitle('part3', 0)}
           isVerifying={isVerifying}
@@ -662,6 +666,8 @@ export function Clerk3TenderManagePage({
           }}
           performanceBondNumber={performanceBondNumber}
           onPerformanceBondNumberChange={setPerformanceBondNumber}
+          performanceBondType={performanceBondType}
+          onPerformanceBondTypeChange={setPerformanceBondType}
           performanceBondBank={performanceBondBank}
           onPerformanceBondBankChange={setPerformanceBondBank}
           performanceBondBranch={performanceBondBranch}

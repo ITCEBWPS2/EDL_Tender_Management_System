@@ -19,6 +19,7 @@ import { BidTimeSchedule } from '../components/clerk/BidTimeSchedule';
 import { normalizeTimeScheduleInput } from '../config/timeScheduleConfig';
 import { BidBondTabs } from '../components/clerk/BidBondTabs';
 import { normalizeBidBondsFromTender } from '../utils/mapSheetBidderToBidBond';
+import { formatBondTypeDisplay, resolveBondTypeAndBank } from '../utils/bidSecurity';
 
 export function ViewRecordPage() {
   const navigate = useNavigate();
@@ -438,14 +439,25 @@ export function ViewRecordPage() {
                         bidBonds={normalizeBidBondsFromTender(record)}
                         onChange={() => {}}
                         readOnly={true}
+                        showLegacyBranch={true}
                         activeTabIndex={activeBidBondTabIndex}
                         onTabChange={setActiveBidBondTabIndex}
                       />
                     ) : (
                       <>
                         <InfoBlock label="Bond Number" value={isStandardUser ? '— (Restricted)' : record.bidBondNumber} />
-                        <InfoBlock label="Issuing Bank" value={isStandardUser ? '— (Restricted)' : record.bidBondBank} />
-                        <InfoBlock label="Branch" value={isStandardUser ? '— (Restricted)' : record.bidBondBranch || '—'} />
+                        <InfoBlock
+                          label="Bank / PIV / Cheque"
+                          value={
+                            isStandardUser
+                              ? '— (Restricted)'
+                              : formatBondTypeDisplay(record.bidBondType, record.bidBondBank) || '—'
+                          }
+                        />
+                        {resolveBondTypeAndBank(record.bidBondType, record.bidBondBank).bondType !== 'piv' &&
+                          Boolean(record.bidBondBranch && record.bidBondBranch.trim()) && (
+                          <InfoBlock label="Branch" value={isStandardUser ? '— (Restricted)' : record.bidBondBranch} />
+                        )}
                         <InfoBlock label="Validity Expire" value={formatDate(record.bidValidityDate || record.bidValidityPeriod)} />
                       </>
                     )}
@@ -471,8 +483,13 @@ export function ViewRecordPage() {
                   </h4>
                   <div className="space-y-3 pl-3.5 border-l border-slate-100">
                     <InfoBlock label="Bond Number" value={record.performanceBondNumber} />
-                    <InfoBlock label="Issuing Bank" value={record.performanceBondBank} />
-                    <InfoBlock label="Branch" value={record.performanceBondBranch} />
+                    <InfoBlock
+                      label="Bank / PIV / Cheque"
+                      value={formatBondTypeDisplay(record.performanceBondType, record.performanceBondBank) || '—'}
+                    />
+                    {resolveBondTypeAndBank(record.performanceBondType, record.performanceBondBank).bondType !== 'piv' && (
+                      <InfoBlock label="Branch" value={record.performanceBondBranch} />
+                    )}
                     <InfoBlock
                       label="Validity Period (Expiry Date)"
                       value={record.performanceBondExpiryDate || (record as any).performanceBondExpiry}

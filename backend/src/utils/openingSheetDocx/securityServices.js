@@ -1,7 +1,11 @@
 const {
   PRINTABLE_WIDTH_DXA,
+  PRINTABLE_HEIGHT_DXA,
+  estimateWrappedLines,
+  computeDocxDynamicRowHeightDxa,
   thinBorder,
   textCell,
+  resolveBidderBankPivDisplay,
   buildTopBlock,
   buildOfficialsAndReceipt,
   buildFooter,
@@ -172,7 +176,21 @@ function buildSecurityServicesDocx(data) {
   };
 
   const mergedRatesWidth = colDxa.slice(4, 13).reduce((sum, w) => sum + w, 0);
-  const tightCellSpacing = { before: 15, after: 15 };
+  const descLines = estimateWrappedLines(data.sheetDescription || data.tenderDescription || '', 88);
+  const committeeLen = Array.isArray(data.committee) && data.committee.length > 0 ? Math.min(5, data.committee.length) : 3;
+  const blocksOnPage1 = Math.min(3, totalBlocks);
+  const subRowDxa = computeDocxDynamicRowHeightDxa({
+    printableHeightDxa: PRINTABLE_HEIGHT_DXA,
+    titleAndTopDxa: 1100 + descLines * 240,
+    tableHeaderDxa: 950,
+    footerDxa: Math.max(1850, 750 + committeeLen * 320),
+    gapDxa: 320,
+    rowCount: blocksOnPage1 * rowsPerBidder,
+    minRowDxa: 300,
+    maxRowDxa: 520
+  });
+  const tightCellSpacing = descLines >= 3 ? { before: 10, after: 10 } : { before: 15, after: 15 };
+  const tightCellMargins = descLines >= 3 ? { top: 15, bottom: 15, left: 30, right: 30 } : undefined;
 
   for (let b = 0; b < totalBlocks; b++) {
     const bData = bidders[b] || null;
@@ -188,12 +206,13 @@ function buildSecurityServicesDocx(data) {
           .replace(/366/g, String(daysCount));
 
       if (isFirst) {
-        rowCells.push(textCell(bData ? `${b + 1}` : '', {
+        rowCells.push(textCell(`${bData ? `${b + 1}` : ''}`, {
           width: colDxa[0],
           rowSpan: rowsPerBidder,
           alignment: AlignmentType.CENTER,
           font: fontName,
           size: 14,
+          margins: tightCellMargins,
           spacing: tightCellSpacing
         }));
 
@@ -265,7 +284,7 @@ function buildSecurityServicesDocx(data) {
       }
 
       if (isFirst) {
-        rowCells.push(textCell(bData?.bankPiv || '', {
+        rowCells.push(textCell(resolveBidderBankPivDisplay(bData, false), {
           width: colDxa[13],
           rowSpan: rowsPerBidder,
           alignment: AlignmentType.CENTER,
@@ -301,7 +320,7 @@ function buildSecurityServicesDocx(data) {
         }));
       }
 
-      tableRows.push(new TableRow({ children: rowCells }));
+      tableRows.push(new TableRow({ cantSplit: true, height: { value: subRowDxa, rule: 'atLeast' }, children: rowCells }));
     }
   }
 
@@ -312,7 +331,7 @@ function buildSecurityServicesDocx(data) {
       })
   );
 
-  paragraphs.push(new Paragraph({ spacing: { before: 60, after: 40 } }));
+  paragraphs.push(new Paragraph({ keepNext: true, spacing: { before: 60, after: 40 } }));
   paragraphs.push(buildOfficialsAndReceipt(data));
 
   const footer = buildFooter(data.footerText || 'WPSII');
