@@ -438,6 +438,7 @@ export function ViewRecordPage() {
                         bidBonds={normalizeBidBondsFromTender(record)}
                         onChange={() => {}}
                         readOnly={true}
+                        showLegacyBranch={true}
                         activeTabIndex={activeBidBondTabIndex}
                         onTabChange={setActiveBidBondTabIndex}
                       />
@@ -445,7 +446,9 @@ export function ViewRecordPage() {
                       <>
                         <InfoBlock label="Bond Number" value={isStandardUser ? '— (Restricted)' : record.bidBondNumber} />
                         <InfoBlock label="Issuing Bank" value={isStandardUser ? '— (Restricted)' : record.bidBondBank} />
-                        <InfoBlock label="Branch" value={isStandardUser ? '— (Restricted)' : record.bidBondBranch || '—'} />
+                        {Boolean(record.bidBondBranch && record.bidBondBranch.trim()) && (
+                          <InfoBlock label="Branch" value={isStandardUser ? '— (Restricted)' : record.bidBondBranch} />
+                        )}
                         <InfoBlock label="Validity Expire" value={formatDate(record.bidValidityDate || record.bidValidityPeriod)} />
                       </>
                     )}

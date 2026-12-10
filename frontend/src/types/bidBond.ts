@@ -4,7 +4,7 @@ export interface BidBondItem {
   bidderAddress: string;
   bidBondNumber: string;
   bank: string;
-  branch: string;
+  branch?: string;
   expiryDate: string; // ISO or YYYY-MM-DD
   source: 'opening-sheet' | 'manual';
   verification?: {

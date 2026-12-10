@@ -62,7 +62,6 @@ export function Clerk3TenderManagePage({
   const [activeBidBondTabIndex, setActiveBidBondTabIndex] = useState<number>(0);
   const [bidBondNumber, setBidBondNumber] = useState('');
   const [bidBondBank, setBidBondBank] = useState('');
-  const [bidBondBranch, setBidBondBranch] = useState('');
   const [bidValidityDate, setBidValidityDate] = useState('');
   const [bidBondVerificationStatus, setBidBondVerificationStatus] = useState<'pending' | 'verified' | 'rejected'>('pending');
   const [bidBondVerifiedBy, setBidBondVerifiedBy] = useState('');
@@ -96,7 +95,6 @@ export function Clerk3TenderManagePage({
       setBidBonds([]);
       setBidBondNumber('');
       setBidBondBank('');
-      setBidBondBranch('');
       setBidValidityDate('');
       setBidBondVerificationStatus('pending');
       setBidBondVerifiedBy('');
@@ -115,7 +113,6 @@ export function Clerk3TenderManagePage({
 
     setBidBondNumber(tender.bidBondNumber || '');
     setBidBondBank(tender.bidBondBank || '');
-    setBidBondBranch(tender.bidBondBranch || '');
     const valDate = (tender as any).bidValidityDate || tender.bidValidityPeriod || '';
     setBidValidityDate(valDate ? String(valDate).slice(0, 10) : '');
     setBidBondVerificationStatus(tender.bidBondVerificationStatus || 'pending');
@@ -646,6 +643,7 @@ export function Clerk3TenderManagePage({
         <BidBondTabs
           bidBonds={bidBonds}
           readOnly={true}
+          showLegacyBranch={true}
           isVerificationMode={true}
           sectionTitle={getSectionTitle('part3', 0)}
           isVerifying={isVerifying}

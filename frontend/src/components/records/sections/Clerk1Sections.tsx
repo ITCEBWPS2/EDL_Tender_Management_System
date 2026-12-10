@@ -90,13 +90,11 @@ export interface Clerk1SectionsProps {
     bidBond?: string;
   };
 
-  // Bid Bond (Section 4)
+  // Bid Bond (Section 5)
   bidBondNumber?: string;
   onBidBondNumberChange?: (val: string) => void;
   bidBondBank?: string;
   onBidBondBankChange?: (val: string) => void;
-  bidBondBranch?: string;
-  onBidBondBranchChange?: (val: string) => void;
   bidValidityDate?: string;
   onBidValidityDateChange?: (val: string) => void;
 }
@@ -154,8 +152,6 @@ export function Clerk1Sections({
   onBidBondNumberChange,
   bidBondBank = '',
   onBidBondBankChange,
-  bidBondBranch = '',
-  onBidBondBranchChange,
   bidValidityDate = '',
   onBidValidityDateChange
 }: Clerk1SectionsProps) {
@@ -575,7 +571,7 @@ export function Clerk1Sections({
         </div>
       </div>
 
-      {/* Section 4: Bid Bond */}
+      {/* Section 5: Bid Bond */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8 space-y-6">
         <div className="border-b border-slate-100 pb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -584,9 +580,9 @@ export function Clerk1Sections({
             </div>
             <div>
               <h2 className="text-lg font-semibold text-slate-900">
-                {sectionTitles?.bidBond || 'Section 4: Bid Bond'}
+                {sectionTitles?.bidBond || 'Section 5: Bid Bond'}
               </h2>
-              <p className="text-xs text-slate-500">Bid bond number, bank, branch and validity period</p>
+              <p className="text-xs text-slate-500">Bid bond number, bank and validity period</p>
             </div>
           </div>
           {readOnly && (
@@ -611,15 +607,6 @@ export function Clerk1Sections({
             name="bidBondBank"
             value={bidBondBank}
             onChange={(val) => onBidBondBankChange && onBidBondBankChange(val)}
-            disabled={readOnly}
-          />
-
-          <Input
-            label="Branch"
-            name="bidBondBranch"
-            value={bidBondBranch}
-            onChange={(e) => onBidBondBranchChange && onBidBondBranchChange(e.target.value)}
-            placeholder="e.g. Colombo Fort Branch"
             disabled={readOnly}
           />
 

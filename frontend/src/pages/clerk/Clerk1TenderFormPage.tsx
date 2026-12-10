@@ -194,7 +194,6 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
   const [activeBidBondTabIndex, setActiveBidBondTabIndex] = useState<number>(0);
   const [bidBondNumber, setBidBondNumber] = useState<string>('');
   const [bidBondBank, setBidBondBank] = useState<string>('');
-  const [bidBondBranch, setBidBondBranch] = useState<string>('');
   const [bidValidityDate, setBidValidityDate] = useState<string>('');
   const [bidBondSource, setBidBondSource] = useState<'manual' | 'opening_sheet'>('manual');
   const [bidBondVerificationStatus, setBidBondVerificationStatus] = useState<string>('pending');
@@ -618,7 +617,6 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           bidderAddress: b.bidderAddress || '',
           bidBondNumber: b.bidBondNumber || b.reference || '',
           bank: b.bank || b.issuer || '',
-          branch: b.branch || '',
           expiryDate: b.expiryDate ? String(b.expiryDate).slice(0, 10) : '',
           source: b.source || 'opening-sheet',
           verification: b.verification || {
@@ -630,7 +628,6 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         // Fallback: populate from opening sheet bidders
         const legacyNum = data.bidBondNumber || data.bid_bond_number || '';
         const legacyBank = data.bidBondBank || data.bid_bond_bank || '';
-        const legacyBranch = data.bidBondBranch || data.bid_bond_branch || '';
         const legacyExp = data.bidValidityDate || data.bidValidityPeriod || data.bid_validity_period;
 
         loadedBidBonds = parsedBidders.map((pb: SheetBidder, idx: number) => ({
@@ -639,7 +636,6 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           bidderAddress: pb.address || '',
           bidBondNumber: idx === 0 ? legacyNum : '',
           bank: idx === 0 ? legacyBank : '',
-          branch: idx === 0 ? legacyBranch : '',
           expiryDate: idx === 0 && legacyExp ? String(legacyExp).slice(0, 10) : '',
           source: 'opening-sheet',
           verification: {
@@ -652,7 +648,6 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
 
       setBidBondNumber(data.bidBondNumber || data.bid_bond_number || '');
       setBidBondBank(data.bidBondBank || data.bid_bond_bank || '');
-      setBidBondBranch(data.bidBondBranch || data.bid_bond_branch || '');
       const valDate = data.bidValidityDate || data.bidValidityPeriod || data.bid_validity_period;
       setBidValidityDate(valDate ? String(valDate).slice(0, 10) : '');
       setBidBondSource(data.bidBondSource === 'opening_sheet' ? 'opening_sheet' : 'manual');
@@ -939,7 +934,6 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
               bidderAddress: edits.bidderAddress ? existing.bidderAddress : mapped.bidderAddress,
               bidBondNumber: edits.bidBondNumber ? existing.bidBondNumber : mapped.bidBondNumber,
               bank: edits.bank ? existing.bank : mapped.bank,
-              branch: edits.branch ? existing.branch : mapped.branch,
               expiryDate: edits.expiryDate ? existing.expiryDate : mapped.expiryDate,
               source: 'opening-sheet',
               removedFromSheet: false
@@ -952,7 +946,6 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
             bidderAddress: mapped.bidderAddress,
             bidBondNumber: mapped.bidBondNumber,
             bank: mapped.bank,
-            branch: mapped.branch,
             expiryDate: mapped.expiryDate,
             source: 'opening-sheet',
             verification: {
@@ -968,7 +961,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           if (!seenIds.has(bId)) {
             const hasManual =
               Boolean((bond as any).manualEdits && Object.values((bond as any).manualEdits).some(Boolean)) ||
-              Boolean(bond.bidBondNumber || bond.bank || bond.branch || bond.expiryDate);
+              Boolean(bond.bidBondNumber || bond.bank || bond.expiryDate);
             if (hasManual) {
               removedWithData.push({ ...bond, removedFromSheet: true } as BidBondItem);
             }
@@ -1055,7 +1048,6 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         bidderId: b.bidderId || '',
         num: b.bidBondNumber || '',
         bank: b.bank || '',
-        branch: b.branch || '',
         exp: b.expiryDate || ''
       }))
     });
@@ -1297,7 +1289,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       if (normName) seenNames.add(normName);
     }
 
-    // 8. Section 4: Bid Bond validation per bidder (required for Submit to Clerk 2)
+    // 8. Section 5: Bid Bond validation per bidder (required for Submit to Clerk 2)
     let firstInvalidBidderIndex: number | null = null;
     bidBonds.forEach((bond, idx) => {
       let hasBidderError = false;
@@ -1307,10 +1299,6 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       }
       if (!bond.bank || !bond.bank.trim()) {
         newErrors[`bidBonds[${idx}].bank`] = 'Bank is required';
-        hasBidderError = true;
-      }
-      if (!bond.branch || !bond.branch.trim()) {
-        newErrors[`bidBonds[${idx}].branch`] = 'Branch is required';
         hasBidderError = true;
       }
       if (!bond.expiryDate) {
@@ -1412,10 +1400,9 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         member2: { ...member2, unit: member2.unit || '' },
         member3: { ...member3, unit: member3.unit || '' }
       },
-      bidBonds: bidBonds,
+      bidBonds: bidBonds.map(({ branch: _omitBranch, ...rest }) => rest),
       bidBondNumber: bidBonds[0]?.bidBondNumber ? bidBonds[0].bidBondNumber.trim() : (bidBondNumber ? bidBondNumber.trim() : ''),
       bidBondBank: bidBonds[0]?.bank ? bidBonds[0].bank.trim() : (bidBondBank ? bidBondBank.trim() : ''),
-      bidBondBranch: bidBonds[0]?.branch ? bidBonds[0].branch.trim() : (bidBondBranch ? bidBondBranch.trim() : ''),
       bidValidityDate: bidBonds[0]?.expiryDate || bidValidityDate || null,
       bidValidityPeriod: bidBonds[0]?.expiryDate || bidValidityDate || null,
       bidBondSource,

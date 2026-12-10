@@ -9,7 +9,6 @@ import {
   Clock,
   Edit2
 } from 'lucide-react';
-import { Clerk1Sections } from '../../components/records/sections/Clerk1Sections';
 import { Clerk2Sections } from '../../components/records/sections/Clerk2Sections';
 import { Clerk3Sections } from '../../components/records/sections/Clerk3Sections';
 import { FormStatusRemarkSection, FormActionBar } from '../../components/shared/FormBottomArea';
@@ -124,7 +123,6 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
   // Part 1 Bid Bond (moved to Clerk 1 / Part 1)
   const [bidBondNumber, setBidBondNumber] = useState<string>('');
   const [bidBondBank, setBidBondBank] = useState<string>('');
-  const [bidBondBranch, setBidBondBranch] = useState<string>('');
   const [bidValidityDate, setBidValidityDate] = useState<string>('');
 
   // Auto sequence generation states (for create mode)
@@ -296,7 +294,6 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
       // Populate Part 1 Bid Bond
       setBidBondNumber(rec.bidBondNumber || '');
       setBidBondBank(rec.bidBondBank || '');
-      setBidBondBranch(rec.bidBondBranch || '');
       setBidValidityDate(rec.bidValidityDate || (rec.bidValidityPeriod ? String(rec.bidValidityPeriod).slice(0, 10) : ''));
 
       // Populate Part 2
@@ -471,7 +468,6 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
     tecCommitteeNumber: committeeNumber,
     bidBondNumber,
     bidBondBank,
-    bidBondBranch,
     bidValidityPeriod: bidValidityDate,
     bidValidityDate,
     approvedDate,
@@ -491,7 +487,7 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
   }), [
     composedTenderNumber, plCode, relevantTo, category, description,
     bidStartDate, bidClosingDate, bidOpenDate, committeeNumber,
-    bidBondNumber, bidBondBank, bidBondBranch, bidValidityDate,
+    bidBondNumber, bidBondBank, bidValidityDate,
     approvedDate, fileSentToTecSecondTime, selectedSupplierId, agreementStartDate, agreementEndDate,
     performanceBondNumber, performanceBondBank, performanceBondBranch, performanceBondExpiryDate, status, remark, finalRemark
   ]);
@@ -592,7 +588,6 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
       tecMember3: tecMember3 || '',
       bidBondNumber: bidBondNumber ? bidBondNumber.trim() : '',
       bidBondBank: bidBondBank ? bidBondBank.trim() : '',
-      bidBondBranch: bidBondBranch ? bidBondBranch.trim() : '',
       bidValidityPeriod: bidValidityDate || null,
       bidValidityDate: bidValidityDate || null,
       timeSchedule,
@@ -1227,6 +1222,7 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
                     setIsPart3Dirty(true);
                   }}
                   readOnly={!canEditPart3}
+                  showLegacyBranch={true}
                   sectionTitle={getSectionTitle('part3', 0)}
                 />
 
