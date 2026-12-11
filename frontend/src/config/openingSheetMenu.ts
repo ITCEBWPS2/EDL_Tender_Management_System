@@ -12,6 +12,7 @@ export interface OpeningSheetMenuItem {
   templateKey?: string;
   slug?: string;
   path?: string;
+  alwaysUseSelectionPage?: boolean;
   baseTemplateKey?: string;
   description?: string;
   children?: OpeningSheetMenuItem[];
@@ -68,6 +69,22 @@ export const OPENING_SHEET_MENU: OpeningSheetMenuItem[] = [
     label: 'Material Supplies',
     children: [
       {
+        key: 'material_1',
+        label: 'Material 1',
+        templateKey: 'material_1',
+        slug: 'material-1',
+        alwaysUseSelectionPage: true,
+        path: '/clerk/clerk1/opening-sheets/material-1',
+      },
+      {
+        key: 'material_2',
+        label: 'Material 2',
+        templateKey: 'material_2',
+        slug: 'material-2',
+        alwaysUseSelectionPage: true,
+        path: '/clerk/clerk1/opening-sheets/material-2',
+      },
+      {
         key: 'poles_supply',
         label: 'Poles Supply',
         templateKey: 'poles_supply',
@@ -75,23 +92,21 @@ export const OPENING_SHEET_MENU: OpeningSheetMenuItem[] = [
         path: '/clerk/clerk1/opening-sheet?template=poles_supply',
       },
       {
-        // TODO: layout pending official document (clone of Material Supply)
         key: 'circuit_breakers',
         label: 'Circuit Breakers',
         templateKey: 'circuit_breakers',
         slug: 'circuit-breakers',
-        baseTemplateKey: 'materials_supply',
-        description: 'Circuit Breakers (clone of Material Supply layout, pending official format)',
+        baseTemplateKey: 'material_1',
+        description: 'Circuit Breakers (13 Columns, 4 Bidder Rows, Bid Security Group & BOC Officials)',
         path: '/clerk/clerk1/opening-sheet?template=circuit_breakers',
       },
       {
-        // TODO: layout pending official document (clone of Material Supply)
         key: 'bolts_nuts',
         label: 'Bolts & Nuts',
         templateKey: 'bolts_nuts',
         slug: 'bolts-nuts',
-        baseTemplateKey: 'materials_supply',
-        description: 'Bolts & Nuts (clone of Material Supply layout, pending official format)',
+        baseTemplateKey: 'material_1',
+        description: 'Bolts & Nuts (14 Columns, Item Rows, Bid Security Group & BOC Officials)',
         path: '/clerk/clerk1/opening-sheet?template=bolts_nuts',
       },
     ],

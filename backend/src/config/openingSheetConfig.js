@@ -168,9 +168,84 @@ const TEMPLATES = {
       { key: 'remaks', label: 'REMAKS', widthPct: 4.6, rowSpan: 2 } // exact spelling "REMAKS"
     ]
   },
+  material_1: {
+    key: 'material_1',
+    name: 'Material 1',
+    description: 'Material 1 template with 13 columns, material item rows, bid security group header, BOC officials, and receipt block.',
+    isColumnsEditable: false,
+    companyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    defaultCompanyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    descriptionLabel: 'DISCRIPTION OF THE TENDER', // exact sheet spelling
+    defaultBidSecurityAmount: '20,000/-',
+    defaultFooterText: 'WPSII',
+    defaultRowCount: 2, // bidder blocks
+    minRowCount: 1,
+    maxRowCount: 8,
+    committeeHeading: 'BOC OFFICIALS',
+    hasReceiptBlock: true,
+    hasFooterText: true,
+    defaultItems: [
+      { description: 'Wearable Medium Voltage Detectors', qty: '15', unit: 'Nos' }
+    ],
+    columns: [
+      { key: 'offer_no', label: 'OFFER NO', widthPct: 5.5, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 19.5, rowSpan: 2 },
+      { key: 'item_description', label: 'Item Description', widthPct: 16.0, rowSpan: 2 },
+      { key: 'qty', label: 'Qty', widthPct: 6.5, rowSpan: 2 },
+      { key: 'unit_price_without_vat', label: 'UNIT PRICE WITHOUT VAT Rs.', widthPct: 7.5, rowSpan: 2 },
+      { key: 'total_price_without_vat', label: 'TOTAL PRICE WITHOUT VAT Rs.', widthPct: 7.5, rowSpan: 2 },
+      { key: 'total_vat', label: 'TOTAL VAT Rs.', widthPct: 6.0, rowSpan: 2 },
+      { key: 'total_price_with_vat', label: 'TOTAL PRICE WITH VAT Rs.', widthPct: 7.5, rowSpan: 2 },
+      // Group: VALUE OF THE BID SECURITY {bidSecurityAmount} (cols 9, 10, 11, 12)
+      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'BANK / PIV', widthPct: 4.5, rowSpan: 1 },
+      { key: 'branch', group: 'VALUE OF THE BID SECURITY', label: 'Branch', widthPct: 4.8, rowSpan: 1 },
+      { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'BOND NO:', widthPct: 4.8, rowSpan: 1 },
+      { key: 'bid_bond_expiered_on', group: 'VALUE OF THE BID SECURITY', label: 'BID BOND EXPIERED ON', widthPct: 5.4, rowSpan: 1 }, // exact spelling
+      { key: 'remaks', label: 'REMAKS', widthPct: 4.5, rowSpan: 2 } // exact spelling "REMAKS"
+    ]
+  },
+  material_2: {
+    key: 'material_2',
+    name: 'Material 2',
+    description: 'Material 2 template (dedicated customizable layout) with 13 columns, material item rows, bid security group header, BOC officials, and receipt block.',
+    defaultDescription: 'Opening Schedule for Material 2 Supply',
+    isColumnsEditable: false,
+    companyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    defaultCompanyHeading: 'Electricity Distribution Lanka (Private) Limited',
+    descriptionLabel: 'DISCRIPTION OF THE TENDER',
+    defaultBidSecurityAmount: '20,000/-',
+    defaultFooterText: 'WPSII',
+    defaultRowCount: 2,
+    minRowCount: 1,
+    maxRowCount: 8,
+    committeeHeading: 'BOC OFFICIALS',
+    hasReceiptBlock: true,
+    hasFooterText: true,
+    defaultItems: [
+      { description: 'Material 2 Supply Item', qty: '10', unit: 'Nos' }
+    ],
+    columns: [
+      { key: 'offer_no', label: 'OFFER NO', widthPct: 5.5, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 19.5, rowSpan: 2 },
+      { key: 'item_description', label: 'Item Description', widthPct: 16.0, rowSpan: 2 },
+      { key: 'qty', label: 'Qty', widthPct: 6.5, rowSpan: 2 },
+      { key: 'unit_price_without_vat', label: 'UNIT PRICE WITHOUT VAT Rs.', widthPct: 7.5, rowSpan: 2 },
+      { key: 'total_price_without_vat', label: 'TOTAL PRICE WITHOUT VAT Rs.', widthPct: 7.5, rowSpan: 2 },
+      { key: 'total_vat', label: 'TOTAL VAT Rs.', widthPct: 6.0, rowSpan: 2 },
+      { key: 'total_price_with_vat', label: 'TOTAL PRICE WITH VAT Rs.', widthPct: 7.5, rowSpan: 2 },
+      { key: 'bank_piv', group: 'VALUE OF THE BID SECURITY', label: 'BANK / PIV', widthPct: 4.5, rowSpan: 1 },
+      { key: 'branch', group: 'VALUE OF THE BID SECURITY', label: 'Branch', widthPct: 4.8, rowSpan: 1 },
+      { key: 'bond_no', group: 'VALUE OF THE BID SECURITY', label: 'BOND NO:', widthPct: 4.8, rowSpan: 1 },
+      { key: 'bid_bond_expiered_on', group: 'VALUE OF THE BID SECURITY', label: 'BID BOND EXPIERED ON', widthPct: 5.4, rowSpan: 1 },
+      { key: 'remaks', label: 'REMAKS', widthPct: 4.5, rowSpan: 2 }
+    ]
+  },
+  // Legacy alias kept so existing DB rows and callers reading TEMPLATES.materials_supply keep working
   materials_supply: {
     key: 'materials_supply',
-    name: 'Materials Supply',
+    aliasOf: 'material_1',
+    name: 'Material 1',
+    description: 'Material 1 template with 13 columns, material item rows, bid security group header, BOC officials, and receipt block.',
     isColumnsEditable: false,
     companyHeading: 'Electricity Distribution Lanka (Private) Limited',
     defaultCompanyHeading: 'Electricity Distribution Lanka (Private) Limited',
@@ -620,9 +695,28 @@ function formatOpeningDateTime({
   return `${parts.first}${joiner}${parts.second}`;
 }
 
+const LEGACY_SHEET_TYPE_ALIASES = {
+  materials_supply: 'material_1',
+  material_supply: 'material_1',
+  'material-supply': 'material_1',
+  'materials-supply': 'material_1',
+  'material-1': 'material_1',
+  'material-2': 'material_2'
+};
+
+function normalizeSheetType(raw) {
+  if (!raw) return '';
+  const trimmed = String(raw).trim();
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase();
+  return LEGACY_SHEET_TYPE_ALIASES[lower] || trimmed;
+}
+
 module.exports = {
   TEMPLATES,
   ALL_SHEET_TYPES: Object.keys(TEMPLATES),
+  LEGACY_SHEET_TYPE_ALIASES,
+  normalizeSheetType,
   HEADER_CONFIG,
   resolveOpeningDateTimeParts,
   formatOpeningDateTime,

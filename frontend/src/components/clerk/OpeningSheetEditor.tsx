@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { SecuritySheetConfig, createDefaultSecuritySheetConfig, SRI_LANKAN_BANKS } from '../../config/securitySheetConfig';
 import { SecurityTableDesigner } from './SecurityTableDesigner';
 import { SecuritySheetPreview } from './SecuritySheetPreview';
+import { Material2OpeningSheetPreview } from './Material2OpeningSheetPreview';
 import { OpeningDateTimeValue } from './OpeningDateTimeValue';
 import { FieldHighlightProvider, useFieldHighlight } from '../../context/FieldHighlightContext';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
@@ -186,6 +187,8 @@ interface OpeningSheetData {
     | 'security_services'
     | 'janitorial_services'
     | 'canteen_services'
+    | 'material_1'
+    | 'material_2'
     | 'materials_supply'
     | 'circuit_breakers'
     | 'bolts_nuts'
@@ -618,6 +621,12 @@ function OpeningSheetEditorInner({
       setSearchParams(next, { replace: true });
       return;
     }
+    if (templateParam === 'materials_supply' || templateParam === 'material-supply' || templateParam === 'materials-supply' || templateParam === 'material_supply') {
+      const next = new URLSearchParams(searchParams);
+      next.set('template', 'material_1');
+      setSearchParams(next, { replace: true });
+      return;
+    }
     if (!formData) return;
     const resolvedType = (SHEET_SLUG_TO_TYPE_KEY[templateParam] || templateParam) as any;
     const validTypes = [
@@ -625,6 +634,8 @@ function OpeningSheetEditorInner({
       'vehicle_hiring',
       'security_services',
       'janitorial_services',
+      'material_1',
+      'material_2',
       'materials_supply',
       'lot_wise_bids',
       'poles_supply',
@@ -642,11 +653,13 @@ function OpeningSheetEditorInner({
 
   // Template switch handler
   const handleSheetTypeChange = (
-    newType:
+    rawNewType:
       | 'building_rental'
       | 'vehicle_hiring'
       | 'security_services'
       | 'janitorial_services'
+      | 'material_1'
+      | 'material_2'
       | 'materials_supply'
       | 'lot_wise_bids'
       | 'poles_supply'
@@ -658,6 +671,7 @@ function OpeningSheetEditorInner({
       | 'it_related_items'
   ) => {
     if (!formData) return;
+    const newType = rawNewType === 'materials_supply' ? 'material_1' : rawNewType;
     if (formData.sheetType === newType) return;
 
     const hasBidderData = Array.isArray(formData.bidders) && formData.bidders.some(b =>
@@ -727,7 +741,7 @@ function OpeningSheetEditorInner({
           lotCount: prev.lotCount || 6,
           committee: lotWiseCommittee
         };
-      } else if (newType === 'materials_supply') {
+      } else if (newType === 'material_1') {
         const materialsCommittee = (prev.committee && prev.committee.length > 0)
           ? prev.committee
           : [
@@ -735,14 +749,14 @@ function OpeningSheetEditorInner({
             { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
             { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
           ];
-        const defaultItems = (prev.items && prev.items.length > 0)
+        const defaultItems = (prev.items && prev.items.length > 0 && prev.sheetType === 'material_1')
           ? prev.items
           : [
             { description: 'Wearable Medium Voltage Detectors', qty: '15', unit: 'Nos' }
           ];
         return {
           ...prev,
-          sheetType: 'materials_supply',
+          sheetType: 'material_1',
           bidSecurityAmount: '20,000/-',
           footerText: prev.footerText || 'WPSII',
           items: defaultItems,
@@ -751,6 +765,34 @@ function OpeningSheetEditorInner({
           defaultSheetDescription: tenderComposedDesc,
           rowCount: Math.min(prev.rowCount || 2, 8),
           committee: materialsCommittee
+        };
+      } else if (newType === 'material_2') {
+        const material2Committee = (prev.committee && prev.committee.length > 0)
+          ? prev.committee
+          : [
+            { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+            { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
+            { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
+          ];
+        const defaultM2Desc = prev.tenderDetails?.description
+          ? buildSheetDescription(prev.tenderDetails.description)
+          : 'Opening Schedule for Material 2 Supply';
+        const defaultM2Items = (prev.items && prev.items.length > 0 && prev.sheetType === 'material_2')
+          ? prev.items
+          : [
+            { description: 'Material 2 Supply Item', qty: '10', unit: 'Nos' }
+          ];
+        return {
+          ...prev,
+          sheetType: 'material_2',
+          bidSecurityAmount: '20,000/-',
+          footerText: prev.footerText || 'WPSII',
+          items: defaultM2Items,
+          sheetDescription: wasDescriptionUnedited ? defaultM2Desc : prev.sheetDescription,
+          tenderDescription: wasDescriptionUnedited ? defaultM2Desc : prev.tenderDescription,
+          defaultSheetDescription: defaultM2Desc,
+          rowCount: Math.min(prev.rowCount || 2, 8),
+          committee: material2Committee
         };
       } else if (newType === 'janitorial_services') {
         const janitorialCommittee = (prev.committee && prev.committee.length > 0)
@@ -992,7 +1034,7 @@ function OpeningSheetEditorInner({
     let maxAllowed = 12;
     if (formData?.sheetType === 'janitorial_services') maxAllowed = 6;
     else if (formData?.sheetType === 'security_services') maxAllowed = 8;
-    else if (formData?.sheetType === 'materials_supply') maxAllowed = 8;
+    else if (formData?.sheetType === 'material_1' || formData?.sheetType === 'material_2' || formData?.sheetType === 'materials_supply') maxAllowed = 8;
     else if (formData?.sheetType === 'lot_wise_bids') maxAllowed = 10;
     else if (formData?.sheetType === 'poles_supply') maxAllowed = 10;
     else if (formData?.sheetType === 'vehicle_hiring') maxAllowed = 10;
@@ -1273,7 +1315,7 @@ function OpeningSheetEditorInner({
       ];
     }
 
-    if (type === 'materials_supply' || type === 'circuit_breakers') {
+    if (type === 'material_1' || type === 'material_2' || type === 'materials_supply' || type === 'circuit_breakers') {
       return [
         { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
         { key: 'itemDescription', label: 'Item Description', type: 'text' },
@@ -1852,7 +1894,7 @@ function OpeningSheetEditorInner({
         ? 'Rs.815,000.00'
         : (formData.sheetType === 'janitorial_services'
           ? 'Rs.50,000.00'
-          : (formData.sheetType === 'materials_supply'
+          : (formData.sheetType === 'material_1' || formData.sheetType === 'material_2' || formData.sheetType === 'materials_supply'
             ? '20,000/-'
             : (formData.sheetType === 'lot_wise_bids'
               ? ''
@@ -2345,7 +2387,9 @@ function OpeningSheetEditorInner({
 
   const isPoles = formData.sheetType === 'poles_supply';
   const isLotWise = formData.sheetType === 'lot_wise_bids';
-  const isMaterials = formData.sheetType === 'materials_supply';
+  const isMaterial1 = formData.sheetType === 'material_1' || formData.sheetType === 'materials_supply';
+  const isMaterial2 = formData.sheetType === 'material_2';
+  const isMaterials = isMaterial1 || isMaterial2;
   const isBoltsNuts = formData.sheetType === 'bolts_nuts';
   const isCircuitBreakers = formData.sheetType === 'circuit_breakers';
   const isCanteen = formData.sheetType === 'canteen_services';
@@ -3461,7 +3505,20 @@ function OpeningSheetEditorInner({
       );
     }
 
-    if (isMaterials || isCircuitBreakers) {
+    if (isMaterial2) {
+      return (
+        <Material2OpeningSheetPreview
+          formData={formData}
+          pageIdx={pageIdx}
+          total={total}
+          formatDotDate={formatDotDate}
+          getBidderFieldValue={getBidderFieldValue}
+          renderRowHoverActions={renderRowHoverActions}
+        />
+      );
+    }
+
+    if (isMaterial1 || isCircuitBreakers) {
       const perPage = isCircuitBreakers ? 4 : 3;
       const pageBidders = (formData.bidders || []).slice(pageIdx * perPage, (pageIdx + 1) * perPage);
       const displayCount = pageBidders.length;
@@ -4637,10 +4694,11 @@ function OpeningSheetEditorInner({
                 <option value="canteen_services">Canteen Services (A4 Portrait, Sinhala item list, 3 applicants &amp; Opening Committee)</option>
                 <option value="civil_boq_numbered">Civil Works (BOQ Columns & BOC Officials)</option>
                 <optgroup label="Material Supplies">
+                  <option value="material_1">Material 1 (13 Columns, Item Rows &amp; BOC Officials)</option>
+                  <option value="material_2">Material 2 (13 Columns, Item Rows &amp; BOC Officials — customizable template)</option>
                   <option value="poles_supply">Poles Supply (14 Columns, Bidder Rows & BOC Officials)</option>
                   <option value="circuit_breakers">Circuit Breakers (13 Columns, 4 Bidder Rows, Bid Security Group & BOC Officials)</option>
                   <option value="bolts_nuts">Bolts &amp; Nuts (14 Columns, Item Rows, Bid Security Group &amp; BOC Officials)</option>
-                  <option value="materials_supply">Material Supply (generic, 13 Columns, Item Rows &amp; BOC Officials)</option>
                 </optgroup>
                 <option value="it_related_items">IT Equipment (9 Columns, 5 Bidder Rows &amp; BOC Officials)</option>
                 {formData.sheetType === 'lot_wise_bids' && (
@@ -4664,15 +4722,17 @@ function OpeningSheetEditorInner({
                               ? 'Poles supply template with 14 columns (Offer No, Name & Address, Duplicate, Unit Price in figures & words, Total without VAT, Total VAT, Total with VAT, Value of Bid Security with 4 sub-columns, No of Pages, Remarks), tall bidder rows, BOC officials, and receipt block.'
                               : (isLotWise
                                 ? 'Lot-wise bids template with 12 columns, multi-lot bidder blocks (each lot 1..N has separate prices and bid security), BOC officials, and receipt block.'
-                                : (isMaterials
-                                  ? 'Materials supply template with 13 columns, material item rows, bid security group header, BOC officials, and receipt block.'
+                                : (isMaterial2
+                                  ? 'Material 2 template (dedicated customizable layout) with 13 columns, material item rows, bid security group header, BOC officials, and receipt block.'
+                                  : (isMaterial1
+                                    ? 'Material 1 template with 13 columns, material item rows, bid security group header, BOC officials, and receipt block.'
                                   : (isJanitorial
                                     ? 'Janitorial services template with 14 columns, bidder blocks (location rows + total row), BOC officials, and receipt block.'
                                     : (isSecurity
                                       ? 'Security services template with 19 columns, two-row bidder blocks, BOC officials, and receipt block.'
                                       : (isVehicle
                                         ? 'Vehicle hiring template with two-level grouped headers, BOC officials, and receipt block.'
-                                        : 'Standard building rental template with customizable columns and committee block.')))))))))))}
+                                        : 'Standard building rental template with customizable columns and committee block.'))))))))))))}
               </p>
             </div>
 
@@ -6546,7 +6606,22 @@ function OpeningSheetEditorInner({
           {/* Header & Zoom Controls */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <span className="text-xs font-bold uppercase tracking-wider text-white drop-shadow">
-              LIVE SHEET PREVIEW ({isCivilNumbered ? 'CIVIL' : (isCivilNamed ? 'CIVIL' : (isBoltsNuts ? 'BOLTS & NUTS' : (isCircuitBreakers ? 'CIRCUIT BREAKERS' : (isItEquipment ? 'IT EQUIPMENT' : (isCanteen ? 'CANTEEN SERVICES' : (isPoles ? 'POLES SUPPLY' : (isLotWise ? 'LOT-WISE BIDS' : (isMaterials ? 'MATERIALS SUPPLY' : (isJanitorial ? 'JANITORIAL SERVICES' : (isSecurity ? 'SECURITY SERVICES' : (isVehicle ? 'VEHICLE HIRING' : 'BUILDING RENTAL')))))))))))} - {isCanteen ? 'A4 PORTRAIT 210 x 297 MM' : 'A4 LANDSCAPE 297 x 210 MM'})
+              LIVE SHEET PREVIEW ({({
+                civil_boq_numbered: 'CIVIL',
+                civil_boq_named: 'CIVIL',
+                bolts_nuts: 'BOLTS & NUTS',
+                circuit_breakers: 'CIRCUIT BREAKERS',
+                it_related_items: 'IT EQUIPMENT',
+                canteen_services: 'CANTEEN SERVICES',
+                poles_supply: 'POLES SUPPLY',
+                lot_wise_bids: 'LOT-WISE BIDS',
+                material_1: 'MATERIAL 1',
+                material_2: 'MATERIAL 2',
+                materials_supply: 'MATERIAL 1',
+                janitorial_services: 'JANITORIAL SERVICES',
+                security_services: 'SECURITY SERVICES',
+                vehicle_hiring: 'VEHICLE HIRING'
+              } as Record<string, string>)[formData.sheetType] || 'BUILDING RENTAL'} - {isCanteen ? 'A4 PORTRAIT 210 x 297 MM' : 'A4 LANDSCAPE 297 x 210 MM'})
             </span>
 
             <div className="flex items-center gap-2">

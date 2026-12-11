@@ -163,7 +163,7 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
           ? {
               title: item.label,
               path: buildOpeningSheetUrl({
-                tenderId: activeTenderId,
+                tenderId: item.children[0]?.alwaysUseSelectionPage ? null : activeTenderId,
                 templateKey: item.children[0]?.templateKey || 'building_rental',
                 slug: item.children[0]?.slug,
               }),
@@ -172,7 +172,7 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
               subItems: item.children.map((child) => ({
                 title: child.label,
                 path: buildOpeningSheetUrl({
-                  tenderId: activeTenderId,
+                  tenderId: child.alwaysUseSelectionPage ? null : activeTenderId,
                   templateKey: child.templateKey || 'building_rental',
                   slug: child.slug,
                 }),
@@ -182,7 +182,7 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
           : {
               title: item.label,
               path: buildOpeningSheetUrl({
-                tenderId: activeTenderId,
+                tenderId: item.alwaysUseSelectionPage ? null : activeTenderId,
                 templateKey: item.templateKey || 'building_rental',
                 slug: item.slug,
               }),

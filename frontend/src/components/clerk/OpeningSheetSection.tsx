@@ -1,6 +1,9 @@
 import { FileSpreadsheet, Sparkles, Upload, AlertTriangle } from 'lucide-react';
 import { Select } from '../ui/Select';
-import { findCategoryById } from '../../config/categoryOpeningSheetMap';
+import {
+  findCategoryById,
+  isGenericMaterialsCategoryName
+} from '../../config/categoryOpeningSheetMap';
 
 export interface OpeningSheetCategoryOption {
   id?: string;
@@ -57,17 +60,57 @@ export function OpeningSheetSection({
   onOpenSheet,
   onImportSheet
 }: OpeningSheetSectionProps) {
-  const selectedCategory = findCategoryById(openingSheetCategoryId, categories);
+  const isSpecialMaterialVal =
+    openingSheetCategoryId === 'material_1' || openingSheetCategoryId === 'material_2';
+  const selectedCategory = isSpecialMaterialVal
+    ? undefined
+    : findCategoryById(openingSheetCategoryId, categories);
+  const selectedDisplayName =
+    openingSheetCategoryId === 'material_1'
+      ? 'Material 1'
+      : openingSheetCategoryId === 'material_2'
+      ? 'Material 2'
+      : selectedCategory?.name || '';
   const isUnknownStored =
-    Boolean(openingSheetCategoryId) && categories.length > 0 && !selectedCategory;
-  const isUnmappedCategory = Boolean(selectedCategory && !openingSheetType);
+    Boolean(openingSheetCategoryId) &&
+    !isSpecialMaterialVal &&
+    categories.length > 0 &&
+    !selectedCategory;
+  const isUnmappedCategory = Boolean(!isSpecialMaterialVal && selectedCategory && !openingSheetType);
+
+  let injectedMaterialSplit = false;
+  const categoryOptions: Array<{ value: string; label: string }> = [];
+  for (const cat of categories) {
+    if (isGenericMaterialsCategoryName(cat.name)) {
+      if (!injectedMaterialSplit) {
+        categoryOptions.push(
+          { value: 'material_1', label: 'Material 1' },
+          { value: 'material_2', label: 'Material 2' }
+        );
+        injectedMaterialSplit = true;
+      }
+    } else {
+      categoryOptions.push({
+        value: cat.id || cat._id || '',
+        label: cat.name
+      });
+    }
+  }
+  if (categories.length > 0 && !injectedMaterialSplit) {
+    categoryOptions.push(
+      { value: 'material_1', label: 'Material 1' },
+      { value: 'material_2', label: 'Material 2' }
+    );
+  }
+
+  const normalizedSelectValue =
+    selectedCategory && isGenericMaterialsCategoryName(selectedCategory.name)
+      ? (openingSheetType === 'material_2' ? 'material_2' : 'material_1')
+      : openingSheetCategoryId;
 
   const selectOptions = [
     { value: '', label: 'Select Opening Sheet Type' },
-    ...categories.map((cat) => ({
-      value: cat.id || cat._id || '',
-      label: cat.name
-    })),
+    ...categoryOptions,
     ...(isUnknownStored
       ? [{ value: openingSheetCategoryId, label: `Unknown (${openingSheetCategoryId})` }]
       : [])
@@ -115,7 +158,7 @@ export function OpeningSheetSection({
               label="Opening Sheet Type"
               name="openingSheetType"
               aria-label="Opening Sheet Type"
-              value={openingSheetCategoryId}
+              value={normalizedSelectValue}
               onChange={(e) => onOpeningSheetCategoryChange?.(e.target.value)}
               disabled={disabled}
               required
@@ -176,10 +219,10 @@ export function OpeningSheetSection({
         )}
 
         {/* Auto-selected hint */}
-        {!isUnknownStored && !isUnmappedCategory && openingSheetTypeSource === 'auto' && selectedCategory && openingSheetType && (
+        {!isUnknownStored && !isUnmappedCategory && openingSheetTypeSource === 'auto' && selectedDisplayName && openingSheetType && (
           <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1 mt-2">
             <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            Auto-selected from category: {selectedCategory.name}
+            Auto-selected from category: {selectedDisplayName}
           </p>
         )}
 

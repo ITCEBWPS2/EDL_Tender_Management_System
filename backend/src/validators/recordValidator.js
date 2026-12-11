@@ -6,6 +6,27 @@ const {
   PL_CODE_HELP_TEXT,
   normalizePlCode
 } = require('../utils/plCodeRule');
+const openingConfig = require('../config/openingSheetConfig');
+
+const ALLOWED_OPENING_SHEET_TYPES = Array.from(
+  new Set([
+    '',
+    ...(openingConfig.ALL_SHEET_TYPES || []),
+    ...Object.keys(openingConfig.LEGACY_SHEET_TYPE_ALIASES || {}),
+    'building-rental',
+    'vehicle-hiring',
+    'security-services',
+    'janitorial-services',
+    'poles-supply',
+    'unserviceable-items',
+    'unserviceable_items',
+    'it-related-items',
+    'canteen-services',
+    'circuit-breakers',
+    'bolts-nuts',
+    'civil'
+  ])
+);
 
 // PL Code format: one letter (A-Z) followed by 4 digits
 const plCodeRegex = PL_CODE_REGEX;
@@ -153,7 +174,7 @@ const createRecordSchema = Joi.object({
   approvedDate: dateOrString,
   fileSentToTecDate: dateOrString,
   fileSentToTecSecondTime: dateOrString,
-  openingSheetType: Joi.string().allow('', null),
+  openingSheetType: Joi.string().valid(...ALLOWED_OPENING_SHEET_TYPES).allow('', null),
   openingSheetRemarks: Joi.string().allow('', null),
   openingSheetData: Joi.object().unknown(true).allow(null),
   bidBondRequired: Joi.boolean().allow(null),
@@ -221,7 +242,7 @@ const updateRecordSchema = Joi.object({
   approvedDate: dateOrString,
   fileSentToTecDate: dateOrString,
   fileSentToTecSecondTime: dateOrString,
-  openingSheetType: Joi.string().allow('', null),
+  openingSheetType: Joi.string().valid(...ALLOWED_OPENING_SHEET_TYPES).allow('', null),
   openingSheetRemarks: Joi.string().allow('', null),
   openingSheetData: Joi.object().unknown(true).allow(null),
   bidBondRequired: Joi.boolean().allow(null),

@@ -46,6 +46,8 @@ export const TEMPLATE_ROW_BOUNDS: Record<string, TemplateRowBounds> = {
   it_related_items: { minMm: 14, maxMm: 30, defaultRowsPerPage: 5 },
   security_services: { minMm: 16, maxMm: 45, defaultRowsPerPage: 3, isBlockTemplate: true },
   circuit_breakers: { minMm: 14, maxMm: 34, defaultRowsPerPage: 4 },
+  material_1: { minMm: 14, maxMm: 34, defaultRowsPerPage: 3 },
+  material_2: { minMm: 14, maxMm: 34, defaultRowsPerPage: 3 },
   materials_supply: { minMm: 14, maxMm: 34, defaultRowsPerPage: 3 },
   bolts_nuts: { minMm: 10, maxMm: 28, defaultRowsPerPage: 3 },
   poles_supply: { minMm: 14, maxMm: 34, defaultRowsPerPage: 4 },

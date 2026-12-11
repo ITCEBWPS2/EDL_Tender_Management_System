@@ -14,6 +14,7 @@ const {
   formatBondTypeDisplay,
   isBidderPiv
 } = require('./bondTypeHelper');
+const { renderMaterial2Pdf } = require('./openingSheetPdf/material2');
 
 /**
  * Shared PDF renderer for the Opening Sheet "Date & Time of the Opening" value area.
@@ -3710,7 +3711,8 @@ function generateOpeningSheetPdf(data) {
       };
 
       const formattedData = require('./amountFormat').formatOpeningSheetAmountsForExport(data);
-      const sheetType = formattedData.sheetType || 'building_rental';
+      const rawType = formattedData.sheetType || 'building_rental';
+      const sheetType = rawType === 'materials_supply' ? 'material_1' : rawType;
       if (sheetType === 'civil_boq_numbered' || sheetType === 'civil_boq_named') {
         renderCivilBoqPdf(doc, formattedData, metrics);
       } else if (sheetType === 'bolts_nuts') {
@@ -3721,7 +3723,9 @@ function generateOpeningSheetPdf(data) {
         renderLotWiseBidsPdf(doc, formattedData, metrics);
       } else if (sheetType === 'it_related_items') {
         renderItRelatedItemsPdf(doc, formattedData, metrics);
-      } else if (sheetType === 'materials_supply' || sheetType === 'circuit_breakers') {
+      } else if (sheetType === 'material_2') {
+        renderMaterial2Pdf(doc, formattedData, metrics);
+      } else if (sheetType === 'material_1' || sheetType === 'materials_supply' || sheetType === 'circuit_breakers') {
         renderMaterialsSupplyPdf(doc, formattedData, metrics);
       } else if (sheetType === 'canteen_services') {
         renderCanteenServicesPdf(doc, formattedData, metrics);

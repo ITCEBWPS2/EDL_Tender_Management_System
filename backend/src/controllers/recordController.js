@@ -38,7 +38,9 @@ async function lookupStaffDesignation(name) {
 }
 
 async function syncLinkedOpeningSheet(record, user, explicitOpData = null) {
-  const sheetType = record.opening_sheet_type;
+  const sheetType = record.opening_sheet_type
+    ? openingConfig.normalizeSheetType(record.opening_sheet_type)
+    : '';
   if (!sheetType) return;
 
   try {
@@ -320,7 +322,7 @@ const formatRecord = (
       row.opening_sheet_category_id || '',
 
     openingSheetType:
-      row.opening_sheet_type || '',
+      row.opening_sheet_type ? openingConfig.normalizeSheetType(row.opening_sheet_type) : '',
 
     openingSheetTypeSource:
       row.opening_sheet_type_source ||
@@ -827,8 +829,9 @@ const mapRecordInput = (body) => {
   if (
     body.openingSheetType !== undefined
   ) {
-    result.opening_sheet_type =
-      body.openingSheetType || '';
+    result.opening_sheet_type = body.openingSheetType
+      ? openingConfig.normalizeSheetType(body.openingSheetType)
+      : '';
   }
 
   if (

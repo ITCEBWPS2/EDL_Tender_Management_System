@@ -13,7 +13,7 @@ import {
 import { Button } from '../../components/ui/Button';
 import { apiFetch } from '../../utils/api';
 import { OPENING_SHEET_CONFIGS } from './OpeningSheetListPage';
-import { getOpeningSheetForCategory } from '../../config/categoryOpeningSheetMap';
+import { getOpeningSheetForCategory, normalizeTemplateKeyAlias } from '../../config/categoryOpeningSheetMap';
 import { OpeningSheetEditor } from '../../components/clerk/OpeningSheetEditor';
 
 interface TenderSummary {
@@ -115,10 +115,12 @@ export function OpeningSheetSidebarPage({ typeKey }: OpeningSheetSidebarPageProp
     }
 
     return [...list].sort((a, b) => {
-      const catA = a.category || '';
-      const catB = b.category || '';
-      const matchesA = getOpeningSheetForCategory(catA) === lockedType;
-      const matchesB = getOpeningSheetForCategory(catB) === lockedType;
+      const typeA = normalizeTemplateKeyAlias(a.openingSheetType || a.opening_sheet_type);
+      const typeB = normalizeTemplateKeyAlias(b.openingSheetType || b.opening_sheet_type);
+      const catA = getOpeningSheetForCategory(a.category || '');
+      const catB = getOpeningSheetForCategory(b.category || '');
+      const matchesA = typeA === lockedType || catA === lockedType || (lockedType === 'material_2' && catA === 'material_1');
+      const matchesB = typeB === lockedType || catB === lockedType || (lockedType === 'material_2' && catB === 'material_1');
       if (matchesA && !matchesB) return -1;
       if (!matchesA && matchesB) return 1;
       return 0;
@@ -153,7 +155,7 @@ export function OpeningSheetSidebarPage({ typeKey }: OpeningSheetSidebarPageProp
               className="text-white/80 text-xs sm:text-sm mt-0.5 font-normal"
               style={{ textShadow: '0 1px 4px rgba(0,0,0,0.4)' }}
             >
-              {config.pageSubtitle}
+              {config.subtitle}
             </p>
           </div>
         </div>
@@ -237,7 +239,9 @@ export function OpeningSheetSidebarPage({ typeKey }: OpeningSheetSidebarPageProp
                 const tNum = t.tenderNumber || t.tender_number || 'Untitled';
                 const cat = t.category || 'Uncategorized';
                 const desc = (t.description || '').slice(0, 50);
-                const isMatched = getOpeningSheetForCategory(cat) === lockedType;
+                const tSheet = normalizeTemplateKeyAlias(t.openingSheetType || t.opening_sheet_type);
+                const tCatKey = getOpeningSheetForCategory(cat);
+                const isMatched = tSheet === lockedType || tCatKey === lockedType || (lockedType === 'material_2' && tCatKey === 'material_1');
                 return (
                   <option key={tId} value={tId}>
                     {isMatched ? '★ ' : ''}{tNum} — [{cat}] ({desc}{desc.length >= 50 ? '...' : ''})

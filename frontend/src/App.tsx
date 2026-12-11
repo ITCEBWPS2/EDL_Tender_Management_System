@@ -278,12 +278,28 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="/clerk/clerk1/opening-sheets/material-supply"
+          path="/clerk/clerk1/opening-sheets/material-1"
           element={
-            <ErrorBoundary fallbackTitle="Opening Sheet Unavailable" fallbackMessage="Could not load Material Supply opening sheets. Please refresh or contact support.">
-              <OpeningSheetSidebarPage typeKey="material-supply" />
+            <ErrorBoundary fallbackTitle="Opening Sheet Unavailable" fallbackMessage="Could not load Material 1 opening sheets. Please refresh or contact support.">
+              <OpeningSheetSidebarPage typeKey="material-1" />
             </ErrorBoundary>
           }
+        />
+        <Route
+          path="/clerk/clerk1/opening-sheets/material-2"
+          element={
+            <ErrorBoundary fallbackTitle="Opening Sheet Unavailable" fallbackMessage="Could not load Material 2 opening sheets. Please refresh or contact support.">
+              <OpeningSheetSidebarPage typeKey="material-2" />
+            </ErrorBoundary>
+          }
+        />
+        <Route
+          path="/clerk/clerk1/opening-sheets/material-supply"
+          element={<Navigate to="/clerk/clerk1/opening-sheets/material-1" replace />}
+        />
+        <Route
+          path="/clerk/clerk1/opening-sheets/materials-supply"
+          element={<Navigate to="/clerk/clerk1/opening-sheets/material-1" replace />}
         />
         <Route
           path="/clerk/clerk1/opening-sheets/poles-supply"

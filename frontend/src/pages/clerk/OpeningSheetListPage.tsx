@@ -58,12 +58,28 @@ export const OPENING_SHEET_CONFIGS: Record<string, OpeningSheetTypeConfig> = {
     categoryDisplayName: 'Janitorial Services',
     templateStatus: 'available'
   },
+  'material-1': {
+    sheetTypeKey: 'material_1',
+    pageTitle: 'Material 1 Opening Sheet',
+    subtitle: 'Manage and generate official Material 1 opening sheets for materials supply tenders',
+    categoryFilterRegex: /^(material 1|materials supply|material supplies|materials|stores|goods)$/i,
+    categoryDisplayName: 'Material 1',
+    templateStatus: 'available'
+  },
+  'material-2': {
+    sheetTypeKey: 'material_2',
+    pageTitle: 'Material 2 Opening Sheet',
+    subtitle: 'Manage and generate official Material 2 opening sheets for materials supply tenders',
+    categoryFilterRegex: /^(material 2|materials supply|material supplies|materials|stores|goods)$/i,
+    categoryDisplayName: 'Material 2',
+    templateStatus: 'available'
+  },
   'material-supply': {
-    sheetTypeKey: 'materials_supply',
-    pageTitle: 'Material Supply Opening Sheet',
-    subtitle: 'Manage and generate official opening sheets for materials supply tenders',
-    categoryFilterRegex: /^(materials supply|materials|stores|goods)$/i,
-    categoryDisplayName: 'Materials Supply',
+    sheetTypeKey: 'material_1',
+    pageTitle: 'Material 1 Opening Sheet',
+    subtitle: 'Manage and generate official Material 1 opening sheets for materials supply tenders',
+    categoryFilterRegex: /^(material 1|materials supply|material supplies|materials|stores|goods)$/i,
+    categoryDisplayName: 'Material 1',
     templateStatus: 'available'
   },
   'poles-supply': {
