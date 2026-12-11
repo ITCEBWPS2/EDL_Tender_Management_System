@@ -20,7 +20,7 @@ const {
   createDefaultTimeSchedule,
   normalizeTimeScheduleInput,
   recalculateTimeSchedule,
-  normalizeIsoDate
+  formatDotDate
 } = require('../config/timeScheduleConfig');
 
 // A4 Portrait in twips (1 mm = 56.6929 twips)
@@ -82,26 +82,8 @@ const PAGE_BORDER_LINE = {
   space: 24
 };
 
-// Exact original spacing and punctuation for the 12 activity labels
-const DOCX_ACTIVITY_LABELS = {
-  1: '1. Initiation of Bid',
-  2: '2.Preparation of Draft Bid Document & TEC appointment',
-  3: '3. Review the draft bid document by TEC (if necessary)',
-  4: '4. Approval for draft bid document (if necessary)',
-  5: '5. Publishing of Bid/ Sending Letters to Suppliers',
-  6: '6. Closing of Bid (an extra week in case of extension)',
-  7: '7.TEC forwarding',
-  8: '8. TEC Evaluation (for clarification)',
-  9: '9. Determination of PPC approval',
-  10: '10.Issuing letter of award',
-  11: '11.Submission of Performance Bond',
-  12: '12. Signing Contract / Delivery Date'
-};
-
-function formatDotDate(val) {
-  const iso = normalizeIsoDate(val);
-  if (!iso) return '..........';
-  return iso.replace(/-/g, '.');
+function formatValidityDateOrDots(val) {
+  return formatDotDate(val) || '..........';
 }
 
 function makeTextRun(text, options = {}) {
@@ -148,6 +130,15 @@ async function generateTimeScheduleDocx(data = {}) {
     ? normalizeTimeScheduleInput(data.timeSchedule)
     : createDefaultTimeSchedule();
   const schedule = recalculateTimeSchedule(rawSchedule);
+  const activities = Array.isArray(schedule.activities) && schedule.activities.length > 0
+    ? schedule.activities
+    : (schedule.steps || []).map((s) => ({
+        id: s.no,
+        label: s.activity,
+        weeks: s.duration,
+        date: s.expectedDate,
+        actualDate: s.actualDate
+      }));
 
   // Bid Description borderless 3-column table (no dots when empty; leaves ~2 lines blank space)
   const descParagraph = description
@@ -295,32 +286,13 @@ async function generateTimeScheduleDocx(data = {}) {
   });
 
   // 12 Activity Rows
-  const bodyRows = schedule.steps.map((step) => {
-    const label = DOCX_ACTIVITY_LABELS[step.no] || `${step.no}. ${step.activity}`;
-    // Duration is ALWAYS printed for all 12 rows (including steps 3 & 4)
-    const durationText = String(step.duration ?? 0);
-
-    let expectedText = '';
-    let actualText = '';
-
-    if (step.no === 3 || step.no === 4) {
-      if (step.applicable) {
-        expectedText = step.expectedDate || '';
-        actualText = step.actualDate || '';
-      } else {
-        // Completely blank when not applicable
-        expectedText = '';
-        actualText = '';
-      }
-    } else if (step.no <= 6) {
-      // Manual steps 1, 2, 5, 6
-      expectedText = step.expectedDate || '';
-      actualText = step.actualDate || '';
-    } else {
-      // Auto steps 7-12: blank if expected not yet available; dashed line for pending actual
-      expectedText = step.expectedDate || '';
-      actualText = step.actualDate || '-------------------';
-    }
+  const bodyRows = activities.map((act) => {
+    const label = `${act.id}. ${act.label}`;
+    const durationText = String(act.weeks ?? 0);
+    const expectedText = act.date || '-';
+    const actualText = (act.actualDate && String(act.actualDate).trim())
+      ? String(act.actualDate).trim()
+      : '-';
 
     return new TableRow({
       cantSplit: true,
@@ -388,10 +360,10 @@ async function generateTimeScheduleDocx(data = {}) {
     rows: [headerRow, ...bodyRows]
   });
 
-  const bidValFrom = formatDotDate(schedule.bidValidity?.from || data.bidValidityFrom);
-  const bidValTo = formatDotDate(schedule.bidValidity?.to || data.bidValidityTo);
-  const secValFrom = formatDotDate(schedule.bidSecurityValidity?.from || data.bidSecurityValidityFrom);
-  const secValTo = formatDotDate(schedule.bidSecurityValidity?.to || data.bidSecurityValidityTo);
+  const bidValFrom = formatValidityDateOrDots(schedule.bidValidity?.from || data.bidValidityFrom);
+  const bidValTo = formatValidityDateOrDots(schedule.bidValidity?.to || data.bidValidityTo);
+  const secValFrom = formatValidityDateOrDots(schedule.bidSecurityValidity?.from || data.bidSecurityValidityFrom);
+  const secValTo = formatValidityDateOrDots(schedule.bidSecurityValidity?.to || data.bidSecurityValidityTo);
 
   // Validity block: label in Activity col, value starting at LEFT EDGE of Duration col
   const validityTable = new Table({
@@ -502,7 +474,7 @@ async function generateTimeScheduleDocx(data = {}) {
             keepNext: true,
             spacing: { before: 0, after: 800 }, // ~40 pt gap after title
             children: [
-              makeTextRun(`Time Schedule of Bid No ${tenderNumber}`, {
+              makeTextRun(`Time Schedule of Bid No- ${tenderNumber}`, {
                 size: 25, // 12.5 pt
                 bold: true
               })

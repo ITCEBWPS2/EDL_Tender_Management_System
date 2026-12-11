@@ -11,6 +11,7 @@ const committeeMemberSchema = new mongoose.Schema(
 
 const itemRowSchema = new mongoose.Schema(
   {
+    plCode: { type: String, default: '', trim: true },
     description: { type: String, default: '', trim: true },
     qty: { type: String, default: '', trim: true },
     unit: { type: String, default: 'Nos', trim: true }
@@ -80,6 +81,8 @@ const tenderOpeningSheetSchema = new mongoose.Schema(
         'vehicle_hiring',
         'security_services',
         'janitorial_services',
+        'material_1',
+        'material_2',
         'materials_supply',
         'lot_wise_bids',
         'poles_supply',
@@ -225,6 +228,27 @@ const tenderOpeningSheetSchema = new mongoose.Schema(
       default: false
     },
     canteen: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null
+    },
+    merge_security_columns: {
+      type: Boolean,
+      default: false
+    },
+    show_pl_code: {
+      type: Boolean,
+      default: false
+    },
+    bolts_config: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null
+    },
+    cb_delivery_place: {
+      type: String,
+      default: 'a) WPS II stores at Kolonnawa',
+      trim: true
+    },
+    cb_config: {
       type: mongoose.Schema.Types.Mixed,
       default: null
     }

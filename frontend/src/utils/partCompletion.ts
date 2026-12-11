@@ -2,6 +2,7 @@ import { Record as TmsRecord } from './types';
 import { isPlCodeRequired } from '../config/plCodeRule';
 import { getBidderFormType, resolveBidderTenderType } from '../config/bidderFormType';
 import { resolveBondTypeAndBank } from './bidSecurity';
+import { normalizeIsoDate } from '../config/timeScheduleConfig';
 
 export type PartStatus = 'completed' | 'in_progress' | 'not_filled';
 
@@ -34,6 +35,50 @@ export interface FieldDef {
   isRequired?: (rec: any) => boolean;
 }
 
+const getScheduleRowDate = (rec: any, rowId: number): string | null => {
+  if (!rec) return null;
+  const ts = rec.timeSchedule || rec.time_schedule;
+  if (!ts || typeof ts !== 'object') return null;
+  if (Array.isArray(ts.activities)) {
+    const act = ts.activities.find((a: any) => Number(a?.id) === rowId);
+    if (act) return normalizeIsoDate(act.date !== undefined ? act.date : act.expectedDate);
+  }
+  if (Array.isArray(ts.steps)) {
+    const step = ts.steps.find((s: any) => Number(s?.no) === rowId);
+    if (step) return normalizeIsoDate(step.expectedDate !== undefined ? step.expectedDate : step.date);
+  }
+  return null;
+};
+
+export const isTimeScheduleRequired = (rec: any): boolean => {
+  if (!rec) return true;
+  if (!rec._id && !rec.id) return true;
+  if (rec.isDraft === true || rec.is_draft === true) return true;
+  const stage = rec.workflowStage || rec.workflow_stage || '';
+  if (!stage || stage === 'clerk1_pending') return true;
+  const ts = rec.timeSchedule || rec.time_schedule;
+  if (ts && (ts.schemaVersion === 2 || (Array.isArray(ts.activities) && ts.activities.length > 0))) {
+    return true;
+  }
+  return false;
+};
+
+const checkValidityRange = (
+  rec: any,
+  valKey: 'bidValidity' | 'bidSecurityValidity',
+  fromKey: string,
+  fromAlt: string,
+  toKey: string,
+  toAlt: string
+): boolean => {
+  if (!rec) return false;
+  const ts = rec.timeSchedule || rec.time_schedule;
+  const vObj = ts && ts[valKey];
+  const fromIso = normalizeIsoDate((vObj && vObj.from) || rec[fromKey] || rec[fromAlt]);
+  const toIso = normalizeIsoDate((vObj && vObj.to) || rec[toKey] || rec[toAlt]);
+  return Boolean(fromIso && toIso && toIso > fromIso);
+};
+
 export const PART1_REQUIRED_FIELDS: FieldDef[] = [
   { key: 'tenderNumber', altKey: 'tender_number', label: 'Tender Number' },
   {
@@ -45,6 +90,58 @@ export const PART1_REQUIRED_FIELDS: FieldDef[] = [
   { key: 'relevantTo', altKey: 'relevant_to', label: 'Unit' },
   { key: 'category', altKey: 'category', label: 'Category' },
   { key: 'description', altKey: 'description', label: 'Description' },
+  {
+    key: 'initiationDate',
+    altKey: 'initiation_date',
+    label: 'Initiation of Bid',
+    isRequired: isTimeScheduleRequired,
+    customCheck: (rec: any) => Boolean(getScheduleRowDate(rec, 1))
+  },
+  {
+    key: 'bidStartDate',
+    altKey: 'bid_start_date',
+    label: 'Publishing of Bid',
+    isRequired: isTimeScheduleRequired,
+    customCheck: (rec: any) =>
+      Boolean(
+        getScheduleRowDate(rec, 5) ||
+        normalizeIsoDate(rec?.bidStartDate || rec?.bid_start_date || rec?.paperNoticeDate || rec?.paper_notice_date)
+      )
+  },
+  {
+    key: 'bidClosingDate',
+    altKey: 'bid_closing_date',
+    label: 'Closing of Bid',
+    isRequired: isTimeScheduleRequired,
+    customCheck: (rec: any) =>
+      Boolean(
+        getScheduleRowDate(rec, 6) ||
+        normalizeIsoDate(rec?.bidClosingDate || rec?.bid_closing_date || rec?.bidOpenDate || rec?.bid_open_date)
+      )
+  },
+  {
+    key: 'bidValidityFrom',
+    altKey: 'bid_validity_from',
+    label: 'Bid Validity Period',
+    isRequired: isTimeScheduleRequired,
+    customCheck: (rec: any) =>
+      checkValidityRange(rec, 'bidValidity', 'bidValidityFrom', 'bid_validity_from', 'bidValidityTo', 'bid_validity_to')
+  },
+  {
+    key: 'bidSecurityValidityFrom',
+    altKey: 'bid_security_validity_from',
+    label: 'Bid Security Validity Period',
+    isRequired: isTimeScheduleRequired,
+    customCheck: (rec: any) =>
+      checkValidityRange(
+        rec,
+        'bidSecurityValidity',
+        'bidSecurityValidityFrom',
+        'bid_security_validity_from',
+        'bidSecurityValidityTo',
+        'bid_security_validity_to'
+      )
+  },
   { key: 'tecCommitteeNumber', altKey: 'tec_committee_number', label: 'BEC Committee' }
 ];
 

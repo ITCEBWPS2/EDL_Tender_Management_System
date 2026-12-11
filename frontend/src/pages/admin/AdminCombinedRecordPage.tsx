@@ -284,8 +284,14 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
       setTimeSchedule(
         normalizeTimeScheduleInput(rec.timeSchedule, {
           bidStartDate: rec.bidStartDate,
+          paperNoticeDate: (rec as any).paperNoticeDate || (rec as any).paper_notice_date,
           bidOpenDate: rec.bidOpenDate,
-          fileSentToTecDate: rec.fileSentToTecDate
+          bidClosingDate: rec.bidClosingDate,
+          fileSentToTecDate: rec.fileSentToTecDate,
+          bidValidityFrom: (rec as any).bidValidityFrom,
+          bidValidityTo: (rec as any).bidValidityTo,
+          bidSecurityValidityFrom: (rec as any).bidSecurityValidityFrom,
+          bidSecurityValidityTo: (rec as any).bidSecurityValidityTo
         })
       );
       setCommitteeNumber(rec.tecCommitteeNumber || '');
@@ -464,6 +470,9 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
 
   // Compute live Part statuses and complete details
   const currentRecordSnapshot: Partial<TmsRecord> = useMemo(() => ({
+    id: recordId || fullRecord?.id || undefined,
+    workflowStage: fullRecord?.workflowStage,
+    isDraft: fullRecord?.isDraft,
     tenderNumber: composedTenderNumber,
     plCode,
     relevantTo,
@@ -472,6 +481,11 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
     bidStartDate,
     bidClosingDate,
     bidOpenDate,
+    timeSchedule: fullRecord?.timeSchedule || timeSchedule,
+    bidValidityFrom: fullRecord?.bidValidityFrom,
+    bidValidityTo: fullRecord?.bidValidityTo,
+    bidSecurityValidityFrom: fullRecord?.bidSecurityValidityFrom,
+    bidSecurityValidityTo: fullRecord?.bidSecurityValidityTo,
     tecCommitteeNumber: committeeNumber,
     bidBondNumber,
     bidBondType,
@@ -494,11 +508,13 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
     remark,
     finalRemark
   }), [
+    recordId, fullRecord?.id, fullRecord?.workflowStage, fullRecord?.isDraft, fullRecord?.timeSchedule,
+    fullRecord?.bidValidityFrom, fullRecord?.bidValidityTo, fullRecord?.bidSecurityValidityFrom, fullRecord?.bidSecurityValidityTo,
     composedTenderNumber, plCode, relevantTo, category, description,
-    bidStartDate, bidClosingDate, bidOpenDate, committeeNumber,
+    bidStartDate, bidClosingDate, bidOpenDate, timeSchedule, committeeNumber,
     bidBondNumber, bidBondType, bidBondBank, bidValidityDate,
     approvedDate, fileSentToTecSecondTime, selectedSupplierId, agreementStartDate, agreementEndDate,
-    performanceBondNumber, performanceBondType, performanceBondBank, performanceBondBranch, performanceBondExpiryDate, status, remark, finalRemark
+    dateOfAward, deliveryPeriod, performanceBondNumber, performanceBondType, performanceBondBank, performanceBondBranch, performanceBondExpiryDate, status, remark, finalRemark
   ]);
 
   const liveCompletion: RecordCompletion = useMemo(() => {

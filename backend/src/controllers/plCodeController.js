@@ -3,6 +3,56 @@ const PlCode = require('../models/PlCode');
 const PlImport = require('../models/PlImport');
 const { normalizePlCode, formatPlCodeDisplay, PL_CODE_REGEX } = require('../utils/plCodeRule');
 const { parsePlFile } = require('../utils/plParsers');
+const { normalizeRole } = require('../config/roles');
+
+function escapeRegex(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildPlCodeSearchFilter({ search, category, includeInactive, userRole } = {}) {
+  const searchRaw = String(search || '').trim();
+  const categoryRaw = String(category || '').trim().toUpperCase();
+  const roleKey = normalizeRole(userRole || '');
+  const isAdminUser = roleKey === 'admin' || roleKey === 'super_admin';
+  const allowInactive = isAdminUser && (includeInactive === true || includeInactive === 'true');
+
+  const filter = allowInactive ? {} : { active: { $ne: false } };
+  if (categoryRaw) {
+    filter.category = categoryRaw;
+  }
+
+  if (searchRaw) {
+    const normalizedCodeQuery = normalizePlCode(searchRaw);
+    const spacedDisplayQuery = formatPlCodeDisplay(normalizedCodeQuery);
+    const escapedRaw = escapeRegex(searchRaw);
+    const orClauses = [
+      { plCodeDisplay: { $regex: new RegExp(escapedRaw, 'i') } },
+      { description: { $regex: new RegExp(escapedRaw, 'i') } },
+    ];
+
+    if (normalizedCodeQuery) {
+      orClauses.push({ plCode: { $regex: new RegExp(escapeRegex(normalizedCodeQuery), 'i') } });
+      if (spacedDisplayQuery && spacedDisplayQuery !== normalizedCodeQuery) {
+        orClauses.push({ plCodeDisplay: { $regex: new RegExp(escapeRegex(spacedDisplayQuery), 'i') } });
+      }
+    }
+
+    const tokens = searchRaw.split(/\s+/).filter(Boolean);
+    if (tokens.length > 1) {
+      orClauses.push({
+        $and: tokens.map((tok) => ({
+          description: { $regex: new RegExp(escapeRegex(tok), 'i') },
+        })),
+      });
+    }
+
+    filter.$or = orClauses;
+  }
+
+  return filter;
+}
+
+exports.buildPlCodeSearchFilter = buildPlCodeSearchFilter;
 
 /**
  * GET /api/pl-codes?search=&category=&page=&limit=&paginated=
@@ -10,27 +60,16 @@ const { parsePlFile } = require('../utils/plParsers');
  */
 exports.list = async (req, res, next) => {
   try {
-    const searchRaw = String(req.query.search || '').trim();
-    const categoryRaw = String(req.query.category || '').trim().toUpperCase();
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 25, 1), 200);
+    const searchRaw = String(req.query.search ?? req.query.q ?? '').trim();
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 200);
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const includeInactive = req.query.includeInactive === 'true';
 
-    const filter = includeInactive ? {} : { active: { $ne: false } };
-    if (categoryRaw) {
-      filter.category = categoryRaw;
-    }
-
-    if (searchRaw) {
-      const normalizedCodeQuery = normalizePlCode(searchRaw);
-      const escapedRaw = searchRaw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const escapedNorm = normalizedCodeQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      filter.$or = [
-        { plCode: { $regex: new RegExp(escapedNorm, 'i') } },
-        { plCodeDisplay: { $regex: new RegExp(escapedRaw, 'i') } },
-        { description: { $regex: new RegExp(escapedRaw, 'i') } },
-      ];
-    }
+    const filter = buildPlCodeSearchFilter({
+      search: searchRaw,
+      category: req.query.category,
+      includeInactive: req.query.includeInactive,
+      userRole: req.user?.role,
+    });
 
     if (req.query.paginated === 'true') {
       const skip = (page - 1) * limit;
@@ -76,7 +115,11 @@ exports.getOne = async (req, res, next) => {
     if (!code) {
       return res.status(400).json({ message: 'PL Code is required' });
     }
-    const item = await PlCode.findOne({ plCode: code }).lean();
+    const roleKey = normalizeRole(req.user?.role || '');
+    const isAdminUser = roleKey === 'admin' || roleKey === 'super_admin';
+    const allowInactive = isAdminUser && req.query.includeInactive === 'true';
+    const query = allowInactive ? { plCode: code } : { plCode: code, active: { $ne: false } };
+    const item = await PlCode.findOne(query).lean();
     if (!item) {
       return res.status(404).json({ message: 'PL Code not found' });
     }

@@ -20,7 +20,7 @@ const importLimiter = rateLimit({
   message: { message: 'Too many import requests, please try again later.' },
 });
 
-router.get('/', protect, authorize('records', 'view'), ctrl.list);
+router.get('/', protect, ctrl.list);
 router.get('/imports', protect, authorize('admin', 'super_admin'), ctrl.imports);
 router.get('/import/template', protect, authorize('admin', 'super_admin'), ctrl.downloadTemplate);
 router.post(
@@ -50,7 +50,7 @@ router.post(
   ctrl.importConfirm
 );
 
-router.get('/:plCode', protect, authorize('records', 'view'), ctrl.getOne);
+router.get('/:plCode', protect, ctrl.getOne);
 router.post('/', protect, authorize('admin', 'super_admin'), ctrl.upsert);
 router.put('/:plCode', protect, authorize('admin', 'super_admin'), ctrl.upsert);
 router.delete('/:plCode', protect, authorize('admin', 'super_admin'), ctrl.deactivate);

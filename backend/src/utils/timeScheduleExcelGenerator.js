@@ -1,7 +1,13 @@
 const fs = require('fs');
 const path = require('path');
 const ExcelJS = require('exceljs');
-const { recalculateTimeSchedule, normalizeIsoDate } = require('../config/timeScheduleConfig');
+const {
+  TIME_SCHEDULE_ACTIVITIES,
+  recalculateTimeSchedule,
+  normalizeIsoDate,
+  formatDotDate,
+  getTotalDurationWeeks
+} = require('../config/timeScheduleConfig');
 
 const TEMPLATE_PATH = path.join(__dirname, '../templates/Procurement_Time_Schedule_-new_8_.xlsx');
 
@@ -19,12 +25,21 @@ function estimateRowHeightForDescription(text) {
   return Math.max(22, lines * 16 + 6);
 }
 
-async function generateTimeScheduleExcel({ tenderNumber, description, timeSchedule }) {
+async function generateTimeScheduleExcel({
+  tenderNumber,
+  description,
+  timeSchedule,
+  bidValidityFrom,
+  bidValidityTo,
+  bidSecurityValidityFrom,
+  bidSecurityValidityTo
+}) {
   const schedule = recalculateTimeSchedule(timeSchedule);
   const workbook = new ExcelJS.Workbook();
   let sheet;
+  const usingLegacyTemplate = fs.existsSync(TEMPLATE_PATH);
 
-  if (fs.existsSync(TEMPLATE_PATH)) {
+  if (usingLegacyTemplate) {
     await workbook.xlsx.readFile(TEMPLATE_PATH);
     sheet = workbook.getWorksheet('NCB') || workbook.worksheets[0];
   } else {
@@ -35,7 +50,7 @@ async function generateTimeScheduleExcel({ tenderNumber, description, timeSchedu
         fitToPage: true,
         fitToWidth: 1,
         fitToHeight: 1,
-        printArea: 'E4:J26'
+        printArea: 'E4:J27'
       }
     });
 
@@ -45,8 +60,8 @@ async function generateTimeScheduleExcel({ tenderNumber, description, timeSchedu
     sheet.getColumn('C').width = 3;
     sheet.getColumn('D').width = 3;
     sheet.getColumn('E').width = 8;
-    sheet.getColumn('F').width = 24;
-    sheet.getColumn('G').width = 24;
+    sheet.getColumn('F').width = 25;
+    sheet.getColumn('G').width = 25;
     sheet.getColumn('H').width = 16;
     sheet.getColumn('I').width = 22;
     sheet.getColumn('J').width = 22;
@@ -61,15 +76,15 @@ async function generateTimeScheduleExcel({ tenderNumber, description, timeSchedu
     // Header: Organisation (E4:J4)
     sheet.mergeCells('E4:J4');
     const orgCell = sheet.getCell('E4');
-    orgCell.value = 'Electricity Distribution Lanka (Private) Limited - WPS II';
-    orgCell.font = { name: 'Calibri', size: 13, bold: true };
+    orgCell.value = 'Electricity Distribution Lanka (Pvt)Ltd- Western Province South II';
+    orgCell.font = { name: 'Times New Roman', size: 13, bold: true };
     orgCell.alignment = { horizontal: 'center', vertical: 'middle' };
     sheet.getRow(4).height = 24;
 
     // Title (E5:J5)
     sheet.mergeCells('E5:J5');
     const titleCell = sheet.getCell('E5');
-    titleCell.font = { name: 'Calibri', size: 12, bold: true };
+    titleCell.font = { name: 'Times New Roman', size: 12, bold: true };
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
     sheet.getRow(5).height = 22;
 
@@ -77,13 +92,21 @@ async function generateTimeScheduleExcel({ tenderNumber, description, timeSchedu
     sheet.mergeCells('E7:F7');
     const descLabel = sheet.getCell('E7');
     descLabel.value = 'Bid Description';
-    descLabel.font = { name: 'Calibri', size: 11, bold: true };
+    descLabel.font = { name: 'Times New Roman', size: 11, bold: true };
     descLabel.alignment = { horizontal: 'left', vertical: 'middle' };
 
     sheet.mergeCells('G7:J7');
     const descVal = sheet.getCell('G7');
-    descVal.font = { name: 'Calibri', size: 11 };
+    descVal.font = { name: 'Times New Roman', size: 11 };
     descVal.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+
+    // "Bid Time Schedule:" subheading (E9)
+    sheet.mergeCells('E9:J9');
+    const subCell = sheet.getCell('E9');
+    subCell.value = 'Bid Time Schedule:';
+    subCell.font = { name: 'Times New Roman', size: 11, bold: false };
+    subCell.alignment = { horizontal: 'left', vertical: 'middle' };
+    sheet.getRow(9).height = 20;
 
     // Table headers (E10:J11)
     sheet.mergeCells('E10:G11');
@@ -100,7 +123,7 @@ async function generateTimeScheduleExcel({ tenderNumber, description, timeSchedu
     headers.forEach(({ cell, text }) => {
       const c = sheet.getCell(cell);
       c.value = text;
-      c.font = { name: 'Calibri', size: 11, bold: true };
+      c.font = { name: 'Times New Roman', size: 11, bold: true };
       c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
       c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F4F7' } };
     });
@@ -112,14 +135,14 @@ async function generateTimeScheduleExcel({ tenderNumber, description, timeSchedu
       });
     }
 
-    // 14 activity rows (12..25)
-    for (let r = 12; r <= 25; r += 1) {
+    // 12 activity rows (12..23)
+    for (let r = 12; r <= 23; r += 1) {
       sheet.mergeCells(`E${r}:G${r}`);
-      sheet.getRow(r).height = 20;
+      sheet.getRow(r).height = 22;
       ['E', 'F', 'G', 'H', 'I', 'J'].forEach((col) => {
         const c = sheet.getCell(`${col}${r}`);
         c.border = thinBorder;
-        c.font = { name: 'Calibri', size: 10 };
+        c.font = { name: 'Times New Roman', size: 10.5 };
       });
       sheet.getCell(`E${r}`).alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
       sheet.getCell(`H${r}`).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -127,17 +150,31 @@ async function generateTimeScheduleExcel({ tenderNumber, description, timeSchedu
       sheet.getCell(`J${r}`).alignment = { horizontal: 'center', vertical: 'middle' };
     }
 
-    // Total row (26)
-    sheet.mergeCells('E26:G26');
-    sheet.getRow(26).height = 22;
+    // Total Duration row (24)
+    sheet.mergeCells('E24:G24');
+    sheet.getRow(24).height = 22;
     ['E', 'F', 'G', 'H', 'I', 'J'].forEach((col) => {
-      const c = sheet.getCell(`${col}26`);
+      const c = sheet.getCell(`${col}24`);
       c.border = thinBorder;
-      c.font = { name: 'Calibri', size: 11, bold: true };
+      c.font = { name: 'Times New Roman', size: 11, bold: true };
     });
-    sheet.getCell('E26').value = 'Total Duration (Weeks)';
-    sheet.getCell('E26').alignment = { horizontal: 'right', vertical: 'middle' };
-    sheet.getCell('H26').alignment = { horizontal: 'center', vertical: 'middle' };
+    sheet.getCell('E24').value = 'Total Duration (Weeks) (from Initiation to last activity)';
+    sheet.getCell('E24').alignment = { horizontal: 'right', vertical: 'middle' };
+    sheet.getCell('H24').alignment = { horizontal: 'center', vertical: 'middle' };
+
+    // Validity rows (26..27)
+    sheet.mergeCells('E26:G26');
+    sheet.mergeCells('H26:J26');
+    sheet.mergeCells('E27:G27');
+    sheet.mergeCells('H27:J27');
+    [26, 27].forEach((r) => {
+      sheet.getRow(r).height = 20;
+      ['E', 'H'].forEach((col) => {
+        const c = sheet.getCell(`${col}${r}`);
+        c.font = { name: 'Times New Roman', size: 10.5, bold: true };
+        c.alignment = { horizontal: 'left', vertical: 'middle' };
+      });
+    });
   }
 
   // Add EDL logo in top-left (A1:D4) if available
@@ -155,46 +192,66 @@ async function generateTimeScheduleExcel({ tenderNumber, description, timeSchedu
   }
 
   // Populate dynamic values
-  sheet.getCell('E5').value = `Time Schedule of Bid ${tenderNumber}`;
+  sheet.getCell('E5').value = `Time Schedule of Bid No- ${tenderNumber}`;
   const descCell = sheet.getCell('G7');
   descCell.value = description || '';
   descCell.alignment = { ...(descCell.alignment || {}), horizontal: 'left', vertical: 'middle', wrapText: true };
   sheet.getRow(7).height = estimateRowHeightForDescription(description);
 
-  const byNo = new Map(schedule.steps.map((s) => [s.no, s]));
-  for (let no = 1; no <= 14; no += 1) {
-    const row = 11 + no; // 12..25
-    const step = byNo.get(no);
-    if (!step) continue;
+  const byId = new Map((schedule.activities || []).map((a) => [a.id, a]));
+  const metaById = new Map(TIME_SCHEDULE_ACTIVITIES.map((m) => [m.id, m]));
 
-    sheet.getCell(`E${row}`).value = `${step.no}. ${step.activity}`;
-    sheet.getCell(`H${row}`).value = Number(step.duration) || 0;
+  for (let id = 1; id <= 12; id += 1) {
+    const row = 11 + id; // 12..23
+    const act = byId.get(id);
+    const meta = metaById.get(id);
+    if (!act || !meta) continue;
+
+    sheet.getCell(`E${row}`).value = `${act.id}. ${act.label}`;
+    sheet.getCell(`H${row}`).value = Number(act.weeks) || 0;
 
     const iCell = sheet.getCell(`I${row}`);
-    const expDate = toExcelDate(step.expectedDate);
-    if (no === 1 || no === 5) {
-      iCell.value = expDate;
+    const expDate = toExcelDate(act.date);
+    if (meta.source === 'manual' || act.overridden) {
+      iCell.value = expDate || '-';
     } else {
-      const prevRow = row - 1;
-      iCell.value = {
-        formula: `I${prevRow}+H${row}*7`,
-        result: expDate || undefined
-      };
+      const sourceRow = 11 + meta.source;
+      if (expDate) {
+        iCell.value = {
+          formula: `I${sourceRow}+H${row}*7`,
+          result: expDate
+        };
+      } else {
+        iCell.value = '-';
+      }
     }
-    iCell.numFmt = 'dd/mm/yyyy';
+    if (expDate) {
+      iCell.numFmt = 'yyyy-mm-dd';
+    }
 
     const jCell = sheet.getCell(`J${row}`);
-    const actDate = toExcelDate(step.actualDate);
+    const actDate = toExcelDate(act.actualDate);
     if (actDate) {
       jCell.value = actDate;
-      jCell.numFmt = 'dd/mm/yyyy';
+      jCell.numFmt = 'yyyy-mm-dd';
     } else {
-      jCell.value = '-------------------';
+      jCell.value = '-';
     }
   }
 
-  const totalWeeks = schedule.steps.reduce((sum, s) => sum + (Number(s.duration) || 0), 0);
-  sheet.getCell('H26').value = { formula: 'SUM(H12:H25)', result: totalWeeks };
+  const totalWeeks = getTotalDurationWeeks(schedule);
+  const totalCell = sheet.getCell('H24');
+  totalCell.value = totalWeeks !== null ? totalWeeks : '-';
+
+  const bidValFrom = formatDotDate(schedule.bidValidity?.from || bidValidityFrom) || '..........';
+  const bidValTo = formatDotDate(schedule.bidValidity?.to || bidValidityTo) || '..........';
+  const secValFrom = formatDotDate(schedule.bidSecurityValidity?.from || bidSecurityValidityFrom) || '..........';
+  const secValTo = formatDotDate(schedule.bidSecurityValidity?.to || bidSecurityValidityTo) || '..........';
+
+  sheet.getCell('E26').value = 'Bid Validity Period';
+  sheet.getCell('H26').value = `From ${bidValFrom} to ${bidValTo}`;
+  sheet.getCell('E27').value = 'Bid Security Validity Period';
+  sheet.getCell('H27').value = `From ${secValFrom} to ${secValTo}`;
 
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);

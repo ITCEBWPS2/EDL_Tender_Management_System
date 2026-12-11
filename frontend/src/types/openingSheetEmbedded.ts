@@ -6,9 +6,10 @@
  * 2. vehicle_hiring      (Vehicle Hiring)
  * 3. security_services   (Security Services)
  * 4. janitorial_services (Janitorial Services)
- * 5. materials_supply    (Material Supply)
- * 6. poles_supply        (Poles Supply)
- * 7. lot_wise_bids       (Unserviceable Items)
+ * 5. material_1          (Material 1; legacy alias: materials_supply)
+ * 6. material_2          (Material 2)
+ * 7. poles_supply        (Poles Supply)
+ * 8. lot_wise_bids       (Unserviceable Items)
  */
 
 export interface SheetBidder {
@@ -54,7 +55,7 @@ export interface SheetBidder {
 }
 
 export interface EmbeddedOpeningSheetData {
-  sheetType: 'building_rental' | 'vehicle_hiring' | 'security_services' | 'janitorial_services' | 'materials_supply' | 'lot_wise_bids' | 'poles_supply';
+  sheetType: 'building_rental' | 'vehicle_hiring' | 'security_services' | 'janitorial_services' | 'material_1' | 'material_2' | 'materials_supply' | 'lot_wise_bids' | 'poles_supply';
   openingDate?: string;
   openingTime?: string;
   sheetDescription?: string;

@@ -59,9 +59,12 @@ async function determineDefaultSheetType(tender) {
       rel.includes('unserviceable') || rel.includes('disposal')) {
     return 'lot_wise_bids';
   }
+  if (cat.includes('bolt') || desc.includes('bolt') || cat.includes('nut') || desc.includes('washer') || cat.includes('material 2')) {
+    return 'bolts_nuts';
+  }
   if (cat.includes('material') || cat.includes('good') || cat.includes('supply') ||
       desc.includes('supply') || desc.includes('material') || rel.includes('supply')) {
-    return 'materials_supply';
+    return 'material_1';
   }
 
   // Check if tender has pole records
@@ -73,7 +76,7 @@ async function determineDefaultSheetType(tender) {
   // Check if tender has material records
   const matCount = await MaterialRecord.countDocuments({ record_id: tender._id });
   if (matCount > 0) {
-    return 'materials_supply';
+    return 'material_1';
   }
 
   return 'building_rental';
@@ -89,11 +92,13 @@ async function getMergedOpeningSheetData(tenderId) {
   const saved = await TenderOpeningSheet.findOne({ tender_id: tenderId });
 
   // Sheet type: saved value > tender.opening_sheet_type > smart category-based default > building_rental
-  const sheetType = saved?.sheet_type || tender.opening_sheet_type || (await determineDefaultSheetType(tender));
-  if (saved && tender.opening_sheet_type && saved.sheet_type !== tender.opening_sheet_type) {
+  const normalizedSavedType = saved?.sheet_type ? openingConfig.normalizeSheetType(saved.sheet_type) : '';
+  const normalizedTenderType = tender.opening_sheet_type ? openingConfig.normalizeSheetType(tender.opening_sheet_type) : '';
+  const sheetType = normalizedSavedType || normalizedTenderType || (await determineDefaultSheetType(tender));
+  if (saved && normalizedTenderType && normalizedSavedType !== normalizedTenderType) {
     const overridden = saved.overridden_fields || [];
     if (!overridden.includes('sheet_type')) {
-      saved.sheet_type = tender.opening_sheet_type;
+      saved.sheet_type = normalizedTenderType;
       await saved.save().catch(() => {});
     }
   }
@@ -155,7 +160,7 @@ async function getMergedOpeningSheetData(tenderId) {
           { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)', order: 2 },
           { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Procurement Clerk 1', order: 3 }
         ];
-      } else if (sheetType === 'materials_supply') {
+      } else if (sheetType === 'material_1' || sheetType === 'bolts_nuts' || sheetType === 'materials_supply') {
         committee = [
           { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
           { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
@@ -272,7 +277,9 @@ async function getMergedOpeningSheetData(tenderId) {
       return {
         plCode: it.plCode || '',
         plCodeDisplay: codeDisplay,
-        description: codeDisplay && desc ? `${codeDisplay} - ${desc}` : (desc || codeDisplay),
+        description: sheetType === 'bolts_nuts'
+          ? (desc || codeDisplay)
+          : (codeDisplay && desc ? `${codeDisplay} - ${desc}` : (desc || codeDisplay)),
         qty: it.quantity !== undefined && it.quantity !== null ? String(it.quantity) : '',
         unit: it.unit || 'Nos'
       };
@@ -285,6 +292,14 @@ async function getMergedOpeningSheetData(tenderId) {
         qty: String(m.quantity || ''),
         unit: m.unit || 'Nos'
       }));
+    } else if (sheetType === 'bolts_nuts') {
+      items = [
+        {
+          description: (tender.description || '').trim() || 'Bolts & Nuts Item',
+          qty: '',
+          unit: 'Nos'
+        }
+      ];
     } else if (templateConfig.defaultItems) {
       items = templateConfig.defaultItems.map(it => ({
         description: it.description,
@@ -408,6 +423,9 @@ async function getMergedOpeningSheetData(tenderId) {
     civilShowDuplicate: saved?.civil_show_duplicate !== undefined ? Boolean(saved.civil_show_duplicate) : true,
     civilShowRemarks: saved?.civil_show_remarks !== undefined ? Boolean(saved.civil_show_remarks) : true,
     prices: saved?.prices && typeof saved.prices === 'object' ? saved.prices : {},
+    mergeSecurityColumns: Boolean(saved?.merge_security_columns),
+    showPlCode: Boolean(saved?.show_pl_code),
+    boltsConfig: saved?.bolts_config || null,
     canteenShowTotalRow: Boolean(saved?.canteen_show_total_row),
     canteenShowApplicantNamesInHeader: Boolean(saved?.canteen_show_applicant_names_in_header),
     canteen: saved?.canteen || (sheetType === 'canteen_services' ? {
@@ -507,6 +525,9 @@ exports.saveOpeningSheet = async (req, res, next) => {
       civilShowDuplicate,
       civilShowRemarks,
       prices,
+      mergeSecurityColumns,
+      showPlCode,
+      boltsConfig,
       canteenShowTotalRow,
       canteenShowApplicantNamesInHeader,
       canteen
@@ -514,9 +535,11 @@ exports.saveOpeningSheet = async (req, res, next) => {
 
     // 1. Sheet Type validation
     const allowedTypes = openingConfig.ALL_SHEET_TYPES || Object.keys(openingConfig.TEMPLATES);
-    const validSheetType = allowedTypes.includes(sheetType)
-      ? sheetType
-      : 'building_rental';
+    const normalizedInputType = sheetType ? openingConfig.normalizeSheetType(sheetType) : '';
+    if (normalizedInputType && !allowedTypes.includes(normalizedInputType)) {
+      return res.status(400).json({ message: `Unknown sheet type: ${sheetType}` });
+    }
+    const validSheetType = normalizedInputType || 'building_rental';
 
     const tplConfig = openingConfig.TEMPLATES[validSheetType] || openingConfig.TEMPLATES.building_rental;
 
@@ -535,7 +558,7 @@ exports.saveOpeningSheet = async (req, res, next) => {
       parsedRowCount = Math.max(minRows, Math.min(maxRows, bidders.length));
     }
     if (isNaN(parsedRowCount) || parsedRowCount < minRows || parsedRowCount > maxRows) {
-      const unit = ['security_services', 'janitorial_services', 'canteen_services', 'materials_supply', 'bolts_nuts', 'lot_wise_bids'].includes(validSheetType) ? 'blocks' : 'rows';
+      const unit = ['security_services', 'janitorial_services', 'canteen_services', 'material_1', 'material_2', 'materials_supply', 'bolts_nuts', 'lot_wise_bids'].includes(validSheetType) ? 'blocks' : 'rows';
       return res.status(400).json({
         message: `Number of bidder ${unit} must be between ${minRows} and ${maxRows}.`
       });
@@ -596,6 +619,7 @@ exports.saveOpeningSheet = async (req, res, next) => {
     let cleanedItems = [];
     if (Array.isArray(items) && items.length > 0) {
       cleanedItems = items.map(it => ({
+        ...(it?.plCode ? { plCode: String(it.plCode).trim() } : {}),
         description: String(it?.description || '').trim(),
         qty: String(it?.qty || '').trim(),
         unit: String(it?.unit || 'Nos').trim()
@@ -728,6 +752,9 @@ exports.saveOpeningSheet = async (req, res, next) => {
       ...(civilShowDuplicate !== undefined ? { civil_show_duplicate: Boolean(civilShowDuplicate) } : {}),
       ...(civilShowRemarks !== undefined ? { civil_show_remarks: Boolean(civilShowRemarks) } : {}),
       ...(prices !== undefined && prices && typeof prices === 'object' ? { prices } : {}),
+      ...(mergeSecurityColumns !== undefined ? { merge_security_columns: Boolean(mergeSecurityColumns) } : {}),
+      ...(showPlCode !== undefined ? { show_pl_code: Boolean(showPlCode) } : {}),
+      ...(boltsConfig !== undefined && boltsConfig && typeof boltsConfig === 'object' ? { bolts_config: boltsConfig } : {}),
       ...(canteenShowTotalRow !== undefined ? { canteen_show_total_row: Boolean(canteenShowTotalRow) } : {}),
       ...(canteenShowApplicantNamesInHeader !== undefined ? { canteen_show_applicant_names_in_header: Boolean(canteenShowApplicantNamesInHeader) } : {}),
       ...(canteen !== undefined && canteen && typeof canteen === 'object' ? { canteen } : {}),
@@ -792,8 +819,11 @@ exports.saveOpeningSheet = async (req, res, next) => {
  * Prepares merged data for opening sheet from DB or overrides from client request body
  */
 function buildOpeningSheetDataFromInput(baseData, input = {}) {
-  const tplConfig = openingConfig.TEMPLATES[input.sheetType || baseData.sheetType] || openingConfig.TEMPLATES.building_rental;
-  const sheetType = input.sheetType || baseData.sheetType;
+  const normalizedType = input.sheetType
+    ? openingConfig.normalizeSheetType(input.sheetType)
+    : openingConfig.normalizeSheetType(baseData.sheetType);
+  const tplConfig = openingConfig.TEMPLATES[normalizedType] || openingConfig.TEMPLATES.building_rental;
+  const sheetType = normalizedType || baseData.sheetType;
 
   const validOpeningDate = input.openingDate !== undefined ? (input.openingDate ? new Date(input.openingDate) : null) : baseData.openingDate;
 
@@ -835,6 +865,7 @@ function buildOpeningSheetDataFromInput(baseData, input = {}) {
     bidders: Array.isArray(input.bidders) ? input.bidders : baseData.bidders,
     items: Array.isArray(input.items) && input.items.length > 0
       ? input.items.map(it => ({
+          ...(it?.plCode ? { plCode: String(it.plCode).trim(), plCodeDisplay: formatPlCodeDisplay(it.plCode) } : {}),
           description: String(it.description || '').trim(),
           qty: String(it.qty || '').trim(),
           unit: String(it.unit || 'Nos').trim()
@@ -872,7 +903,8 @@ function buildOpeningSheetDataFromInput(baseData, input = {}) {
     civilShowVat: input.civilShowVat !== undefined ? Boolean(input.civilShowVat) : (baseData.civilShowVat !== undefined ? baseData.civilShowVat : true),
 
     mergeSecurityColumns: input.mergeSecurityColumns !== undefined ? Boolean(input.mergeSecurityColumns) : Boolean(baseData.mergeSecurityColumns),
-    mergeSecurityColumns: input.mergeSecurityColumns !== undefined ? Boolean(input.mergeSecurityColumns) : Boolean(baseData.mergeSecurityColumns),
+    showPlCode: input.showPlCode !== undefined ? Boolean(input.showPlCode) : Boolean(baseData.showPlCode),
+    boltsConfig: input.boltsConfig !== undefined && input.boltsConfig && typeof input.boltsConfig === 'object' ? input.boltsConfig : (baseData.boltsConfig || null),
     canteenShowApplicantNamesInHeader: input.canteenShowApplicantNamesInHeader !== undefined ? Boolean(input.canteenShowApplicantNamesInHeader) : Boolean(baseData.canteenShowApplicantNamesInHeader),
     canteenShowTotalRow: input.canteenShowTotalRow !== undefined ? Boolean(input.canteenShowTotalRow) : Boolean(baseData.canteenShowTotalRow),
     prices: input.prices !== undefined && input.prices && typeof input.prices === 'object' ? input.prices : (baseData.prices || {}),
@@ -905,6 +937,7 @@ exports.downloadOpeningSheet = async (req, res, next) => {
     // Merge incoming query/body sheetType & overrides so download strictly matches currently selected template & form state
     const inputOverrides = { ...(req.query || {}), ...(req.body || {}) };
     if (inputOverrides.sheetType) {
+      inputOverrides.sheetType = openingConfig.normalizeSheetType(inputOverrides.sheetType);
       const allowedSheetTypes = openingConfig.ALL_SHEET_TYPES || Object.keys(openingConfig.TEMPLATES);
       if (!allowedSheetTypes.includes(inputOverrides.sheetType)) {
         return res.status(400).json({ message: `Unknown sheet type: ${inputOverrides.sheetType}` });
@@ -976,6 +1009,7 @@ exports.exportAndSaveOpeningSheet = async (req, res, next) => {
 
     const inputOverrides = { ...(req.query || {}), ...(req.body || {}) };
     if (inputOverrides.sheetType) {
+      inputOverrides.sheetType = openingConfig.normalizeSheetType(inputOverrides.sheetType);
       const allowedSheetTypes = openingConfig.ALL_SHEET_TYPES || Object.keys(openingConfig.TEMPLATES);
       if (!allowedSheetTypes.includes(inputOverrides.sheetType)) {
         return res.status(400).json({ message: `Unknown sheet type: ${inputOverrides.sheetType}` });

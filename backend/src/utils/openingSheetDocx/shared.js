@@ -8,7 +8,8 @@ const {
   AlignmentType,
   UnderlineType,
   BorderStyle,
-  PageOrientation
+  PageOrientation,
+  VerticalAlign
 } = require('docx');
 const { formatDotDate, formatTenderNumberForSheet } = require('../openingSheetPdfGenerator');
 const { formatOpeningDateTime, resolveOpeningDateTimeParts } = require('../../config/openingSheetConfig');
@@ -95,6 +96,10 @@ function textCell(text, opts = {}) {
     children: [paragraph]
   };
 
+  if (opts.verticalAlign) {
+    cellConfig.verticalAlign = opts.verticalAlign;
+  }
+
   if (opts.width) {
     cellConfig.width = { size: opts.width, type: opts.widthType || WidthType.DXA };
   }
@@ -163,8 +168,10 @@ function buildTopBlock(data, opts = {}) {
   });
 }
 
-function buildOfficialsAndReceipt(data) {
+function buildOfficialsAndReceipt(data, opts = {}) {
   const fontName = 'Times New Roman';
+  const designationHeader = opts.designationHeader || 'DESIGNATION';
+  const receiptAlignment = opts.receiptRightAlign ? AlignmentType.RIGHT : undefined;
   const committee = Array.isArray(data.committee) && data.committee.length > 0
     ? data.committee
     : [
@@ -181,7 +188,7 @@ function buildOfficialsAndReceipt(data) {
       children: [
         textCell('', { width: 500, borders: noneBorders, spacing: officialSpacing }),
         textCell('NAME', { width: 3600, borders: noneBorders, bold: true, size: 18, font: fontName, alignment: AlignmentType.LEFT, margins: nameMargins, spacing: officialSpacing, keepNext: true }),
-        textCell('DESIGNATION', { width: 2400, borders: noneBorders, bold: true, size: 18, font: fontName, spacing: officialSpacing, keepNext: true }),
+        textCell(designationHeader, { width: 2400, borders: noneBorders, bold: true, size: 18, font: fontName, spacing: officialSpacing, keepNext: true }),
         textCell('SIGNATURE', { width: 2700, borders: noneBorders, bold: true, size: 18, font: fontName, spacing: officialSpacing, keepNext: true })
       ]
     })
@@ -232,21 +239,25 @@ function buildOfficialsAndReceipt(data) {
         borders: noneBorders,
         children: [
           new Paragraph({
+            alignment: receiptAlignment,
             keepNext: true,
             spacing: { before: 20, after: 20 },
-            children: [new TextRun({ text: 'Received ................originals & duplicates of the above tender.', bold: true, font: fontName, size: 18 })]
+            children: [new TextRun({ text: opts.receiptText || 'Received ................originals & duplicates of the above tender.', bold: true, font: fontName, size: 18 })]
           }),
           new Paragraph({
+            alignment: receiptAlignment,
             keepNext: true,
             spacing: { before: 20, after: 20 },
             children: [new TextRun({ text: 'Name        :..............................', bold: true, font: fontName, size: 18 })]
           }),
           new Paragraph({
+            alignment: receiptAlignment,
             keepNext: true,
             spacing: { before: 20, after: 20 },
             children: [new TextRun({ text: 'Designation :..............................', bold: true, font: fontName, size: 18 })]
           }),
           new Paragraph({
+            alignment: receiptAlignment,
             spacing: { before: 20, after: 20 },
             children: [new TextRun({ text: 'Signature   :..............................', bold: true, font: fontName, size: 18 })]
           })

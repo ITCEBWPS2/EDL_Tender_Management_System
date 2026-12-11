@@ -275,11 +275,22 @@ export function ViewRecordPage() {
                   description={record.description}
                   schedule={normalizeTimeScheduleInput(record.timeSchedule, {
                     bidStartDate: record.bidStartDate,
+                    paperNoticeDate: (record as any).paperNoticeDate || (record as any).paper_notice_date,
                     bidOpenDate: record.bidOpenDate,
-                    fileSentToTecDate: record.fileSentToTecDate
+                    bidClosingDate: record.bidClosingDate,
+                    fileSentToTecDate: record.fileSentToTecDate,
+                    bidValidityFrom: record.bidValidityFrom,
+                    bidValidityTo: record.bidValidityTo,
+                    bidSecurityValidityFrom: record.bidSecurityValidityFrom,
+                    bidSecurityValidityTo: record.bidSecurityValidityTo
                   })}
                   onChange={() => {}}
                   readOnly={true}
+                  isLegacyCompletedRecord={Boolean(
+                    record.workflowStage &&
+                    record.workflowStage !== 'clerk1_pending' &&
+                    !(record.timeSchedule?.schemaVersion === 2 || (Array.isArray(record.timeSchedule?.activities) && record.timeSchedule.activities.length > 0))
+                  )}
                 />
               </div>
             </div>

@@ -1,5 +1,5 @@
 import React, { useRef, useLayoutEffect } from 'react';
-import { formatAmount, parseRawAmount, toStoredRawAmount } from '../../utils/amountFormat';
+import { formatAmount, parseRawAmount, toStoredRawAmount, normalizeStoredNumericOnBlur } from '../../utils/amountFormat';
 
 export interface AmountInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> {
   value: string;
@@ -8,6 +8,8 @@ export interface AmountInputProps extends Omit<React.InputHTMLAttributes<HTMLInp
   defaultSuffix?: string;
   /** Optional prefix preserved on stored value when non-empty (e.g. "Rs.") */
   defaultPrefix?: string;
+  /** Normalize stored number to 2 decimal places (".00") on blur */
+  formatDecimalsOnBlur?: boolean;
 }
 
 function countSigChars(str: string, upToIndex: number): number {
@@ -45,8 +47,10 @@ export const AmountInput: React.FC<AmountInputProps> = ({
   onValueChange,
   defaultSuffix,
   defaultPrefix,
+  formatDecimalsOnBlur = false,
   onKeyDown,
   onPaste,
+  onBlur,
   inputMode = 'decimal',
   ...rest
 }) => {
@@ -163,6 +167,16 @@ export const AmountInput: React.FC<AmountInputProps> = ({
     }
   };
 
+  const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+    if (formatDecimalsOnBlur) {
+      const normalized = normalizeStoredNumericOnBlur(value);
+      if (normalized !== value) {
+        onValueChange(normalized);
+      }
+    }
+    if (onBlur) onBlur(e);
+  };
+
   return (
     <input
       ref={inputRef}
@@ -172,6 +186,7 @@ export const AmountInput: React.FC<AmountInputProps> = ({
       onChange={handleChange}
       onKeyDown={handleKeyDown}
       onPaste={handlePaste}
+      onBlur={handleBlur}
       {...rest}
     />
   );

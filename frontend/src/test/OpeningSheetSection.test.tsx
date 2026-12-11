@@ -33,7 +33,9 @@ describe('OpeningSheetSection & exact category mapping', () => {
     expect(getTemplateKeyForCategoryName('Materials - Poles')).toBe('poles_supply');
     expect(getTemplateKeyForCategoryName('Materials - Circuit Breakers')).toBe('circuit_breakers');
     expect(getTemplateKeyForCategoryName('Materials - Bolts & Nuts')).toBe('bolts_nuts');
-    expect(getTemplateKeyForCategoryName('Material Supplies')).toBe('materials_supply');
+    expect(getTemplateKeyForCategoryName('Material Supplies')).toBe('material_1');
+    expect(getTemplateKeyForCategoryName('Material 1')).toBe('material_1');
+    expect(getTemplateKeyForCategoryName('Material 2')).toBe('bolts_nuts');
     expect(getTemplateKeyForCategoryName('IT Equipment')).toBe('it_related_items');
     expect(getTemplateKeyForCategoryName('Unserviceable Items')).toBe('lot_wise_bids');
     expect(getTemplateKeyForCategoryName('Other')).toBeNull();
@@ -41,11 +43,13 @@ describe('OpeningSheetSection & exact category mapping', () => {
     // Reverse lookup for legacy tenders stored with template keys or aliases
     expect(findCategoryIdForTemplateKey('circuit_breakers', CATEGORIES)).toBe('cat-3');
     expect(findCategoryIdForTemplateKey('civil', CATEGORIES)).toBe('cat-6');
-    expect(findCategoryIdForTemplateKey('material_supply', CATEGORIES)).toBe('cat-7');
+    expect(findCategoryIdForTemplateKey('material_supply', CATEGORIES)).toBe('material_1');
+    expect(findCategoryIdForTemplateKey('materials_supply', CATEGORIES)).toBe('material_1');
+    expect(findCategoryIdForTemplateKey('material_2', CATEGORIES)).toBe('cat-2');
     expect(findCategoryIdForTemplateKey('unserviceable_items', CATEGORIES)).toBe('cat-13');
   });
 
-  it('lists exact category names in Opening Sheet Type dropdown and shows Auto-selected hint', () => {
+  it('replaces Material Supplies with Material 1 and Material 2 in Section 2 dropdown and shows Auto-selected hint', () => {
     const onChange = vi.fn();
     render(
       <OpeningSheetSection
@@ -61,17 +65,17 @@ describe('OpeningSheetSection & exact category mapping', () => {
 
     const select = screen.getByLabelText('Opening Sheet Type') as HTMLSelectElement;
     const optionLabels = Array.from(select.options).map((o) => o.text);
-    expect(optionLabels).toEqual([
-      'Select Opening Sheet Type',
-      ...CATEGORIES.map((c) => c.name),
-    ]);
+    const expectedLabels = CATEGORIES.flatMap((c) =>
+      c.name === 'Material Supplies' ? ['Material 1', 'Material 2'] : [c.name]
+    );
+    expect(optionLabels).toEqual(['Select Opening Sheet Type', ...expectedLabels]);
     expect(select.value).toBe('cat-3');
     expect(screen.getByText('Auto-selected from category: Materials - Circuit Breakers')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open' })).not.toBeDisabled();
     expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled();
 
-    fireEvent.change(select, { target: { value: 'cat-10' } });
-    expect(onChange).toHaveBeenCalledWith('cat-10');
+    fireEvent.change(select, { target: { value: 'material_2' } });
+    expect(onChange).toHaveBeenCalledWith('material_2');
   });
 
   it('disables Open and Import and shows unmapped hint for Other', () => {

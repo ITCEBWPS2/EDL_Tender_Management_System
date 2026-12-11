@@ -12,8 +12,12 @@ const SLUG_TO_SHEET_TYPE = {
   'vehicle-hiring': 'vehicle_hiring',
   'security-services': 'security_services',
   'janitorial-services': 'janitorial_services',
-  'material-supply': 'materials_supply',
-  'materials-supply': 'materials_supply',
+  'material-1': 'material_1',
+  'material_1': 'material_1',
+  'material-2': 'material_2',
+  'material_2': 'material_2',
+  'material-supply': 'material_1',
+  'materials-supply': 'material_1',
   'poles-supply': 'poles_supply',
   'unserviceable-items': 'lot_wise_bids',
   'lot-wise-bids': 'lot_wise_bids',
@@ -21,7 +25,7 @@ const SLUG_TO_SHEET_TYPE = {
   'vehicle_hiring': 'vehicle_hiring',
   'security_services': 'security_services',
   'janitorial_services': 'janitorial_services',
-  'materials_supply': 'materials_supply',
+  'materials_supply': 'material_1',
   'poles_supply': 'poles_supply',
   'lot_wise_bids': 'lot_wise_bids'
 };
@@ -88,7 +92,7 @@ const TEMPLATE_COLUMNS = {
     { key: 'noOfPages', label: 'No of Pages', type: 'number', required: false, example: '18' },
     { key: 'remarks', label: 'Remarks', type: 'text', required: false, maxLen: 500, example: 'All locations covered' }
   ],
-  materials_supply: [
+  material_1: [
     { key: 'offerNo', label: 'Offer No', type: 'number', required: false, example: '1' },
     { key: 'nameAndAddress', label: 'Name & Address of the Bidder', type: 'text', required: true, maxLen: 500, example: 'ElectroTech Supplies, Colombo 10' },
     { key: 'itemDescription', label: 'Item Description', type: 'text', required: false, example: 'Wearable Medium Voltage Detectors' },
@@ -102,6 +106,21 @@ const TEMPLATE_COLUMNS = {
     { key: 'bondNo', label: 'Bond No', type: 'text', required: false, example: 'HNB/BG/44' },
     { key: 'bidBondExpieredOn', label: 'Bid Bond Expired On', type: 'date', required: false, example: '2026-12-31' },
     { key: 'remarks', label: 'Remarks', type: 'text', required: false, maxLen: 500, example: 'Delivery within 14 days' }
+  ],
+  material_2: [
+    { key: 'offerNo', label: 'Offer No', type: 'number', required: false, example: '1' },
+    { key: 'nameAndAddress', label: 'Name & Address of the Bidder', type: 'text', required: true, maxLen: 500, example: 'Lanka Electrical Distributors, Colombo 03' },
+    { key: 'itemDescription', label: 'Item Description', type: 'text', required: false, example: 'Material 2 Supply Item' },
+    { key: 'qty', label: 'Qty', type: 'number', required: false, example: '10' },
+    { key: 'unitPriceWithoutVat', label: 'Unit Price Without VAT Rs.', type: 'currency', required: false, example: '32000.00' },
+    { key: 'totalPriceWithoutVat', label: 'Total Price Without VAT Rs.', type: 'currency', required: false, example: '320000.00' },
+    { key: 'totalVat', label: 'Total VAT Rs.', type: 'currency', required: false, example: '57600.00' },
+    { key: 'totalPriceWithVat', label: 'Total Price With VAT Rs.', type: 'currency', required: false, example: '377600.00' },
+    { key: 'bankPiv', label: 'Bank / PIV', type: 'text', required: false, example: 'BOC' },
+    { key: 'branch', label: 'Branch', type: 'text', required: false, example: 'Horana' },
+    { key: 'bondNo', label: 'Bond No', type: 'text', required: false, example: 'BOC/BG/88' },
+    { key: 'bidBondExpieredOn', label: 'Bid Bond Expired On', type: 'date', required: false, example: '2026-12-31' },
+    { key: 'remarks', label: 'Remarks', type: 'text', required: false, maxLen: 500, example: 'Material 2 supply schedule' }
   ],
   lot_wise_bids: [
     { key: 'offerNo', label: 'Offer No', type: 'number', required: false, example: '1' },
@@ -134,6 +153,7 @@ const TEMPLATE_COLUMNS = {
     { key: 'remarks', label: 'Remarks', type: 'text', required: false, maxLen: 500, example: 'SLS certified' }
   ]
 };
+TEMPLATE_COLUMNS.materials_supply = TEMPLATE_COLUMNS.material_1;
 
 function sanitizeCellText(val, maxLen = 200) {
   if (val === undefined || val === null) return '';
@@ -406,7 +426,7 @@ exports.confirmImport = async (req, res, next) => {
     }
 
     // Group multi-row layouts by Offer No when applicable
-    const multiRowTypes = ['security_services', 'janitorial_services', 'materials_supply', 'lot_wise_bids'];
+    const multiRowTypes = ['security_services', 'janitorial_services', 'material_1', 'material_2', 'materials_supply', 'lot_wise_bids'];
     const groupedMap = new Map();
 
     validRows.forEach((r, idx) => {
@@ -453,7 +473,7 @@ exports.confirmImport = async (req, res, next) => {
         if (sheetType === 'lot_wise_bids') {
           existing.lots = existing.lots || [{ lotNo: existing.lotNo, priceExclVat: existing.priceExclVat, priceInclVat: existing.priceInclVat }];
           existing.lots.push({ lotNo: v.lotNo, priceExclVat: v.priceExclVat, priceInclVat: v.priceInclVat });
-        } else if (sheetType === 'materials_supply') {
+        } else if (sheetType === 'material_1' || sheetType === 'material_2' || sheetType === 'materials_supply') {
           existing.items = existing.items || [{ itemDescription: existing.itemDescription, qty: existing.qty, unitPriceWithoutVat: existing.unitPriceWithoutVat }];
           existing.items.push({ itemDescription: v.itemDescription, qty: v.qty, unitPriceWithoutVat: v.unitPriceWithoutVat });
         }

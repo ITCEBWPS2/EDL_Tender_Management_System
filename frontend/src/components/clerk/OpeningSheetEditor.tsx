@@ -2,6 +2,17 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { SecuritySheetConfig, createDefaultSecuritySheetConfig, SRI_LANKAN_BANKS } from '../../config/securitySheetConfig';
 import { SecurityTableDesigner } from './SecurityTableDesigner';
 import { SecuritySheetPreview } from './SecuritySheetPreview';
+import {
+  BoltsConfig,
+  BoltsColumnDef,
+  DEFAULT_BOLTS_NUTS_ITEMS,
+  DEFAULT_BOLTS_COLUMNS,
+  createDefaultBoltsConfig,
+  normalizeBoltsColumnWidths,
+  formatBoltsQuantity,
+  computeBoltsRowFinancials
+} from '../../config/boltsNutsConfig';
+import { formatPlCodeDisplay } from '../../config/plCodeRule';
 import { OpeningDateTimeValue } from './OpeningDateTimeValue';
 import { FieldHighlightProvider, useFieldHighlight } from '../../context/FieldHighlightContext';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
@@ -47,7 +58,7 @@ import { YesNoSelect } from '../common/YesNoSelect';
 import { BankPivInput } from '../common/BankPivInput';
 import { BondTypeSelect } from '../common/BondTypeSelect';
 import { BidderSelect, BidderSelectionValue } from '../common/BidderSelect';
-import { formatAmount } from '../../utils/amountFormat';
+import { formatAmount, formatMoneyFixed2, resolveSecurityMergedTotal } from '../../utils/amountFormat';
 import { normalizeDuplicateValue } from '../../utils/duplicateValue';
 import { BidSecurityValue, formatBidSecurityText, formatBondTypeDisplay, resolveBidSecurityValue } from '../../utils/bidSecurity';
 import {
@@ -98,81 +109,11 @@ interface LocationRow {
 }
 
 interface ItemRow {
+  plCode?: string;
+  plCodeDisplay?: string;
   description: string;
   qty: string;
   unit: string;
-}
-
-const DEFAULT_BOLTS_NUTS_ITEMS: ItemRow[] = [
-  { description: 'Washer G.I. 16mm', qty: '13,000', unit: 'Nos' },
-  { description: 'Bolts & Nuts G.I. 120x16mm', qty: '20,000', unit: 'Nos' },
-  { description: 'Bolts & Nuts G.I. 250x16mm', qty: '3,000', unit: 'Nos' },
-  { description: 'Bolts & Nuts G.I. 300x16mm', qty: '1,750', unit: 'Nos' }
-];
-
-const BOLTS_NUTS_COL_PCT = [3.5, 15.0, 15.0, 6.5, 6.5, 7.5, 7.5, 7.5, 7.5, 4.5, 4.5, 4.5, 4.5, 5.5];
-
-function parseBoltsNumeric(val: any): number | null {
-  if (val === null || val === undefined || val === '') return null;
-  const cleaned = String(val).replace(/,/g, '').replace(/[^\d.-]/g, '').trim();
-  if (!cleaned || cleaned === '-' || cleaned === '.') return null;
-  const num = Number(cleaned);
-  return Number.isFinite(num) ? num : null;
-}
-
-function formatBoltsMoney(val: any): string {
-  if (val === null || val === undefined || val === '') return '';
-  if (typeof val === 'number') {
-    if (!Number.isFinite(val)) return '';
-    return val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }
-  const str = String(val).trim();
-  if (!str) return '';
-  const num = parseBoltsNumeric(str);
-  if (num === null) return str;
-  return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function computeBoltsRowFinancials(item: Partial<ItemRow>, itemVal: any) {
-  const iv = itemVal || {};
-  const qtyNum = parseBoltsNumeric(item?.qty);
-  const unitExclRaw = iv.unitPriceExcl ?? iv.unitPrice ?? '';
-  const unitExclNum = parseBoltsNumeric(unitExclRaw);
-
-  const rawTotalExcl = iv.totalExcl;
-  let totalExclNum = parseBoltsNumeric(rawTotalExcl);
-  let totalExcl =
-    rawTotalExcl !== undefined && rawTotalExcl !== null && String(rawTotalExcl).trim() !== ''
-      ? formatBoltsMoney(rawTotalExcl)
-      : '';
-  if (!totalExcl && qtyNum !== null && unitExclNum !== null) {
-    totalExclNum = qtyNum * unitExclNum;
-    totalExcl = formatBoltsMoney(totalExclNum);
-  }
-
-  const rawTotalVat = iv.totalVat ?? iv.vatAmount;
-  const totalVatNum = parseBoltsNumeric(rawTotalVat);
-  const totalVat =
-    rawTotalVat !== undefined && rawTotalVat !== null && String(rawTotalVat).trim() !== ''
-      ? formatBoltsMoney(rawTotalVat)
-      : '';
-
-  const rawTotalIncl = iv.totalIncl;
-  let totalIncl =
-    rawTotalIncl !== undefined && rawTotalIncl !== null && String(rawTotalIncl).trim() !== ''
-      ? formatBoltsMoney(rawTotalIncl)
-      : '';
-  if (!totalIncl && (totalExclNum !== null || totalVatNum !== null)) {
-    totalIncl = formatBoltsMoney((totalExclNum || 0) + (totalVatNum || 0));
-  }
-
-  return {
-    makeModel: iv.makeModel ? String(iv.makeModel) : '',
-    unitPriceExcl: formatBoltsMoney(unitExclRaw),
-    totalExcl,
-    totalVat,
-    totalIncl
-  };
 }
 
 interface OpeningSheetData {
@@ -186,6 +127,8 @@ interface OpeningSheetData {
     | 'security_services'
     | 'janitorial_services'
     | 'canteen_services'
+    | 'material_1'
+    | 'material_2'
     | 'materials_supply'
     | 'circuit_breakers'
     | 'bolts_nuts'
@@ -195,6 +138,8 @@ interface OpeningSheetData {
     | 'civil_boq_numbered'
     | 'civil_boq_named';
   mergeSecurityColumns?: boolean;
+  showPlCode?: boolean;
+  boltsConfig?: BoltsConfig | null;
   canteenShowApplicantNamesInHeader?: boolean;
   canteenShowTotalRow?: boolean;
   prices?: CanteenPricesMap;
@@ -361,6 +306,8 @@ function OpeningSheetEditorInner({
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isExportingDocx, setIsExportingDocx] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [unknownTemplateError, setUnknownTemplateError] = useState<string | null>(null);
+  const [isBoltsDesignerOpen, setIsBoltsDesignerOpen] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState<OpeningSheetData | null>(null);
@@ -514,10 +461,17 @@ function OpeningSheetEditorInner({
         setSecurityConfig((data as any).security_config);
       }
 
-      // Normalize legacy aliases (e.g. civil / civil_boq_named -> civil_boq_numbered)
+      // Normalize legacy aliases (e.g. civil -> civil_boq_numbered, material_2 -> bolts_nuts)
       if (data.sheetType && SHEET_SLUG_TO_TYPE_KEY[data.sheetType]) {
         data.sheetType = SHEET_SLUG_TO_TYPE_KEY[data.sheetType] as any;
       }
+      if ((data.sheetType as string) === 'material_2') {
+        data.sheetType = 'bolts_nuts';
+      }
+      if (!data.boltsConfig || !Array.isArray(data.boltsConfig.columns) || data.boltsConfig.columns.length === 0) {
+        data.boltsConfig = createDefaultBoltsConfig();
+      }
+      data.showPlCode = Boolean(data.showPlCode);
 
       // If a template is specified in URL query, normalize and switch to it
       const targetTemplate = templateParam
@@ -590,6 +544,9 @@ function OpeningSheetEditorInner({
         descriptionRowB: data.descriptionRowB || '',
         canteenShowApplicantNamesInHeader: Boolean(data.canteenShowApplicantNamesInHeader),
         canteenShowTotalRow: Boolean(data.canteenShowTotalRow),
+        showPlCode: Boolean(data.showPlCode),
+        mergeSecurityColumns: Boolean(data.mergeSecurityColumns),
+        boltsConfig: data.boltsConfig || null,
         prices: data.prices || {},
         bidders: data.bidders || []
       }));
@@ -611,21 +568,35 @@ function OpeningSheetEditorInner({
 
   // Apply template query parameter if provided (and redirect legacy aliases)
   useEffect(() => {
-    if (!templateParam) return;
+    if (!templateParam) {
+      setUnknownTemplateError(null);
+      return;
+    }
     if (templateParam === 'civil_boq_named' || templateParam === 'civil-named' || templateParam === 'civil') {
       const next = new URLSearchParams(searchParams);
       next.set('template', 'civil_boq_numbered');
       setSearchParams(next, { replace: true });
       return;
     }
-    if (!formData) return;
+    if (templateParam === 'materials_supply' || templateParam === 'material-supply' || templateParam === 'materials-supply' || templateParam === 'material_supply') {
+      const next = new URLSearchParams(searchParams);
+      next.set('template', 'material_1');
+      setSearchParams(next, { replace: true });
+      return;
+    }
+    if (templateParam === 'material_2' || templateParam === 'material-2' || templateParam === 'bolts-nuts') {
+      const next = new URLSearchParams(searchParams);
+      next.set('template', 'bolts_nuts');
+      setSearchParams(next, { replace: true });
+      return;
+    }
     const resolvedType = (SHEET_SLUG_TO_TYPE_KEY[templateParam] || templateParam) as any;
     const validTypes = [
       'building_rental',
       'vehicle_hiring',
       'security_services',
       'janitorial_services',
-      'materials_supply',
+      'material_1',
       'lot_wise_bids',
       'poles_supply',
       'civil_boq_numbered',
@@ -635,18 +606,26 @@ function OpeningSheetEditorInner({
       'bolts_nuts',
       'it_related_items'
     ];
-    if (validTypes.includes(resolvedType) && formData.sheetType !== resolvedType) {
+    if (!validTypes.includes(resolvedType)) {
+      setUnknownTemplateError(`Unknown opening sheet template "${templateParam}".`);
+      return;
+    }
+    setUnknownTemplateError(null);
+    if (!formData) return;
+    if (formData.sheetType !== resolvedType) {
       handleSheetTypeChange(resolvedType);
     }
   }, [templateParam, formData?.tenderId]);
 
   // Template switch handler
   const handleSheetTypeChange = (
-    newType:
+    rawNewType:
       | 'building_rental'
       | 'vehicle_hiring'
       | 'security_services'
       | 'janitorial_services'
+      | 'material_1'
+      | 'material_2'
       | 'materials_supply'
       | 'lot_wise_bids'
       | 'poles_supply'
@@ -658,6 +637,12 @@ function OpeningSheetEditorInner({
       | 'it_related_items'
   ) => {
     if (!formData) return;
+    const newType =
+      rawNewType === 'materials_supply'
+        ? 'material_1'
+        : rawNewType === 'material_2'
+        ? 'bolts_nuts'
+        : rawNewType;
     if (formData.sheetType === newType) return;
 
     const hasBidderData = Array.isArray(formData.bidders) && formData.bidders.some(b =>
@@ -727,7 +712,7 @@ function OpeningSheetEditorInner({
           lotCount: prev.lotCount || 6,
           committee: lotWiseCommittee
         };
-      } else if (newType === 'materials_supply') {
+      } else if (newType === 'material_1') {
         const materialsCommittee = (prev.committee && prev.committee.length > 0)
           ? prev.committee
           : [
@@ -735,14 +720,14 @@ function OpeningSheetEditorInner({
             { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
             { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
           ];
-        const defaultItems = (prev.items && prev.items.length > 0)
+        const defaultItems = (prev.items && prev.items.length > 0 && prev.sheetType === 'material_1')
           ? prev.items
           : [
             { description: 'Wearable Medium Voltage Detectors', qty: '15', unit: 'Nos' }
           ];
         return {
           ...prev,
-          sheetType: 'materials_supply',
+          sheetType: 'material_1',
           bidSecurityAmount: '20,000/-',
           footerText: prev.footerText || 'WPSII',
           items: defaultItems,
@@ -860,11 +845,12 @@ function OpeningSheetEditorInner({
           prev.items &&
           prev.items.length === 1 &&
           (/Wearable Medium Voltage/i.test(prev.items[0]?.description || '') ||
-            /Moulded Case Circuit Breakers/i.test(prev.items[0]?.description || ''));
+            /Moulded Case Circuit Breakers/i.test(prev.items[0]?.description || '') ||
+            /Material 2 Supply Item/i.test(prev.items[0]?.description || ''));
         const defaultItems =
           prev.items && prev.items.length > 0 && !hasOtherTemplateDefaultItem
             ? prev.items
-            : DEFAULT_BOLTS_NUTS_ITEMS.map((it) => ({ ...it }));
+            : DEFAULT_BOLTS_NUTS_ITEMS.map((it) => ({ ...it, unit: it.unit || 'Nos' }));
         return {
           ...prev,
           sheetType: 'bolts_nuts',
@@ -873,6 +859,9 @@ function OpeningSheetEditorInner({
           openingTime: prev.openingTime || '10.00am',
           footerText: prev.footerText || 'WPSII',
           items: defaultItems,
+          boltsConfig: prev.boltsConfig?.columns?.length ? prev.boltsConfig : createDefaultBoltsConfig(),
+          showPlCode: Boolean(prev.showPlCode),
+          mergeSecurityColumns: Boolean(prev.mergeSecurityColumns),
           sheetDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.sheetDescription,
           tenderDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.tenderDescription,
           defaultSheetDescription: tenderComposedDesc,
@@ -933,9 +922,9 @@ function OpeningSheetEditorInner({
             { name: 'Mrs.D.H.G.A.Ariyadasa', designation: 'AA (Exp.)', order: 2 },
             { name: 'Mrs.T.A.T.E.Preathilaka', designation: 'Pro. Clerk 1', order: 3 }
           ];
-        const defaultItems = (prev.items && prev.items.length > 0 && prev.sheetType === 'it_related_items')
+        const defaultItems = (prev.items && prev.items.length > 0)
           ? prev.items
-          : [{ description: 'Desktop Computer', qty: '4', unit: 'Nos' }];
+          : [{ description: '', qty: '', unit: 'Nos' }];
         return {
           ...prev,
           sheetType: 'it_related_items',
@@ -992,7 +981,7 @@ function OpeningSheetEditorInner({
     let maxAllowed = 12;
     if (formData?.sheetType === 'janitorial_services') maxAllowed = 6;
     else if (formData?.sheetType === 'security_services') maxAllowed = 8;
-    else if (formData?.sheetType === 'materials_supply') maxAllowed = 8;
+    else if (formData?.sheetType === 'material_1' || formData?.sheetType === 'material_2' || formData?.sheetType === 'materials_supply') maxAllowed = 8;
     else if (formData?.sheetType === 'lot_wise_bids') maxAllowed = 10;
     else if (formData?.sheetType === 'poles_supply') maxAllowed = 10;
     else if (formData?.sheetType === 'vehicle_hiring') maxAllowed = 10;
@@ -1027,7 +1016,7 @@ function OpeningSheetEditorInner({
       }
       return {
         ...prev,
-        items: [...current, { description: 'New Material Item', qty: '1', unit: 'Nos' }]
+        items: [...current, { description: 'New Material Item', qty: '', unit: 'Nos' }]
       };
     });
   };
@@ -1044,21 +1033,53 @@ function OpeningSheetEditorInner({
     });
   };
 
+  const handleMoveItem = (index: number, direction: -1 | 1) => {
+    setFormData(prev => {
+      if (!prev || !prev.items) return prev;
+      const target = index + direction;
+      if (target < 0 || target >= prev.items.length) return prev;
+      const updated = [...prev.items];
+      const [moved] = updated.splice(index, 1);
+      updated.splice(target, 0, moved);
+      return { ...prev, items: updated };
+    });
+  };
+
   const handleLoadTenderMaterials = async () => {
-    if (!id) return;
+    const recId = effectiveId;
+    if (!recId) return;
     try {
-      const res = await apiFetch(`/api/records/${id}/materials`);
+      const res = await apiFetch(`/api/records/${recId}/materials`);
       if (res.ok) {
         const matData = await res.json();
         const matList = Array.isArray(matData.data) ? matData.data : (Array.isArray(matData) ? matData : []);
         if (matList.length > 0) {
           const loaded = matList.map((m: any) => ({
+            plCode: m.plCode || '',
+            plCodeDisplay: m.plCode ? formatPlCodeDisplay(m.plCode) : '',
             description: m.description || '',
-            qty: String(m.quantity || '1'),
+            qty: m.quantity !== undefined && m.quantity !== null && String(m.quantity).trim() !== '' ? String(m.quantity) : '',
             unit: m.unit || 'Nos'
           }));
           setFormData(prev => prev ? { ...prev, items: loaded } : prev);
           showToast(`Loaded ${loaded.length} material item(s) from tender.`, 'success');
+          return;
+        }
+      }
+      const recRes = await apiFetch(`/api/records/${recId}`);
+      if (recRes.ok) {
+        const recJson = await recRes.json();
+        const rec = recJson?.data || recJson;
+        if (Array.isArray(rec?.items) && rec.items.length > 0) {
+          const loaded = rec.items.map((it: any) => ({
+            plCode: it.plCode || '',
+            plCodeDisplay: it.plCode ? formatPlCodeDisplay(it.plCode) : '',
+            description: it.description || '',
+            qty: it.quantity !== undefined && it.quantity !== null && String(it.quantity).trim() !== '' ? String(it.quantity) : '',
+            unit: it.unit || 'Nos'
+          }));
+          setFormData(prev => prev ? { ...prev, items: loaded } : prev);
+          showToast(`Loaded ${loaded.length} item(s) from tender record.`, 'success');
           return;
         }
       }
@@ -1262,18 +1283,18 @@ function OpeningSheetEditorInner({
       ];
     }
 
-    if (type === 'bolts_nuts') {
+    if (type === 'bolts_nuts' || type === 'material_2') {
       return [
         { key: 'bidderNameAddress', label: "Bidder's Name & Address", type: 'textarea' },
         { key: 'bankPiv', label: 'Bank/PIV', type: 'bank_piv' },
         { key: 'bondNo', label: 'Bond No', type: 'text' },
         { key: 'bidBondExpiredDate', label: 'Bid Bond Expired on', type: 'date' },
-        { key: 'noOfPages', label: 'No of Pages', type: 'number', inForm: false },
+        { key: 'noOfPages', label: 'No of Pages', type: 'number' },
         { key: 'remarks', label: 'Remarks', type: 'text' }
       ];
     }
 
-    if (type === 'materials_supply' || type === 'circuit_breakers') {
+    if (type === 'material_1' || type === 'materials_supply' || type === 'circuit_breakers') {
       return [
         { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
         { key: 'itemDescription', label: 'Item Description', type: 'text' },
@@ -1673,6 +1694,20 @@ function OpeningSheetEditorInner({
       const totalKey = `row_${rIdx}_total`;
       b[totalKey] = value;
       b.values[totalKey] = value;
+      if (rIdx === 1) {
+        b.totalRowB = value;
+        b.values.totalRowB = value;
+      } else if (rIdx === 3) {
+        b.totalRowD = value;
+        b.values.totalRowD = value;
+      }
+      const fieldKey =
+        rIdx === 1
+          ? `bidder-${index}-totalRowB`
+          : rIdx === 3
+            ? `bidder-${index}-totalRowD`
+            : `bidder-${index}-row_${rIdx}_total`;
+      triggerFlash(fieldKey);
       updated[index] = b;
       setFormData(prev => (prev ? { ...prev, bidders: updated } : prev));
       return;
@@ -1852,7 +1887,7 @@ function OpeningSheetEditorInner({
         ? 'Rs.815,000.00'
         : (formData.sheetType === 'janitorial_services'
           ? 'Rs.50,000.00'
-          : (formData.sheetType === 'materials_supply'
+          : (formData.sheetType === 'material_1' || formData.sheetType === 'material_2' || formData.sheetType === 'materials_supply'
             ? '20,000/-'
             : (formData.sheetType === 'lot_wise_bids'
               ? ''
@@ -1899,6 +1934,8 @@ function OpeningSheetEditorInner({
         civilShowDuplicate: formData.civilShowDuplicate,
         civilShowRemarks: formData.civilShowRemarks,
         mergeSecurityColumns: Boolean(formData.mergeSecurityColumns),
+        showPlCode: Boolean(formData.showPlCode),
+        boltsConfig: formData.boltsConfig || createDefaultBoltsConfig(),
         canteenShowApplicantNamesInHeader: Boolean(formData.canteenShowApplicantNamesInHeader),
         canteenShowTotalRow: Boolean(formData.canteenShowTotalRow),
         prices: formData.prices || {},
@@ -1962,6 +1999,9 @@ function OpeningSheetEditorInner({
           civilShowRemarks: resData.data.civilShowRemarks !== undefined ? resData.data.civilShowRemarks : true,
           canteenShowApplicantNamesInHeader: Boolean(resData.data.canteenShowApplicantNamesInHeader),
           canteenShowTotalRow: Boolean(resData.data.canteenShowTotalRow),
+          showPlCode: Boolean(resData.data.showPlCode),
+          mergeSecurityColumns: Boolean(resData.data.mergeSecurityColumns),
+          boltsConfig: resData.data.boltsConfig || createDefaultBoltsConfig(),
           prices: resData.data.prices || {},
           bidders: resData.data.bidders || []
         }));
@@ -2012,6 +2052,8 @@ function OpeningSheetEditorInner({
         civilShowRemarks: formData.civilShowRemarks,
         security_config: securityConfig,
         mergeSecurityColumns: Boolean(formData.mergeSecurityColumns),
+        showPlCode: Boolean(formData.showPlCode),
+        boltsConfig: formData.boltsConfig || createDefaultBoltsConfig(),
         canteenShowApplicantNamesInHeader: Boolean(formData.canteenShowApplicantNamesInHeader),
         canteenShowTotalRow: Boolean(formData.canteenShowTotalRow),
         prices: formData.prices || {},
@@ -2345,8 +2387,10 @@ function OpeningSheetEditorInner({
 
   const isPoles = formData.sheetType === 'poles_supply';
   const isLotWise = formData.sheetType === 'lot_wise_bids';
-  const isMaterials = formData.sheetType === 'materials_supply';
-  const isBoltsNuts = formData.sheetType === 'bolts_nuts';
+  const isMaterial1 = formData.sheetType === 'material_1' || formData.sheetType === 'materials_supply';
+  const isMaterial2 = false;
+  const isMaterials = isMaterial1;
+  const isBoltsNuts = formData.sheetType === 'bolts_nuts' || formData.sheetType === 'material_2';
   const isCircuitBreakers = formData.sheetType === 'circuit_breakers';
   const isCanteen = formData.sheetType === 'canteen_services';
   const isItEquipment = formData.sheetType === 'it_related_items';
@@ -2382,6 +2426,9 @@ function OpeningSheetEditorInner({
     civilShowRemarks: formData.civilShowRemarks !== undefined ? formData.civilShowRemarks : true,
     canteenShowApplicantNamesInHeader: Boolean(formData.canteenShowApplicantNamesInHeader),
     canteenShowTotalRow: Boolean(formData.canteenShowTotalRow),
+    showPlCode: Boolean(formData.showPlCode),
+    mergeSecurityColumns: Boolean(formData.mergeSecurityColumns),
+    boltsConfig: formData.boltsConfig || null,
     prices: formData.prices || {},
     bidders: formData.bidders || []
   });
@@ -2967,47 +3014,85 @@ function OpeningSheetEditorInner({
     if (isBoltsNuts) {
       const pageBidders = (formData.bidders || []).slice(pageIdx * 3, (pageIdx + 1) * 3);
       const displayCount = pageBidders.length;
+      const fallbackDesc =
+        (formData.tenderDetails?.description || formData.tenderDescription || formData.sheetDescription || 'Bolts & Nuts Item').trim();
       const itemsList =
-        formData.items && formData.items.length > 0 ? formData.items : DEFAULT_BOLTS_NUTS_ITEMS;
+        formData.items && formData.items.length > 0
+          ? formData.items
+          : [{ description: fallbackDesc, qty: '', unit: 'Nos' }];
       const itemsCount = itemsList.length;
       const totalBodyRows = Math.max(1, displayCount) * itemsCount;
       const bodyFontSize = totalBodyRows > 14 ? '9px' : totalBodyRows > 10 ? '10px' : '10.5px';
-      const mergeSecurity = Boolean(formData.mergeSecurityColumns);
+      const rawCols =
+        formData.boltsConfig?.columns && formData.boltsConfig.columns.length > 0
+          ? formData.boltsConfig.columns
+          : DEFAULT_BOLTS_COLUMNS;
+      const visibleCols = normalizeBoltsColumnWidths(rawCols);
+      const bidSecCols = visibleCols.filter((c) => c.group === 'bid_security');
+      const firstBidSecIdx = visibleCols.findIndex((c) => c.group === 'bid_security');
       const bidSecAmt = formatAmount(formData.bidSecurityAmount || 'Rs.95,000.00');
       const descVal =
         formData.sheetDescription && formData.sheetDescription.trim()
           ? formData.sheetDescription
-          : formData.tenderDescription || 'Supply and Delivery of Bolts & Nuts';
+          : formData.tenderDescription || 'Supply & Delivery of Bolts & Nuts';
       const openDateStr = formData.openingDateFormatted || formatDotDate(formData.openingDate);
       const openTimeStr = formData.openingTime ?? '';
+
+      const isColMerged = (col: BoltsColumnDef) => {
+        if (col.key === 'offer_no' || col.key === 'bidder_name_address') return true;
+        return col.mergeRows !== undefined ? Boolean(col.mergeRows) : Boolean(formData.mergeSecurityColumns);
+      };
+
+      const renderBidderNameLines = (rawName: string) => {
+        const trimmed = String(rawName || '').trim();
+        if (!trimmed) return null;
+        const lines = trimmed.split(/\r?\n/);
+        const firstLine = lines[0] || '';
+        const restLines = lines.slice(1).join('\n');
+        return (
+          <div className="text-left leading-[1.12]">
+            <div className="font-bold">{firstLine}</div>
+            {restLines && <div className="font-normal whitespace-pre-wrap">{restLines}</div>}
+          </div>
+        );
+      };
+
+      const renderItemDisplay = (item: ItemRow) => {
+        const desc = (item.description || '').trim();
+        const codeDisp = item.plCode ? (item.plCodeDisplay || formatPlCodeDisplay(item.plCode)) : (item.plCodeDisplay || '');
+        if (formData.showPlCode && codeDisp) {
+          return desc && !desc.startsWith(codeDisp) ? `${codeDisp} - ${desc}` : (desc || codeDisp);
+        }
+        return desc || codeDisp;
+      };
 
       return (
         <div className="flex flex-col justify-between flex-1 h-full">
           <div className="flex-1 min-h-0">
             {isFirstPage && (
-              <div data-sheet-header className="shrink-0">
+              <div data-sheet-header className="shrink-0 mb-[3mm]">
                 <div className="text-center font-bold text-[15px] mb-1.5 text-slate-900">
                   {formData.companyHeading && formData.companyHeading.trim()
                     ? formData.companyHeading.trim()
                     : 'Electricity Distribution Lanka (Private) Limited'}
                 </div>
-                <div className="mb-2 space-y-0.5 text-[11px] leading-[1.15]">
-                  <div className="flex items-start">
-                    <span className="w-48 shrink-0 font-normal">Tender No</span>
+                <div className="space-y-0.5 text-[11px] leading-[1.15]">
+                  <div className={`flex items-start ${isFieldFlashing('tenderNumber') ? 'ring-2 ring-amber-400 bg-amber-50/70 rounded px-1' : ''}`}>
+                    <span className="w-48 shrink-0 font-normal whitespace-nowrap">Tender No</span>
                     <span className="w-4 shrink-0 text-center font-normal">:</span>
                     <span className="flex-1 font-normal" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       {formData.tenderNumber || '[Tender No]'}
                     </span>
                   </div>
-                  <div className="flex items-start">
-                    <span className="w-48 shrink-0 font-normal">Description of the Tender</span>
+                  <div className={`flex items-start ${isFieldFlashing('tenderDescription') ? 'ring-2 ring-amber-400 bg-amber-50/70 rounded px-1' : ''}`}>
+                    <span className="w-48 shrink-0 font-normal whitespace-nowrap">Description of the Tender</span>
                     <span className="w-4 shrink-0 text-center font-normal">:</span>
                     <span data-sheet-desc data-base-pt="10" className="flex-1 font-normal leading-[1.15]" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       {descVal}
                     </span>
                   </div>
-                  <div className="flex items-start">
-                    <span className="w-48 shrink-0 font-normal">Date &amp; Time of the Opening</span>
+                  <div className={`flex items-start ${(isFieldFlashing('openingDate') || isFieldFlashing('openingTime')) ? 'ring-2 ring-amber-400 bg-amber-50/70 rounded px-1' : ''}`}>
+                    <span className="w-48 shrink-0 font-normal whitespace-nowrap">Date &amp; Time of the Opening</span>
                     <span className="w-4 shrink-0 text-center font-normal">:</span>
                     <OpeningDateTimeValue
                       date={openDateStr}
@@ -3021,36 +3106,98 @@ function OpeningSheetEditorInner({
             )}
 
             <table
+              data-sheet-table
               className="bolts-nuts-table w-full border-collapse"
-              style={{ tableLayout: 'fixed', fontSize: bodyFontSize }}
+              style={{ tableLayout: 'fixed', fontSize: bodyFontSize, border: '1.5px solid #000' }}
             >
               <colgroup>
-                {BOLTS_NUTS_COL_PCT.map((wPct, cIdx) => (
-                  <col key={cIdx} style={{ width: `${wPct}%` }} />
+                {visibleCols.map((col) => (
+                  <col key={col.id} style={{ width: `${col.widthPct.toFixed(4)}%` }} />
                 ))}
               </colgroup>
-              <thead>
+              <thead data-sheet-table-head>
                 <tr style={{ backgroundColor: '#ffffff' }}>
-                  <th rowSpan={2} style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Offer No</th>
-                  <th rowSpan={2} style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Bidder&apos;s Name &amp; Address</th>
-                  <th rowSpan={2} style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Item Name</th>
-                  <th rowSpan={2} style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Total Quantity (Nos)</th>
-                  <th rowSpan={2} style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Make/Model</th>
-                  <th rowSpan={2} style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Unit Price Excluding VAT Rs.</th>
-                  <th rowSpan={2} style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Total Amount Excluding VAT Rs.</th>
-                  <th rowSpan={2} style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Total VAT Component Rs.</th>
-                  <th rowSpan={2} style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Total Amount Including VAT Rs.</th>
-                  <th colSpan={4} style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>
-                    Value of the Bid Security {bidSecAmt}
-                  </th>
-                  <th rowSpan={2} style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Remarks</th>
+                  {visibleCols.map((col, cIdx) => {
+                    if (col.group === 'bid_security') {
+                      if (cIdx === firstBidSecIdx) {
+                        return (
+                          <th
+                            key="bid_security_group"
+                            colSpan={bidSecCols.length}
+                            className={isFieldFlashing('bidSecurityAmount') ? 'bg-amber-100' : ''}
+                            style={{
+                              border: '1px solid #000',
+                              borderTop: '1.5px solid #000',
+                              padding: '1px 2px',
+                              fontSize: '7.5pt',
+                              lineHeight: 1.1,
+                              overflow: 'visible',
+                              wordBreak: 'normal',
+                              overflowWrap: 'normal',
+                              hyphens: 'none',
+                              fontWeight: 700,
+                              textAlign: 'center',
+                              verticalAlign: 'middle'
+                            }}
+                          >
+                            Value of the Bid Security {bidSecAmt}
+                          </th>
+                        );
+                      }
+                      return null;
+                    }
+                    return (
+                      <th
+                        key={col.id}
+                        rowSpan={bidSecCols.length > 0 ? 2 : 1}
+                        style={{
+                          border: '1px solid #000',
+                          borderTop: '1.5px solid #000',
+                          borderBottom: '1.5px solid #000',
+                          borderLeft: cIdx === 0 ? '1.5px solid #000' : '1px solid #000',
+                          borderRight: cIdx === visibleCols.length - 1 ? '1.5px solid #000' : '1px solid #000',
+                          padding: '1px 2px',
+                          fontSize: col.widthPct <= 5 ? '7pt' : '7.5pt',
+                          lineHeight: 1.1,
+                          overflow: 'visible',
+                          wordBreak: 'normal',
+                          overflowWrap: 'normal',
+                          hyphens: 'none',
+                          fontWeight: 700,
+                          textAlign: 'center',
+                          verticalAlign: 'middle'
+                        }}
+                      >
+                        {col.label}
+                      </th>
+                    );
+                  })}
                 </tr>
-                <tr style={{ backgroundColor: '#ffffff' }}>
-                  <th style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Bank/PIV</th>
-                  <th style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Bond No</th>
-                  <th style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>Bid Bond Expired on</th>
-                  <th style={{ border: '1px solid #000', padding: '2px', fontSize: '7.5pt', lineHeight: 1.1, overflow: 'visible', wordBreak: 'normal', hyphens: 'none' }}>No of Pages</th>
-                </tr>
+                {bidSecCols.length > 0 && (
+                  <tr style={{ backgroundColor: '#ffffff' }}>
+                    {bidSecCols.map((col) => (
+                      <th
+                        key={col.id}
+                        style={{
+                          border: '1px solid #000',
+                          borderBottom: '1.5px solid #000',
+                          padding: '1px 2px',
+                          fontSize: col.widthPct <= 5 ? '7pt' : '7.5pt',
+                          lineHeight: 1.1,
+                          overflow: 'visible',
+                          wordBreak: 'normal',
+                          overflowWrap: 'normal',
+                          hyphens: 'none',
+                          fontWeight: 700,
+                          textAlign: 'center',
+                          verticalAlign: 'middle'
+                        }}
+                      >
+                        {col.label}
+                      </th>
+                    ))}
+                  </tr>
+                )}
               </thead>
               <tbody>
                 {pageBidders.map((bidder, pBIdx) => {
@@ -3058,165 +3205,217 @@ function OpeningSheetEditorInner({
                   const bidderName = getBidderFieldValue(bidder, 'bidderNameAddress');
                   const offerNo = bidder?.offerNo !== undefined && bidder?.offerNo !== '' ? String(bidder.offerNo) : `${globalIdx + 1}`;
                   const itemValues = Array.isArray(bidder?.itemValues) ? bidder.itemValues : [];
-                  const bankPiv = getBidderFieldValue(bidder, 'bankPiv');
-                  const bondNo = getBidderFieldValue(bidder, 'bondNo');
-                  const expiredOn = formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredDate'));
-                  const noOfPages = getBidderFieldValue(bidder, 'noOfPages');
-                  const remarks = getBidderFieldValue(bidder, 'remarks');
+
+                  const getBidderLevelVal = (colKey: string) => {
+                    switch (colKey) {
+                      case 'bank_piv':
+                        return getBidderFieldValue(bidder, 'bankPiv');
+                      case 'bond_no':
+                        return getBidderFieldValue(bidder, 'bondNo');
+                      case 'bid_bond_expired_on':
+                        return formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredDate'));
+                      case 'no_of_pages':
+                        return getBidderFieldValue(bidder, 'noOfPages');
+                      case 'remarks':
+                        return getBidderFieldValue(bidder, 'remarks');
+                      default:
+                        return String(bidder?.customValues?.[colKey] || '');
+                    }
+                  };
 
                   return itemsList.map((item, rIdx) => {
                     const isFirstRow = rIdx === 0;
                     const isLastRow = rIdx === itemsCount - 1;
                     const fin = computeBoltsRowFinancials(item, itemValues[rIdx]);
-                    const rowTopBorder = isFirstRow ? '1.5px solid #000' : '1px solid #000';
-                    const rowBottomBorder = isLastRow ? '1.5px solid #000' : '1px solid #000';
+                    const rowTopBorder = isFirstRow ? '1.5px solid #000' : '0.75px solid #000';
+                    const rowBottomBorder = isLastRow ? '1.5px solid #000' : '0.75px solid #000';
 
                     return (
                       <tr
                         key={`${globalIdx}-${rIdx}`}
                         className="group relative"
-                        style={{ height: totalBodyRows > 14 ? '18px' : '22px' }}
+                        style={{ height: 'var(--sheet-row-h, 10mm)' }}
                       >
-                        {isFirstRow && (
-                          <td
-                            rowSpan={itemsCount}
-                            style={{
-                              borderTop: '1.5px solid #000',
-                              borderBottom: '1.5px solid #000',
-                              borderLeft: '1px solid #000',
-                              borderRight: '1px solid #000',
-                              padding: '2px',
-                              fontWeight: 600,
-                              position: 'relative'
-                            }}
-                          >
-                            {offerNo}
-                            {renderRowHoverActions(globalIdx)}
-                          </td>
-                        )}
-                        {isFirstRow && (
-                          <td
-                            rowSpan={itemsCount}
-                            className="bolts-align-left"
-                            style={{
-                              borderTop: '1.5px solid #000',
-                              borderBottom: '1.5px solid #000',
-                              borderLeft: '1px solid #000',
-                              borderRight: '1px solid #000',
-                              padding: '2px 4px',
-                              textAlign: 'left',
-                              whiteSpace: 'pre-wrap'
-                            }}
-                          >
-                            {bidderName}
-                          </td>
-                        )}
-                        <td
-                          className="bolts-align-left"
-                          style={{
-                            borderTop: rowTopBorder,
-                            borderBottom: rowBottomBorder,
-                            borderLeft: '1px solid #000',
-                            borderRight: '1px solid #000',
-                            padding: '2px 4px',
-                            textAlign: 'left'
-                          }}
-                        >
-                          {item.description}
-                        </td>
-                        <td
-                          style={{
-                            borderTop: rowTopBorder,
-                            borderBottom: rowBottomBorder,
-                            borderLeft: '1px solid #000',
-                            borderRight: '1px solid #000',
-                            padding: '2px'
-                          }}
-                        >
-                          {item.qty}
-                        </td>
-                        <td
-                          style={{
-                            borderTop: rowTopBorder,
-                            borderBottom: rowBottomBorder,
-                            borderLeft: '1px solid #000',
-                            borderRight: '1px solid #000',
-                            padding: '2px'
-                          }}
-                        >
-                          {fin.makeModel}
-                        </td>
-                        <td
-                          className="bolts-align-right"
-                          style={{
-                            borderTop: rowTopBorder,
-                            borderBottom: rowBottomBorder,
-                            borderLeft: '1px solid #000',
-                            borderRight: '1px solid #000',
-                            padding: '2px 4px',
-                            textAlign: 'right'
-                          }}
-                        >
-                          {fin.unitPriceExcl}
-                        </td>
-                        <td
-                          className="bolts-align-right"
-                          style={{
-                            borderTop: rowTopBorder,
-                            borderBottom: rowBottomBorder,
-                            borderLeft: '1px solid #000',
-                            borderRight: '1px solid #000',
-                            padding: '2px 4px',
-                            textAlign: 'right'
-                          }}
-                        >
-                          {fin.totalExcl}
-                        </td>
-                        <td
-                          className="bolts-align-right"
-                          style={{
-                            borderTop: rowTopBorder,
-                            borderBottom: rowBottomBorder,
-                            borderLeft: '1px solid #000',
-                            borderRight: '1px solid #000',
-                            padding: '2px 4px',
-                            textAlign: 'right'
-                          }}
-                        >
-                          {fin.totalVat}
-                        </td>
-                        <td
-                          className="bolts-align-right"
-                          style={{
-                            borderTop: rowTopBorder,
-                            borderBottom: rowBottomBorder,
-                            borderLeft: '1px solid #000',
-                            borderRight: '1px solid #000',
-                            padding: '2px 4px',
-                            textAlign: 'right'
-                          }}
-                        >
-                          {fin.totalIncl}
-                        </td>
-                        {mergeSecurity ? (
-                          isFirstRow ? (
-                            <>
-                              <td rowSpan={itemsCount} style={{ borderTop: '1.5px solid #000', borderBottom: '1.5px solid #000', borderLeft: '1px solid #000', borderRight: '1px solid #000', padding: '2px' }}>{bankPiv}</td>
-                              <td rowSpan={itemsCount} style={{ borderTop: '1.5px solid #000', borderBottom: '1.5px solid #000', borderLeft: '1px solid #000', borderRight: '1px solid #000', padding: '2px' }}>{bondNo}</td>
-                              <td rowSpan={itemsCount} style={{ borderTop: '1.5px solid #000', borderBottom: '1.5px solid #000', borderLeft: '1px solid #000', borderRight: '1px solid #000', padding: '2px' }}>{expiredOn}</td>
-                              <td rowSpan={itemsCount} style={{ borderTop: '1.5px solid #000', borderBottom: '1.5px solid #000', borderLeft: '1px solid #000', borderRight: '1px solid #000', padding: '2px' }}>{noOfPages}</td>
-                              <td rowSpan={itemsCount} className="bolts-align-left" style={{ borderTop: '1.5px solid #000', borderBottom: '1.5px solid #000', borderLeft: '1px solid #000', borderRight: '1px solid #000', padding: '2px 4px', textAlign: 'left' }}>{remarks}</td>
-                            </>
-                          ) : null
-                        ) : (
-                          <>
-                            <td style={{ borderTop: rowTopBorder, borderBottom: rowBottomBorder, borderLeft: '1px solid #000', borderRight: '1px solid #000', padding: '2px' }}>{isFirstRow ? bankPiv : ''}</td>
-                            <td style={{ borderTop: rowTopBorder, borderBottom: rowBottomBorder, borderLeft: '1px solid #000', borderRight: '1px solid #000', padding: '2px' }}>{isFirstRow ? bondNo : ''}</td>
-                            <td style={{ borderTop: rowTopBorder, borderBottom: rowBottomBorder, borderLeft: '1px solid #000', borderRight: '1px solid #000', padding: '2px' }}>{isFirstRow ? expiredOn : ''}</td>
-                            <td style={{ borderTop: rowTopBorder, borderBottom: rowBottomBorder, borderLeft: '1px solid #000', borderRight: '1px solid #000', padding: '2px' }}>{isFirstRow ? noOfPages : ''}</td>
-                            <td className="bolts-align-left" style={{ borderTop: rowTopBorder, borderBottom: rowBottomBorder, borderLeft: '1px solid #000', borderRight: '1px solid #000', padding: '2px 4px', textAlign: 'left' }}>{isFirstRow ? remarks : ''}</td>
-                          </>
-                        )}
+                        {visibleCols.map((col, cIdx) => {
+                          const leftBorder = cIdx === 0 ? '1.5px solid #000' : '0.75px solid #000';
+                          const rightBorder = cIdx === visibleCols.length - 1 ? '1.5px solid #000' : '0.75px solid #000';
+                          const merged = isColMerged(col);
+
+                          if (col.key === 'offer_no') {
+                            if (!isFirstRow) return null;
+                            return (
+                              <td
+                                key={col.id}
+                                rowSpan={itemsCount}
+                                style={{
+                                  borderTop: '1.5px solid #000',
+                                  borderBottom: '1.5px solid #000',
+                                  borderLeft: leftBorder,
+                                  borderRight: rightBorder,
+                                  padding: '2px',
+                                  fontWeight: 700,
+                                  position: 'relative',
+                                  verticalAlign: 'middle'
+                                }}
+                              >
+                                {offerNo}
+                                {renderRowHoverActions(globalIdx)}
+                              </td>
+                            );
+                          }
+
+                          if (col.key === 'bidder_name_address') {
+                            if (!isFirstRow) return null;
+                            return (
+                              <td
+                                key={col.id}
+                                rowSpan={itemsCount}
+                                className="bolts-align-left bolts-align-top"
+                                style={{
+                                  borderTop: '1.5px solid #000',
+                                  borderBottom: '1.5px solid #000',
+                                  borderLeft: leftBorder,
+                                  borderRight: rightBorder,
+                                  padding: '2px 4px',
+                                  textAlign: 'left',
+                                  verticalAlign: 'top'
+                                }}
+                              >
+                                {renderBidderNameLines(bidderName)}
+                              </td>
+                            );
+                          }
+
+                          const isBidderLevelCol =
+                            ['bank_piv', 'bond_no', 'bid_bond_expired_on', 'no_of_pages', 'remarks'].includes(col.key) ||
+                            Boolean(col.isCustom);
+
+                          if (isBidderLevelCol && merged) {
+                            if (!isFirstRow) return null;
+                            return (
+                              <td
+                                key={col.id}
+                                rowSpan={itemsCount}
+                                className={col.key === 'remarks' ? 'bolts-align-left' : ''}
+                                style={{
+                                  borderTop: '1.5px solid #000',
+                                  borderBottom: '1.5px solid #000',
+                                  borderLeft: leftBorder,
+                                  borderRight: rightBorder,
+                                  padding: col.key === 'remarks' ? '2px 4px' : '2px',
+                                  textAlign: col.key === 'remarks' ? 'left' : 'center'
+                                }}
+                              >
+                                {getBidderLevelVal(col.key)}
+                              </td>
+                            );
+                          }
+
+                          if (col.key === 'item_name') {
+                            return (
+                              <td
+                                key={col.id}
+                                className="bolts-align-left"
+                                style={{
+                                  borderTop: rowTopBorder,
+                                  borderBottom: rowBottomBorder,
+                                  borderLeft: leftBorder,
+                                  borderRight: rightBorder,
+                                  padding: '2px 4px',
+                                  textAlign: 'left',
+                                  lineHeight: 1.15
+                                }}
+                              >
+                                {renderItemDisplay(item)}
+                              </td>
+                            );
+                          }
+
+                          if (col.key === 'total_qty') {
+                            return (
+                              <td
+                                key={col.id}
+                                style={{
+                                  borderTop: rowTopBorder,
+                                  borderBottom: rowBottomBorder,
+                                  borderLeft: leftBorder,
+                                  borderRight: rightBorder,
+                                  padding: '2px',
+                                  fontWeight: 700,
+                                  textAlign: 'center'
+                                }}
+                              >
+                                {formatBoltsQuantity(item.qty)}
+                              </td>
+                            );
+                          }
+
+                          if (col.key === 'make_model') {
+                            return (
+                              <td
+                                key={col.id}
+                                style={{
+                                  borderTop: rowTopBorder,
+                                  borderBottom: rowBottomBorder,
+                                  borderLeft: leftBorder,
+                                  borderRight: rightBorder,
+                                  padding: '2px'
+                                }}
+                              >
+                                {fin.makeModel}
+                              </td>
+                            );
+                          }
+
+                          if (
+                            col.key === 'unit_price_excl_vat' ||
+                            col.key === 'total_amount_excl_vat' ||
+                            col.key === 'total_vat_component' ||
+                            col.key === 'total_amount_incl_vat'
+                          ) {
+                            const moneyVal =
+                              col.key === 'unit_price_excl_vat'
+                                ? fin.unitPriceExcl
+                                : col.key === 'total_amount_excl_vat'
+                                ? fin.totalExcl
+                                : col.key === 'total_vat_component'
+                                ? fin.totalVat
+                                : fin.totalIncl;
+                            return (
+                              <td
+                                key={col.id}
+                                className="bolts-align-right"
+                                style={{
+                                  borderTop: rowTopBorder,
+                                  borderBottom: rowBottomBorder,
+                                  borderLeft: leftBorder,
+                                  borderRight: rightBorder,
+                                  padding: '2px 4px',
+                                  textAlign: 'right'
+                                }}
+                              >
+                                {moneyVal}
+                              </td>
+                            );
+                          }
+
+                          return (
+                            <td
+                              key={col.id}
+                              className={col.key === 'remarks' ? 'bolts-align-left' : ''}
+                              style={{
+                                borderTop: rowTopBorder,
+                                borderBottom: rowBottomBorder,
+                                borderLeft: leftBorder,
+                                borderRight: rightBorder,
+                                padding: col.key === 'remarks' ? '2px 4px' : '2px',
+                                textAlign: col.key === 'remarks' ? 'left' : 'center'
+                              }}
+                            >
+                              {isFirstRow ? getBidderLevelVal(col.key) : ''}
+                            </td>
+                          );
+                        })}
                       </tr>
                     );
                   });
@@ -3226,7 +3425,7 @@ function OpeningSheetEditorInner({
           </div>
 
           {isLastPage && (
-            <div data-sheet-footer className="shrink-0 pt-2">
+            <div data-sheet-footer className="shrink-0 pt-2" style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
               <div className="grid grid-cols-12 gap-4 items-start">
                 <div className="col-span-7 space-y-1">
                   <div className="font-bold text-[12px]">
@@ -3236,8 +3435,8 @@ function OpeningSheetEditorInner({
                     <thead>
                       <tr>
                         <th className="w-5"></th>
-                        <th className="text-left pb-0.5 font-bold">NAME</th>
-                        <th className="text-left pb-0.5 font-bold">DESIGNATION</th>
+                        <th className="officials-name-col text-left pb-0.5 font-bold">NAME</th>
+                        <th className="text-left pb-0.5 font-bold">Designation</th>
                         <th className="text-left pb-0.5 font-bold">SIGNATURE</th>
                       </tr>
                     </thead>
@@ -3245,7 +3444,7 @@ function OpeningSheetEditorInner({
                       {formData.committee.map((member, idx) => (
                         <tr key={idx} style={{ height: '18px' }}>
                           <td className="align-middle font-bold">{idx + 1}</td>
-                          <td className="align-middle font-bold pr-2">{member.name}</td>
+                          <td className="officials-name-col align-middle font-bold pr-2">{member.name}</td>
                           <td className="align-middle font-bold pr-2">{member.designation}</td>
                           <td className="align-middle text-slate-700 font-normal">..........................</td>
                         </tr>
@@ -3254,11 +3453,11 @@ function OpeningSheetEditorInner({
                   </table>
                 </div>
 
-                <div className="col-span-5 space-y-1 text-[11.5px] font-bold pl-3">
-                  <div>Received.............Originals &amp; .............Duplicates of the above Tender.</div>
-                  <div className="pt-0.5">Name        :..............................</div>
-                  <div>Designation :..............................</div>
-                  <div>Signature   :..............................</div>
+                <div className="col-span-5 space-y-1 text-[11.5px] font-bold pl-3 text-right">
+                  <div>Received..............Originals &amp;............... Duplicates of the above Tender.</div>
+                  <div className="pt-0.5">Name        :............................................</div>
+                  <div>Designation :............................................</div>
+                  <div>Signature   :............................................</div>
                 </div>
               </div>
 
@@ -3276,9 +3475,11 @@ function OpeningSheetEditorInner({
       const firstItem =
         formData.items && formData.items.length > 0
           ? formData.items[0]
-          : { description: 'Desktop Computer', qty: '4', unit: 'Nos' };
-      const itemDesc = firstItem?.description || 'Desktop Computer';
-      const itemQty = `${firstItem?.qty || '4'} ${firstItem?.unit || 'Nos'}`.trim();
+          : { description: '', qty: '', unit: 'Nos' };
+      const itemDesc = firstItem?.description || '';
+      const rawItQty = String(firstItem?.qty || '').trim();
+      const rawItUnit = String(firstItem?.unit || '').trim();
+      const itemQty = rawItQty ? (rawItUnit ? `${rawItQty} ${rawItUnit}` : rawItQty) : '';
       const rawDesc =
         formData.sheetDescription && formData.sheetDescription.trim()
           ? formData.sheetDescription
@@ -3461,7 +3662,7 @@ function OpeningSheetEditorInner({
       );
     }
 
-    if (isMaterials || isCircuitBreakers) {
+    if (isMaterial1 || isCircuitBreakers) {
       const perPage = isCircuitBreakers ? 4 : 3;
       const pageBidders = (formData.bidders || []).slice(pageIdx * perPage, (pageIdx + 1) * perPage);
       const displayCount = pageBidders.length;
@@ -4070,7 +4271,7 @@ function OpeningSheetEditorInner({
                     const nLocs = locs.length;
                     const rowsInBlock = nLocs + (SHOW_TOTAL_ROW ? 1 : 0);
                     const yearTotal = bidder ? sumAmt(locs.map((l) => l.totalPerYear)) : '';
-                    const money = (v?: string) => (v ? formatAmount(v) : '');
+                    const money = (v?: string) => formatMoneyFixed2(v);
 
                     return (
                         <React.Fragment key={bIdx}>
@@ -4090,11 +4291,11 @@ function OpeningSheetEditorInner({
                                 )}
                                 <td className="p-0.5 align-middle text-center font-normal" style={B}>{loc.janitors || ''}</td>
                                 <td className="p-0.5 align-middle text-center font-normal" style={B}>{loc.supervisors || ''}</td>
-                                <td className="p-0.5 align-middle text-center font-normal" style={B}>{money(loc.totalPricePerMonth)}</td>
-                                <td className="p-0.5 align-middle text-center font-normal" style={B}>{money(loc.materialsPrice)}</td>
-                                <td className="p-0.5 align-middle text-center font-normal" style={B}>{money(loc.janitorialPrice)}</td>
-                                <td className="p-0.5 align-middle text-center font-normal" style={B}>{money(loc.vatComponent)}</td>
-                                <td className="p-0.5 align-middle text-center font-normal" style={B}>{money(loc.totalPerYear)}</td>
+                                <td className="px-1 py-0.5 align-middle text-right whitespace-nowrap font-normal" style={B}>{money(loc.totalPricePerMonth)}</td>
+                                <td className="px-1 py-0.5 align-middle text-right whitespace-nowrap font-normal" style={B}>{money(loc.materialsPrice)}</td>
+                                <td className="px-1 py-0.5 align-middle text-right whitespace-nowrap font-normal" style={B}>{money(loc.janitorialPrice)}</td>
+                                <td className="px-1 py-0.5 align-middle text-right whitespace-nowrap font-normal" style={B}>{money(loc.vatComponent)}</td>
+                                <td className="px-1 py-0.5 align-middle text-right whitespace-nowrap font-normal" style={B}>{money(loc.totalPerYear)}</td>
                                 {lIdx === 0 && (
                                     <>
                                       <td rowSpan={rowsInBlock} style={BW} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
@@ -4109,7 +4310,7 @@ function OpeningSheetEditorInner({
                           {SHOW_TOTAL_ROW && (
                               <tr style={{ height: '28px' }}>
                                 <td colSpan={8} className="p-0.5 align-middle text-left font-normal text-[7.5px] leading-tight" style={BW}>{totalLabel}</td>
-                                <td className="p-0.5 align-middle text-center font-bold" style={B}>{money(yearTotal)}</td>
+                                <td className="px-1 py-0.5 align-middle text-right whitespace-nowrap font-bold" style={B}>{money(yearTotal)}</td>
                               </tr>
                           )}
                         </React.Fragment>
@@ -4596,6 +4797,14 @@ function OpeningSheetEditorInner({
         </div>
       </div>
 
+      {/* Unknown Template Banner */}
+      {unknownTemplateError && (
+        <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 flex items-center gap-2.5 text-sm text-red-800 shadow-sm">
+          <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+          <span>{unknownTemplateError} Please select a valid template from Sheet Type below.</span>
+        </div>
+      )}
+
       {/* Main Grid: Left Form Card + Right Live Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN: Sheet Details Form */}
@@ -4637,12 +4846,12 @@ function OpeningSheetEditorInner({
                 <option value="canteen_services">Canteen Services (A4 Portrait, Sinhala item list, 3 applicants &amp; Opening Committee)</option>
                 <option value="civil_boq_numbered">Civil Works (BOQ Columns & BOC Officials)</option>
                 <optgroup label="Material Supplies">
+                  <option value="material_1">Material 1 (13 Columns, Item Rows &amp; BOC Officials)</option>
                   <option value="poles_supply">Poles Supply (14 Columns, Bidder Rows & BOC Officials)</option>
                   <option value="circuit_breakers">Circuit Breakers (13 Columns, 4 Bidder Rows, Bid Security Group & BOC Officials)</option>
-                  <option value="bolts_nuts">Bolts &amp; Nuts (14 Columns, Item Rows, Bid Security Group &amp; BOC Officials)</option>
-                  <option value="materials_supply">Material Supply (generic, 13 Columns, Item Rows &amp; BOC Officials)</option>
+                  <option value="bolts_nuts">Materials 2 - Bolts &amp; Nuts (14 Columns, Item Rows, Bid Security Group &amp; BOC Officials)</option>
                 </optgroup>
-                <option value="it_related_items">IT Equipment (9 Columns, 5 Bidder Rows &amp; BOC Officials)</option>
+                <option value="it_related_items">IT Related Items (9 Columns, 5 Bidder Rows &amp; BOC Officials)</option>
                 {formData.sheetType === 'lot_wise_bids' && (
                   <option value="lot_wise_bids">Lot-wise Bids (Unserviceable Items) (12 Columns, Lot Rows &amp; BOC Officials)</option>
                 )}
@@ -4653,26 +4862,28 @@ function OpeningSheetEditorInner({
                   : (isCivilNamed
                     ? 'Civil BOQ (Named): Landscape schedule with Bidder Name & Address columns, Contingencies, VAT & tall Remarks.'
                     : (isBoltsNuts
-                      ? 'Official Bolts & Nuts template with 14 columns, multi-item bidder blocks, auto-calculated excl./incl. VAT totals, Value of the Bid Security group, BOC officials, and receipt block.'
+                      ? 'Official Materials 2 - Bolts & Nuts template with 14 columns, multi-item bidder blocks, auto-calculated excl./incl. VAT totals, Value of the Bid Security group, BOC officials, and receipt block.'
                       : (isCircuitBreakers
                         ? 'Circuit Breakers template with 13 columns, 4 bidder rows, bid security group, BOC officials, and receipt block.'
                         : (isItEquipment
-                          ? 'IT Equipment template with item description, qty, make/model, prices with/without VAT, and BOC officials.'
+                          ? 'IT Related Items template with item description, qty, make/model, prices with/without VAT, and BOC officials.'
                           : (isCanteen
                             ? 'Official Canteen Services A4 Portrait Sinhala template with 102-item master list, 3 applicant columns per sheet, and Tender Opening Committee block.'
                             : (isPoles
                               ? 'Poles supply template with 14 columns (Offer No, Name & Address, Duplicate, Unit Price in figures & words, Total without VAT, Total VAT, Total with VAT, Value of Bid Security with 4 sub-columns, No of Pages, Remarks), tall bidder rows, BOC officials, and receipt block.'
                               : (isLotWise
                                 ? 'Lot-wise bids template with 12 columns, multi-lot bidder blocks (each lot 1..N has separate prices and bid security), BOC officials, and receipt block.'
-                                : (isMaterials
-                                  ? 'Materials supply template with 13 columns, material item rows, bid security group header, BOC officials, and receipt block.'
+                                : (isMaterial2
+                                  ? 'Material 2 template (dedicated customizable layout) with 13 columns, material item rows, bid security group header, BOC officials, and receipt block.'
+                                  : (isMaterial1
+                                    ? 'Material 1 template with 13 columns, material item rows, bid security group header, BOC officials, and receipt block.'
                                   : (isJanitorial
                                     ? 'Janitorial services template with 14 columns, bidder blocks (location rows + total row), BOC officials, and receipt block.'
                                     : (isSecurity
                                       ? 'Security services template with 19 columns, two-row bidder blocks, BOC officials, and receipt block.'
                                       : (isVehicle
                                         ? 'Vehicle hiring template with two-level grouped headers, BOC officials, and receipt block.'
-                                        : 'Standard building rental template with customizable columns and committee block.')))))))))))}
+                                        : 'Standard building rental template with customizable columns and committee block.'))))))))))))}
               </p>
             </div>
 
@@ -5048,17 +5259,42 @@ function OpeningSheetEditorInner({
                 </div>
 
                 {isBoltsNuts && (
-                  <label className="flex items-center gap-2 pt-1 text-xs font-medium text-slate-700 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(formData.mergeSecurityColumns)}
-                      onChange={(e) =>
-                        setFormData(prev => prev ? { ...prev, mergeSecurityColumns: e.target.checked } : prev)
-                      }
-                      className="rounded border-slate-300 text-[#8B0A2B] focus:ring-[#8B0A2B]"
-                    />
-                    <span>Merge Bid Security &amp; Remarks across item rows</span>
-                  </label>
+                  <div className="space-y-2 pt-1">
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.showPlCode)}
+                        onChange={(e) =>
+                          setFormData(prev => prev ? { ...prev, showPlCode: e.target.checked } : prev)
+                        }
+                        className="rounded border-slate-300 text-[#8B0A2B] focus:ring-[#8B0A2B]"
+                      />
+                      <span>Show PL code before item name</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.mergeSecurityColumns)}
+                        onChange={(e) =>
+                          setFormData(prev => {
+                            if (!prev) return prev;
+                            const nextMerge = e.target.checked;
+                            const currentCols = prev.boltsConfig?.columns?.length
+                              ? prev.boltsConfig.columns
+                              : DEFAULT_BOLTS_COLUMNS;
+                            const nextCols = currentCols.map((c) =>
+                              ['bank_piv', 'bond_no', 'bid_bond_expired_on', 'no_of_pages', 'remarks'].includes(c.key)
+                                ? { ...c, mergeRows: nextMerge }
+                                : c
+                            );
+                            return { ...prev, mergeSecurityColumns: nextMerge, boltsConfig: { columns: nextCols } };
+                          })
+                        }
+                        className="rounded border-slate-300 text-[#8B0A2B] focus:ring-[#8B0A2B]"
+                      />
+                      <span>Merge Bid Security &amp; Remarks across item rows</span>
+                    </label>
+                  </div>
                 )}
 
                 {/* Items List Editor */}
@@ -5101,25 +5337,43 @@ function OpeningSheetEditorInner({
                           value={it.description}
                           onChange={(e) => handleItemChange(iIdx, 'description', e.target.value)}
                           placeholder="Item Description"
-                          className="flex-1 px-1.5 py-1 border border-slate-300 rounded text-xs"
+                          className="flex-1 min-w-0 px-1.5 py-1 border border-slate-300 rounded text-xs"
                           title="Item Description"
                         />
                         <input
                           type="text"
                           value={it.qty}
                           onChange={(e) => handleItemChange(iIdx, 'qty', e.target.value)}
-                          placeholder="Qty"
-                          className="w-16 px-1 py-1 border border-slate-300 rounded text-center text-xs"
-                          title="Quantity"
+                          placeholder={isCircuitBreakers ? 'Total Qty' : 'Qty'}
+                          className="w-20 px-1.5 py-1 border border-slate-300 rounded text-center text-xs"
+                          title={isCircuitBreakers ? 'Total Quantity (Nos)' : 'Quantity'}
                         />
                         <input
                           type="text"
                           value={it.unit}
                           onChange={(e) => handleItemChange(iIdx, 'unit', e.target.value)}
                           placeholder="Unit"
-                          className="w-14 px-1 py-1 border border-slate-300 rounded text-center text-xs"
+                          className="w-12 px-1 py-1 border border-slate-300 rounded text-center text-xs"
                           title="Unit"
                         />
+                        <button
+                          type="button"
+                          onClick={() => handleMoveItem(iIdx, -1)}
+                          disabled={iIdx === 0}
+                          className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                          title="Move up"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveItem(iIdx, 1)}
+                          disabled={iIdx >= (formData.items || []).length - 1}
+                          className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                          title="Move down"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleRemoveItem(iIdx)}
@@ -5133,8 +5387,254 @@ function OpeningSheetEditorInner({
                     ))}
                   </div>
                 </div>
+
+                {/* Bolts & Nuts Table Designer (Columns) */}
+                {isBoltsNuts && (() => {
+                  const boltsCols =
+                    formData.boltsConfig?.columns && formData.boltsConfig.columns.length > 0
+                      ? formData.boltsConfig.columns
+                      : DEFAULT_BOLTS_COLUMNS;
+                  const normalizedPreview = normalizeBoltsColumnWidths(boltsCols);
+                  const widthLookup = new Map(normalizedPreview.map((c) => [c.id, c.widthPct]));
+
+                  const updateBoltsColumns = (nextCols: BoltsColumnDef[]) => {
+                    setFormData((prev) =>
+                      prev ? { ...prev, boltsConfig: { columns: nextCols } } : prev
+                    );
+                  };
+
+                  return (
+                    <div className="pt-2 border-t border-slate-200 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => setIsBoltsDesignerOpen((v) => !v)}
+                          className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider hover:text-[#8B0A2B]"
+                        >
+                          {isBoltsDesignerOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          <span>Table Designer — Columns ({boltsCols.filter((c) => c.visible !== false).length}/{boltsCols.length})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!window.confirm('Reset columns, widths, and row settings to official Excel default?')) return;
+                            setFormData((prev) => {
+                              if (!prev) return prev;
+                              return {
+                                ...prev,
+                                rowCount: 3,
+                                showPlCode: false,
+                                mergeSecurityColumns: false,
+                                boltsConfig: createDefaultBoltsConfig(),
+                                items:
+                                  prev.items && prev.items.length > 0
+                                    ? prev.items
+                                    : DEFAULT_BOLTS_NUTS_ITEMS.map((it) => ({ ...it, unit: it.unit || 'Nos' }))
+                              };
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          Reset to Excel Default
+                        </button>
+                      </div>
+
+                      {isBoltsDesignerOpen && (
+                        <div className="space-y-2 bg-white p-2.5 rounded-lg border border-slate-200">
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 pb-1 border-b border-slate-100">
+                            <span>Edit headers, show/hide, reorder, add custom columns, or toggle &ldquo;Merge rows&rdquo;.</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const customKey = `custom_${Date.now()}`;
+                                updateBoltsColumns([
+                                  ...boltsCols,
+                                  {
+                                    id: customKey,
+                                    key: customKey,
+                                    label: 'Custom Column',
+                                    widthPct: 5,
+                                    rowSpan: 2,
+                                    visible: true,
+                                    mergeRows: false,
+                                    isCustom: true
+                                  }
+                                ]);
+                              }}
+                              className="inline-flex items-center gap-1 text-xs text-[#8B0A2B] font-semibold hover:underline shrink-0 ml-2"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              Add Column
+                            </button>
+                          </div>
+
+                          <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                            {boltsCols.map((col, cIdx) => {
+                              const canToggleMerge =
+                                ['bank_piv', 'bond_no', 'bid_bond_expired_on', 'no_of_pages', 'remarks'].includes(col.key) ||
+                                Boolean(col.isCustom);
+                              const pct = widthLookup.get(col.id);
+                              return (
+                                <div key={col.id} className="flex items-center gap-1.5 p-1.5 rounded border border-slate-200 bg-slate-50/70 text-[11px]">
+                                  <input
+                                    type="checkbox"
+                                    checked={col.visible !== false}
+                                    disabled={col.locked}
+                                    onChange={(e) => {
+                                      const next = [...boltsCols];
+                                      next[cIdx] = { ...col, visible: e.target.checked };
+                                      updateBoltsColumns(next);
+                                    }}
+                                    title={col.locked ? 'Core column cannot be hidden' : 'Show column'}
+                                    className="rounded border-slate-300 text-[#8B0A2B]"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={col.label}
+                                    onChange={(e) => {
+                                      const next = [...boltsCols];
+                                      next[cIdx] = { ...col, label: e.target.value };
+                                      updateBoltsColumns(next);
+                                    }}
+                                    className="flex-1 min-w-0 px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[11px]"
+                                  />
+                                  <span className="w-11 text-right font-mono text-[10px] text-slate-500">
+                                    {pct !== undefined ? `${pct.toFixed(1)}%` : 'Hidden'}
+                                  </span>
+                                  {canToggleMerge && (
+                                    <label className="inline-flex items-center gap-1 text-[10px] text-slate-600 cursor-pointer shrink-0" title="Merge bidder-level cell vertically across item rows">
+                                      <input
+                                        type="checkbox"
+                                        checked={Boolean(col.mergeRows)}
+                                        onChange={(e) => {
+                                          const next = [...boltsCols];
+                                          next[cIdx] = { ...col, mergeRows: e.target.checked };
+                                          updateBoltsColumns(next);
+                                        }}
+                                        className="rounded border-slate-300 text-[#8B0A2B]"
+                                      />
+                                      <span>Merge rows</span>
+                                    </label>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={cIdx === 0}
+                                    onClick={() => {
+                                      if (cIdx === 0) return;
+                                      const next = [...boltsCols];
+                                      const [m] = next.splice(cIdx, 1);
+                                      next.splice(cIdx - 1, 0, m);
+                                      updateBoltsColumns(next);
+                                    }}
+                                    className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                    title="Move column left"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={cIdx >= boltsCols.length - 1}
+                                    onClick={() => {
+                                      if (cIdx >= boltsCols.length - 1) return;
+                                      const next = [...boltsCols];
+                                      const [m] = next.splice(cIdx, 1);
+                                      next.splice(cIdx + 1, 0, m);
+                                      updateBoltsColumns(next);
+                                    }}
+                                    className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                    title="Move column right"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                  {col.isCustom && (
+                                    <button
+                                      type="button"
+                                      onClick={() => updateBoltsColumns(boltsCols.filter((_, idx) => idx !== cIdx))}
+                                      className="p-0.5 text-slate-400 hover:text-red-500"
+                                      title="Remove custom column"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
+
+            {/* IT Equipment Item & Quantity Fields */}
+            {isItEquipment && (() => {
+              const firstIt = (formData.items && formData.items[0]) || { description: '', qty: '', unit: 'Nos' };
+              const updateFirstIt = (field: 'description' | 'qty' | 'unit', val: string) => {
+                setFormData(prev => {
+                  if (!prev) return prev;
+                  const nextItems = Array.isArray(prev.items) && prev.items.length > 0
+                    ? [...prev.items]
+                    : [{ description: '', qty: '', unit: 'Nos' }];
+                  nextItems[0] = { ...nextItems[0], [field]: val };
+                  return { ...prev, items: nextItems };
+                });
+              };
+              return (
+                <div className="space-y-3 p-3.5 bg-slate-50 rounded-lg border border-slate-200">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+                      Item &amp; Quantity
+                    </label>
+                    <p className="text-[10.5px] text-slate-500">
+                      Prefilled from tender items; enter Qty here for the opening sheet.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Description of Items
+                      </label>
+                      <input
+                        type="text"
+                        value={firstIt.description || ''}
+                        onChange={(e) => updateFirstIt('description', e.target.value)}
+                        placeholder="e.g. Desktop Computer"
+                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Qty
+                        </label>
+                        <input
+                          type="text"
+                          value={firstIt.qty || ''}
+                          onChange={(e) => updateFirstIt('qty', e.target.value)}
+                          placeholder="e.g. 4"
+                          className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Unit
+                        </label>
+                        <input
+                          type="text"
+                          value={firstIt.unit || ''}
+                          onChange={(e) => updateFirstIt('unit', e.target.value)}
+                          placeholder="Nos"
+                          className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Lot-wise Bids (Unserviceable Items) Specific Fields */}
             {isLotWise && (
@@ -5746,26 +6246,55 @@ function OpeningSheetEditorInner({
                                         .replace(/366/g, String(securityConfig.labels.daysCount || 366));
 
                                     if (rt.layout === 'merged') {
-                                      const totalVal = String(
-                                          bidder[`row_${rIdx}_total`] ?? bidder.values?.[`row_${rIdx}_total`] ?? ''
-                                      );
+                                      const totalVal = resolveSecurityMergedTotal(bidder, rIdx);
+                                      const fieldKey =
+                                        rIdx === 1
+                                          ? `bidder-${bIdx}-totalRowB`
+                                          : rIdx === 3
+                                            ? `bidder-${bIdx}-totalRowD`
+                                            : `bidder-${bIdx}-row_${rIdx}_total`;
+                                      const shiftContextLabel =
+                                        rIdx === 1
+                                          ? `${descLabel} - Row B (12 hr shift without firearms)`
+                                          : rIdx === 3
+                                            ? `${descLabel} - Row D (9 hr shift with firearms)`
+                                            : `Row ${rIdx + 1}: ${descLabel}`;
+                                      const prevRowIdx = rIdx - 1;
+                                      const prevRateRaw =
+                                        prevRowIdx >= 0
+                                          ? (bidder[`row_${prevRowIdx}_price_with_comm`] ??
+                                            bidder.values?.[`row_${prevRowIdx}_price_with_comm`] ??
+                                            (prevRowIdx === 0
+                                              ? (bidder.ratesShiftWithoutFirearms ?? bidder.values?.ratesShiftWithoutFirearms)
+                                              : ''))
+                                          : '';
+                                      const prevRateFormatted = formatMoneyFixed2(prevRateRaw);
+                                      const prevRowLetter = rIdx === 1 ? 'Row A' : rIdx === 3 ? 'Row C' : `Row ${prevRowIdx + 1}`;
                                       return (
                                           <div
                                               key={rt.id || rIdx}
                                               className="p-2.5 bg-amber-50/50 border border-amber-200/80 rounded-lg space-y-1"
                                           >
-                                            <label className="text-[11px] font-bold text-slate-800 flex items-center justify-between">
-                                              <span>Row {rIdx + 1}: {descLabel}</span>
-                                              <span className="text-[10px] text-slate-400 font-normal">LKR</span>
+                                            <label className="text-[11px] font-bold text-slate-800 flex items-center justify-between gap-2">
+                                              <span>{shiftContextLabel}</span>
+                                              <span className="text-[10px] text-slate-400 font-normal shrink-0">LKR</span>
                                             </label>
                                             <AmountInput
+                                                formatDecimalsOnBlur
                                                 value={totalVal}
                                                 onValueChange={(raw) =>
                                                     handleSecurityRowFieldChange(bIdx, rIdx, 'total', raw, true)
                                                 }
-                                                placeholder="e.g. 1,250,000.00"
+                                                onFocus={() => focusField(fieldKey)}
+                                                onBlur={blurField}
+                                                placeholder="e.g. 123,000,000.00"
                                                 className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
                                             />
+                                            {prevRateFormatted && (
+                                              <p className="text-[10.5px] text-slate-500">
+                                                Per-person price ({prevRowLetter}): LKR {prevRateFormatted} (enter total manually)
+                                              </p>
+                                            )}
                                           </div>
                                       );
                                     }
@@ -5795,6 +6324,7 @@ function OpeningSheetEditorInner({
                                                       <span className="text-[10px] text-slate-400 font-normal">LKR</span>
                                                     </label>
                                                     <AmountInput
+                                                        formatDecimalsOnBlur
                                                         value={cellVal !== undefined && cellVal !== null ? String(cellVal) : ''}
                                                         onValueChange={(raw) =>
                                                             handleSecurityRowFieldChange(bIdx, rIdx, col.id, raw, false)
@@ -6165,17 +6695,52 @@ function OpeningSheetEditorInner({
                             );
                           })()}
                           {isBoltsNuts && (() => {
+                            const customCols = (formData.boltsConfig?.columns || []).filter(
+                              (c) => c.visible !== false && c.isCustom
+                            );
+                            if (customCols.length === 0) return null;
+                            return (
+                              <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {customCols.map((col) => (
+                                  <div key={col.id} className="space-y-1">
+                                    <label className="text-[11px] font-medium text-slate-600 block">{col.label}</label>
+                                    <input
+                                      type="text"
+                                      value={String(bidder.customValues?.[col.key] || '')}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setFormData((prev) => {
+                                          if (!prev) return prev;
+                                          const nextBidders = [...(prev.bidders || [])];
+                                          const target = { ...(nextBidders[bIdx] || {}) } as any;
+                                          target.customValues = { ...(target.customValues || {}), [col.key]: val };
+                                          nextBidders[bIdx] = target;
+                                          return { ...prev, bidders: nextBidders };
+                                        });
+                                      }}
+                                      placeholder={`Enter ${col.label.toLowerCase()}...`}
+                                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })()}
+                          {isBoltsNuts && (() => {
+                            const fallbackDesc = (formData.tenderDetails?.description || formData.tenderDescription || formData.sheetDescription || 'Bolts & Nuts Item').trim();
                             const itemsForBidder =
-                              formData.items && formData.items.length > 0 ? formData.items : DEFAULT_BOLTS_NUTS_ITEMS;
+                              formData.items && formData.items.length > 0
+                                ? formData.items
+                                : [{ description: fallbackDesc, qty: '', unit: 'Nos' }];
                             const currentItemValues = Array.isArray(bidder.itemValues) ? bidder.itemValues : [];
-                            const updateItemValue = (itemIdx: number, fieldName: string, val: string) => {
+                            const updateItemValue = (itemIdx: number, patch: Record<string, any>) => {
                               setFormData((prev) => {
                                 if (!prev) return prev;
                                 const nextBidders = [...(prev.bidders || [])];
                                 const target = { ...(nextBidders[bIdx] || {}) } as any;
                                 const nextValues = Array.isArray(target.itemValues) ? [...target.itemValues] : [];
                                 while (nextValues.length <= itemIdx) nextValues.push({});
-                                nextValues[itemIdx] = { ...(nextValues[itemIdx] || {}), [fieldName]: val };
+                                nextValues[itemIdx] = { ...(nextValues[itemIdx] || {}), ...patch };
                                 target.itemValues = nextValues;
                                 nextBidders[bIdx] = target;
                                 return { ...prev, bidders: nextBidders };
@@ -6192,64 +6757,122 @@ function OpeningSheetEditorInner({
                                     <thead className="bg-slate-50 text-slate-600">
                                       <tr>
                                         <th className="p-1 text-left font-semibold border-b border-slate-200">Item</th>
-                                        <th className="p-1 text-center font-semibold border-b border-slate-200 w-12">Qty</th>
+                                        <th className="p-1 text-center font-semibold border-b border-slate-200 w-14">Qty</th>
                                         <th className="p-1 text-left font-semibold border-b border-slate-200 w-24">Make/Model</th>
                                         <th className="p-1 text-right font-semibold border-b border-slate-200 w-24">Unit Excl VAT</th>
-                                        <th className="p-1 text-right font-semibold border-b border-slate-200 w-24">Total Excl (Auto)</th>
+                                        <th className="p-1 text-right font-semibold border-b border-slate-200 w-28">Total Excl (Auto)</th>
                                         <th className="p-1 text-right font-semibold border-b border-slate-200 w-24">Total VAT</th>
-                                        <th className="p-1 text-right font-semibold border-b border-slate-200 w-24">Total Incl (Auto)</th>
+                                        <th className="p-1 text-right font-semibold border-b border-slate-200 w-28">Total Incl (Auto)</th>
                                       </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                       {itemsForBidder.map((item, iIdx) => {
                                         const iv = currentItemValues[iIdx] || {};
                                         const fin = computeBoltsRowFinancials(item, iv);
+                                        const isExclOverride = Boolean(iv.totalExclOverride);
+                                        const isInclOverride = Boolean(iv.totalInclOverride);
                                         return (
                                           <tr key={iIdx} className="bg-white">
                                             <td className="p-1 text-slate-700 font-medium">{item.description}</td>
-                                            <td className="p-1 text-center text-slate-600">{item.qty}</td>
+                                            <td className="p-1 text-center text-slate-700 font-semibold">{formatBoltsQuantity(item.qty)}</td>
                                             <td className="p-1">
                                               <input
                                                 type="text"
                                                 value={iv.makeModel || ''}
-                                                onChange={(e) => updateItemValue(iIdx, 'makeModel', e.target.value)}
+                                                onChange={(e) => updateItemValue(iIdx, { makeModel: e.target.value })}
                                                 placeholder="Make/Model"
                                                 className="w-full px-1.5 py-0.5 border border-slate-200 rounded text-[10.5px]"
                                               />
                                             </td>
                                             <td className="p-1">
                                               <AmountInput
+                                                formatDecimalsOnBlur
                                                 value={String(iv.unitPriceExcl ?? '')}
-                                                onValueChange={(v) => updateItemValue(iIdx, 'unitPriceExcl', v)}
+                                                onValueChange={(v) => updateItemValue(iIdx, { unitPriceExcl: v })}
                                                 placeholder="0.00"
                                                 className="w-full px-1.5 py-0.5 border border-slate-200 rounded text-right text-[10.5px]"
                                               />
                                             </td>
                                             <td className="p-1">
-                                              <input
-                                                type="text"
-                                                readOnly
-                                                value={fin.totalExcl}
-                                                placeholder="Auto"
-                                                className="w-full px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded text-right text-[10.5px] text-slate-700 cursor-default"
-                                              />
+                                              <div className="flex items-center gap-1">
+                                                {isExclOverride ? (
+                                                  <AmountInput
+                                                    formatDecimalsOnBlur
+                                                    value={String(iv.totalExcl ?? '')}
+                                                    onValueChange={(v) => updateItemValue(iIdx, { totalExcl: v })}
+                                                    placeholder="0.00"
+                                                    className="w-full px-1.5 py-0.5 bg-amber-50 border border-amber-300 rounded text-right text-[10.5px]"
+                                                  />
+                                                ) : (
+                                                  <input
+                                                    type="text"
+                                                    readOnly
+                                                    value={fin.totalExcl}
+                                                    placeholder="Auto"
+                                                    className="w-full px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded text-right text-[10.5px] text-slate-700 cursor-default"
+                                                  />
+                                                )}
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    updateItemValue(
+                                                      iIdx,
+                                                      isExclOverride
+                                                        ? { totalExclOverride: false, totalExcl: '' }
+                                                        : { totalExclOverride: true, totalExcl: fin.totalExcl || '' }
+                                                    )
+                                                  }
+                                                  title={isExclOverride ? 'Reset to auto calculation' : 'Override total manually'}
+                                                  className="text-[9.5px] px-1 py-0.5 rounded border border-slate-200 text-slate-600 hover:bg-slate-100 shrink-0"
+                                                >
+                                                  {isExclOverride ? 'Auto' : 'Edit'}
+                                                </button>
+                                              </div>
                                             </td>
                                             <td className="p-1">
                                               <AmountInput
+                                                formatDecimalsOnBlur
                                                 value={String(iv.totalVat ?? '')}
-                                                onValueChange={(v) => updateItemValue(iIdx, 'totalVat', v)}
+                                                onValueChange={(v) => updateItemValue(iIdx, { totalVat: v })}
                                                 placeholder="0.00"
                                                 className="w-full px-1.5 py-0.5 border border-slate-200 rounded text-right text-[10.5px]"
                                               />
                                             </td>
                                             <td className="p-1">
-                                              <input
-                                                type="text"
-                                                readOnly
-                                                value={fin.totalIncl}
-                                                placeholder="Auto"
-                                                className="w-full px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded text-right text-[10.5px] text-slate-700 font-semibold cursor-default"
-                                              />
+                                              <div className="flex items-center gap-1">
+                                                {isInclOverride ? (
+                                                  <AmountInput
+                                                    formatDecimalsOnBlur
+                                                    value={String(iv.totalIncl ?? '')}
+                                                    onValueChange={(v) => updateItemValue(iIdx, { totalIncl: v })}
+                                                    placeholder="0.00"
+                                                    className="w-full px-1.5 py-0.5 bg-amber-50 border border-amber-300 rounded text-right text-[10.5px] font-semibold"
+                                                  />
+                                                ) : (
+                                                  <input
+                                                    type="text"
+                                                    readOnly
+                                                    value={fin.totalIncl}
+                                                    placeholder="Auto"
+                                                    className="w-full px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded text-right text-[10.5px] text-slate-700 font-semibold cursor-default"
+                                                  />
+                                                )}
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    updateItemValue(
+                                                      iIdx,
+                                                      isInclOverride
+                                                        ? { totalInclOverride: false, totalIncl: '' }
+                                                        : { totalInclOverride: true, totalIncl: fin.totalIncl || '' }
+                                                    )
+                                                  }
+                                                  title={isInclOverride ? 'Reset to auto calculation' : 'Override total manually'}
+                                                  className="text-[9.5px] px-1 py-0.5 rounded border border-slate-200 text-slate-600 hover:bg-slate-100 shrink-0"
+                                                >
+                                                  {isInclOverride ? 'Auto' : 'Edit'}
+                                                </button>
+                                              </div>
                                             </td>
                                           </tr>
                                         );
@@ -6546,7 +7169,22 @@ function OpeningSheetEditorInner({
           {/* Header & Zoom Controls */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <span className="text-xs font-bold uppercase tracking-wider text-white drop-shadow">
-              LIVE SHEET PREVIEW ({isCivilNumbered ? 'CIVIL' : (isCivilNamed ? 'CIVIL' : (isBoltsNuts ? 'BOLTS & NUTS' : (isCircuitBreakers ? 'CIRCUIT BREAKERS' : (isItEquipment ? 'IT EQUIPMENT' : (isCanteen ? 'CANTEEN SERVICES' : (isPoles ? 'POLES SUPPLY' : (isLotWise ? 'LOT-WISE BIDS' : (isMaterials ? 'MATERIALS SUPPLY' : (isJanitorial ? 'JANITORIAL SERVICES' : (isSecurity ? 'SECURITY SERVICES' : (isVehicle ? 'VEHICLE HIRING' : 'BUILDING RENTAL')))))))))))} - {isCanteen ? 'A4 PORTRAIT 210 x 297 MM' : 'A4 LANDSCAPE 297 x 210 MM'})
+              LIVE SHEET PREVIEW ({({
+                civil_boq_numbered: 'CIVIL',
+                civil_boq_named: 'CIVIL',
+                bolts_nuts: 'MATERIALS 2 - BOLTS & NUTS',
+                circuit_breakers: 'CIRCUIT BREAKERS',
+                it_related_items: 'IT RELATED ITEMS',
+                canteen_services: 'CANTEEN SERVICES',
+                poles_supply: 'POLES SUPPLY',
+                lot_wise_bids: 'LOT-WISE BIDS',
+                material_1: 'MATERIAL 1',
+                material_2: 'MATERIALS 2 - BOLTS & NUTS',
+                materials_supply: 'MATERIAL 1',
+                janitorial_services: 'JANITORIAL SERVICES',
+                security_services: 'SECURITY SERVICES',
+                vehicle_hiring: 'VEHICLE HIRING'
+              } as Record<string, string>)[formData.sheetType] || 'BUILDING RENTAL'} - {isCanteen ? 'A4 PORTRAIT 210 x 297 MM' : 'A4 LANDSCAPE 297 x 210 MM'})
             </span>
 
             <div className="flex items-center gap-2">
@@ -6643,8 +7281,10 @@ function OpeningSheetEditorInner({
               #opening-sheet-print-container .bolts-nuts-table th {
                 font-size: 7.5pt !important;
                 line-height: 1.1 !important;
+                padding: 1px 2px !important;
                 overflow: visible !important;
                 word-break: normal !important;
+                overflow-wrap: normal !important;
                 hyphens: none !important;
               }
               #opening-sheet-print-container .bolts-nuts-table td.bolts-align-left {
@@ -6652,6 +7292,9 @@ function OpeningSheetEditorInner({
               }
               #opening-sheet-print-container .bolts-nuts-table td.bolts-align-right {
                 text-align: right !important;
+              }
+              #opening-sheet-print-container .bolts-nuts-table td.bolts-align-top {
+                vertical-align: top !important;
               }
               #opening-sheet-print-container .it-equipment-table td.it-align-left {
                 text-align: left !important;
@@ -6678,7 +7321,7 @@ function OpeningSheetEditorInner({
               @media print {
                 @page {
                   size: ${isCanteen ? 'A4 portrait' : 'A4 landscape'};
-                  margin: ${isCanteen ? '12mm' : '8mm 10mm'};
+                  margin: ${isBoltsNuts ? '0' : (isCanteen ? '12mm' : '8mm 10mm')};
                 }
                 html, body {
                   -webkit-print-color-adjust: exact !important;
@@ -6729,15 +7372,16 @@ function OpeningSheetEditorInner({
                   position: static !important;
                   transform: none !important;
                   transform-origin: top center !important;
-                  width: 100% !important;
-                  height: ${isCanteen ? 'auto' : '194mm'} !important;
-                  min-height: ${isCanteen ? 'auto' : '194mm'} !important;
+                  width: ${isBoltsNuts ? '297mm' : '100%'} !important;
+                  height: ${isCanteen ? 'auto' : (isBoltsNuts ? '210mm' : '194mm')} !important;
+                  min-height: ${isCanteen ? 'auto' : (isBoltsNuts ? '210mm' : '194mm')} !important;
                   margin: 0 auto !important;
-                  padding: 0 !important;
+                  padding: ${isBoltsNuts ? '8mm 10mm' : '0'} !important;
                   box-shadow: none !important;
                   border: none !important;
                   border-radius: 0 !important;
                   overflow: visible !important;
+                  box-sizing: border-box !important;
                 }
                 #opening-sheet-print-container table {
                   width: 100% !important;
@@ -6769,8 +7413,10 @@ function OpeningSheetEditorInner({
                 #opening-sheet-print-container .bolts-nuts-table td {
                   font-size: 7.5pt !important;
                   line-height: 1.1 !important;
+                  padding: 1px 2px !important;
                   overflow: visible !important;
                   word-break: normal !important;
+                  overflow-wrap: normal !important;
                   hyphens: none !important;
                 }
                 #opening-sheet-print-container .it-equipment-table th {
@@ -6854,6 +7500,12 @@ function OpeningSheetEditorInner({
                               ? 5
                               : isSecurity
                               ? SHEET_LAYOUT.BIDDER_ROW_COUNT
+                              : isBoltsNuts
+                              ? Math.max(
+                                  1,
+                                  Math.max(1, (formData.bidders || []).slice(pageIdx * 3, (pageIdx + 1) * 3).length) *
+                                    Math.max(1, (formData.items && formData.items.length > 0 ? formData.items.length : 1))
+                                )
                               : isCircuitBreakers
                               ? Math.max(1, (formData.bidders || []).slice(pageIdx * 4, (pageIdx + 1) * 4).length)
                               : Math.max(1, (formData.bidders || []).slice(pageIdx * biddersPerPage, (pageIdx + 1) * biddersPerPage).length)
@@ -6868,6 +7520,8 @@ function OpeningSheetEditorInner({
                             formData.tenderNumber,
                             formData.openingDateFormatted || formData.openingDate,
                             formData.openingTime,
+                            formData.showPlCode ? 'pl1' : 'pl0',
+                            (formData.boltsConfig?.columns || []).filter((c) => c.visible !== false).length,
                             (formData.bidders || []).map((b: any) => `${b?.nameAndAddress || b?.bidderNameAddress || b?.name || ''}|${b?.remarks || ''}`).join(';'),
                             (formData.items || []).map((it: any) => it?.description || '').join(';'),
                             (formData.committee || []).map((c: any) => `${c?.name || ''}|${c?.designation || ''}`).join(';'),

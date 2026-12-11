@@ -6,6 +6,7 @@ const { buildVehicleHiringDocx } = require('./vehicleHiring');
 const { buildSecurityServicesDocx } = require('./securityServices');
 const { buildJanitorialServicesDocx } = require('./janitorialServices');
 const { buildMaterialsSupplyDocx } = require('./materialsSupply');
+const { buildMaterial2Docx } = require('./material2');
 const { buildLotWiseBidsDocx } = require('./lotWiseBids');
 const { buildPolesSupplyDocx } = require('./polesSupply');
 const { buildCivilBoqDocx } = require('./civilBoq');
@@ -21,6 +22,8 @@ const BUILDERS = {
   security_services: buildSecurityServicesDocx,
   janitorial_services: buildJanitorialServicesDocx,
   canteen_services: buildCanteenServicesDocx,
+  material_1: buildMaterialsSupplyDocx,
+  material_2: buildBoltsNutsDocx,
   materials_supply: buildMaterialsSupplyDocx,
   circuit_breakers: buildMaterialsSupplyDocx,
   it_related_items: buildItRelatedItemsDocx,
