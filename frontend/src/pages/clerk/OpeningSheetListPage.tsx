@@ -58,6 +58,14 @@ export const OPENING_SHEET_CONFIGS: Record<string, OpeningSheetTypeConfig> = {
     categoryDisplayName: 'Janitorial Services',
     templateStatus: 'available'
   },
+  'canteen-services': {
+    sheetTypeKey: 'canteen_services',
+    pageTitle: 'Canteen Services Opening Sheet',
+    subtitle: 'Manage and generate official opening sheets for canteen services tenders',
+    categoryFilterRegex: /^(canteen services|canteen)$/i,
+    categoryDisplayName: 'Canteen Services',
+    templateStatus: 'available'
+  },
   'material-1': {
     sheetTypeKey: 'material_1',
     pageTitle: 'Material 1 Opening Sheet',
@@ -67,11 +75,11 @@ export const OPENING_SHEET_CONFIGS: Record<string, OpeningSheetTypeConfig> = {
     templateStatus: 'available'
   },
   'material-2': {
-    sheetTypeKey: 'material_2',
-    pageTitle: 'Material 2 Opening Sheet',
-    subtitle: 'Manage and generate official Material 2 opening sheets for materials supply tenders',
-    categoryFilterRegex: /^(material 2|materials supply|material supplies|materials|stores|goods)$/i,
-    categoryDisplayName: 'Material 2',
+    sheetTypeKey: 'bolts_nuts',
+    pageTitle: 'Materials 2 (Bolts & Nuts) Opening Sheet',
+    subtitle: 'Manage and generate official Materials 2 - Bolts & Nuts opening sheets',
+    categoryFilterRegex: /^(materials\s*-\s*bolts\s*&\s*nuts|bolts\s*&\s*nuts|material\s*2|materials\s*2|materials supply|material supplies|materials|stores|goods)$/i,
+    categoryDisplayName: 'Materials 2 - Bolts & Nuts',
     templateStatus: 'available'
   },
   'material-supply': {
@@ -110,7 +118,7 @@ export const OPENING_SHEET_CONFIGS: Record<string, OpeningSheetTypeConfig> = {
     sheetTypeKey: 'it_related_items',
     pageTitle: 'IT Related Items Opening Sheet',
     subtitle: 'Manage and generate official opening sheets for IT related items tenders',
-    categoryFilterRegex: /^(it|it related|it relevant|it items|computers|computer|hardware|software)$/i,
+    categoryFilterRegex: /^(it|it related|it related items|it equipment|it relevant|it items|computers|computer|hardware|software)$/i,
     categoryDisplayName: 'IT Related Items',
     templateStatus: 'available'
   }

@@ -18,6 +18,7 @@ const {
   formatTenderNumberForSheet
 } = require('./shared');
 const { VerticalAlign, HeightRule } = require('docx');
+const { formatMoneyFixed2 } = require('../amountFormat');
 
 /**
  * Helper to create a compact, vertically-centered table cell for A4 Landscape printing
@@ -69,14 +70,7 @@ function jCell(text, opts = {}) {
 }
 
 function formatMoneyVal(raw) {
-  if (raw === undefined || raw === null) return '';
-  const s = String(raw).trim();
-  if (!s) return '';
-  const num = Number(s.replace(/,/g, ''));
-  if (!isNaN(num) && s !== '-') {
-    return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }
-  return s;
+  return formatMoneyFixed2(raw);
 }
 
 function sumAmounts(vals) {
@@ -387,11 +381,11 @@ function buildJanitorialTable(pageBidders, locList, bidSecurityAmt, totalLabel) 
       cells.push(
           jCell(loc.janitors || '', { width: colDxa[3], size: 14 }),
           jCell(loc.supervisors || '', { width: colDxa[4], size: 14 }),
-          jCell(formatMoneyVal(loc.totalPricePerMonth), { width: colDxa[5], size: 14 }),
-          jCell(formatMoneyVal(loc.materialsPrice), { width: colDxa[6], size: 14 }),
-          jCell(formatMoneyVal(loc.janitorialPrice), { width: colDxa[7], size: 14 }),
-          jCell(formatMoneyVal(loc.vatComponent), { width: colDxa[8], size: 14 }),
-          jCell(formatMoneyVal(loc.totalPerYear), { width: colDxa[9], size: 14 })
+          jCell(formatMoneyVal(loc.totalPricePerMonth), { width: colDxa[5], size: 14, alignment: AlignmentType.RIGHT }),
+          jCell(formatMoneyVal(loc.materialsPrice), { width: colDxa[6], size: 14, alignment: AlignmentType.RIGHT }),
+          jCell(formatMoneyVal(loc.janitorialPrice), { width: colDxa[7], size: 14, alignment: AlignmentType.RIGHT }),
+          jCell(formatMoneyVal(loc.vatComponent), { width: colDxa[8], size: 14, alignment: AlignmentType.RIGHT }),
+          jCell(formatMoneyVal(loc.totalPerYear), { width: colDxa[9], size: 14, alignment: AlignmentType.RIGHT })
       );
 
       if (lIdx === 0) {
@@ -429,7 +423,7 @@ function buildJanitorialTable(pageBidders, locList, bidSecurityAmt, totalLabel) 
               width: colDxa[9],
               bold: true,
               size: 14,
-              alignment: AlignmentType.CENTER
+              alignment: AlignmentType.RIGHT
             })
           ]
         })

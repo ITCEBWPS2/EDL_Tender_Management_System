@@ -24,6 +24,7 @@ import { BecEmailLogCard } from '../../components/records/BecEmailLogCard';
 import { MemberSlot } from '../../components/ui/BecMemberPicker';
 import { BecCommitteeFields, BecSlotKey, BecFieldKey } from '../../components/shared/BecCommitteeFields';
 import { TenderItemsTable, TenderItemRow } from '../../components/clerk/TenderItemsTable';
+import { normalizeStoredNumericOnBlur } from '../../utils/amountFormat';
 import { buildEdlEmail, validateEdlEmail, getEdlDomain } from '../../utils/edlEmailHelper';
 import { extractStaffUnit } from '../../utils/becMember';
 import { mapSheetBidderToBidBond } from '../../utils/mapSheetBidderToBidBond';
@@ -46,6 +47,7 @@ import { BidBondTabs } from '../../components/clerk/BidBondTabs';
 import { BidBondItem } from '../../types/bidBond';
 import { BidTimeSchedule } from '../../components/clerk/BidTimeSchedule';
 import { SectionErrorBoundary } from '../../components/clerk/SectionErrorBoundary';
+import { getSectionTitle } from '../../config/partSections';
 import {
   TimeScheduleData,
   createDefaultTimeSchedule,
@@ -78,7 +80,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
   const [tenderSeq, setTenderSeq] = useState<string>('');
   const [plCode, setPlCode] = useState<string>('');
   const [tenderItems, setTenderItems] = useState<TenderItemRow[]>([
-    { plCode: '', description: '', quantity: '', unit: '', unitPrice: '' }
+    { plCode: '', description: '', unitPrice: '' }
   ]);
   const [itemRowErrors, setItemRowErrors] = useState<Record<number, { plCode?: string; description?: string }>>({});
   const [relevantTo, setRelevantTo] = useState<string>('');
@@ -121,9 +123,13 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     const matchedCat = findCategoryByName(newCat, activeCategories);
     const nextTemplate = getTemplateKeyForCategoryName(newCat) || getOpeningSheetForCategory(newCat) || '';
     const nextCatId =
-      nextTemplate === 'material_1' || nextTemplate === 'material_2'
-        ? nextTemplate
-        : (matchedCat ? (matchedCat.id || (matchedCat as any)._id || '') : '');
+      nextTemplate === 'material_1'
+        ? 'material_1'
+        : matchedCat
+        ? (matchedCat.id || (matchedCat as any)._id || '')
+        : nextTemplate === 'bolts_nuts'
+        ? 'material_2'
+        : '';
     const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
 
     if (openingSheetTypeSource === 'manual' && openingSheetCategoryId && openingSheetCategoryId !== nextCatId) {
@@ -179,16 +185,21 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     tenderSeqRef.current = tenderSeq;
   }, [tenderSeq]);
 
-  // Section 3: Time Schedule (auto-derives bidStartDate, bidOpenDate, fileSentToTecDate)
+  // Section 3: Time Schedule (auto-derives bidStartDate, paperNoticeDate, bidClosingDate, bidOpenDate, fileSentToTecDate)
   const [timeSchedule, setTimeSchedule] = useState<TimeScheduleData>(() => createDefaultTimeSchedule());
+  const [loadedLegacyCompleted, setLoadedLegacyCompleted] = useState<boolean>(false);
   const {
     bidStartDate,
+    paperNoticeDate,
+    bidClosingDate,
     bidOpenDate,
     fileSentToTecDate
   } = useMemo(() => {
     const d = deriveLegacyDatesFromSchedule(timeSchedule);
     return {
       bidStartDate: d.bidStartDate || '',
+      paperNoticeDate: d.paperNoticeDate || '',
+      bidClosingDate: d.bidClosingDate || '',
       bidOpenDate: d.bidOpenDate || '',
       fileSentToTecDate: d.fileSentToTecDate || ''
     };
@@ -446,6 +457,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       openingSheetHydratedRef.current = false;
       setSheetBidders([]);
       setTimeSchedule(createDefaultTimeSchedule());
+      setLoadedLegacyCompleted(false);
       setDuplicateRecordInfo(null);
       setDuplicateError(null);
       setServerError(null);
@@ -515,17 +527,20 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           data.items.map((it: any) => ({
             plCode: (it.plCode || '').toUpperCase(),
             description: it.description || '',
-            quantity: it.quantity !== undefined && it.quantity !== null ? String(it.quantity) : '',
-            unit: it.unit || '',
-            unitPrice: it.unitPrice !== undefined && it.unitPrice !== null ? String(it.unitPrice) : ''
+            quantity: it.quantity !== undefined && it.quantity !== null ? String(it.quantity) : undefined,
+            unit: it.unit || undefined,
+            unitPrice:
+              it.unitPrice !== undefined && it.unitPrice !== null && String(it.unitPrice) !== ''
+                ? normalizeStoredNumericOnBlur(it.unitPrice)
+                : ''
           }))
         );
       } else if (loadedPl) {
         setTenderItems([
-          { plCode: loadedPl, description: data.description || '', quantity: '', unit: '', unitPrice: '' }
+          { plCode: loadedPl, description: data.description || '', unitPrice: '' }
         ]);
       } else {
-        setTenderItems([{ plCode: '', description: '', quantity: '', unit: '', unitPrice: '' }]);
+        setTenderItems([{ plCode: '', description: '', unitPrice: '' }]);
       }
       setRelevantTo(data.relevantTo || data.relevant_to || '');
       setCategory(data.category || '');
@@ -566,11 +581,25 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       openingSheetHydratedRef.current = false;
       setRecordLoadedVersion((v) => v + 1);
 
+      const rawStage = data.workflowStage || data.workflow_stage || '';
+      const rawIsDraft = data.isDraft === true || data.is_draft === true;
+      const isNewSchema = Boolean(
+        data.timeSchedule?.schemaVersion === 2 ||
+        (Array.isArray(data.timeSchedule?.activities) && data.timeSchedule.activities.length > 0)
+      );
+      setLoadedLegacyCompleted(Boolean(rawStage && rawStage !== 'clerk1_pending' && !rawIsDraft && !isNewSchema));
+
       setTimeSchedule(
         normalizeTimeScheduleInput(data.timeSchedule, {
           bidStartDate: data.bidStartDate,
+          paperNoticeDate: data.paperNoticeDate || data.paper_notice_date,
           bidOpenDate: data.bidOpenDate,
-          fileSentToTecDate: data.fileSentToTecDate
+          bidClosingDate: data.bidClosingDate || data.bid_closing_date,
+          fileSentToTecDate: data.fileSentToTecDate,
+          bidValidityFrom: data.bidValidityFrom || data.bid_validity_from,
+          bidValidityTo: data.bidValidityTo || data.bid_validity_to,
+          bidSecurityValidityFrom: data.bidSecurityValidityFrom || data.bid_security_validity_from,
+          bidSecurityValidityTo: data.bidSecurityValidityTo || data.bid_security_validity_to
         })
       );
 
@@ -1237,24 +1266,38 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     // Section 2: Opening Sheet validation (optional or if sheet type selected)
     // Keep it non-blocking if empty, but if type is selected bidders can be entered
 
-    // 6. Section 3: Time Schedule validation (4 manual dates required + monotonic order on Submit)
-    const scheduleSteps = Array.isArray(timeSchedule?.steps) ? timeSchedule.steps : [];
-    const s1 = scheduleSteps.find((s) => s.no === 1)?.expectedDate || '';
-    const s2 = scheduleSteps.find((s) => s.no === 2)?.expectedDate || '';
-    const s5 = scheduleSteps.find((s) => s.no === 5)?.expectedDate || '';
-    const s6 = scheduleSteps.find((s) => s.no === 6)?.expectedDate || '';
+    // 6. Section 3: Time Schedule validation (rows 1, 5, 6 + Bid Validity & Bid Security Validity + chronological order)
+    const scheduleActivities = Array.isArray(timeSchedule?.activities) ? timeSchedule.activities : [];
+    const s1 = scheduleActivities.find((a) => a.id === 1)?.date || '';
+    const s5 = scheduleActivities.find((a) => a.id === 5)?.date || '';
+    const s6 = scheduleActivities.find((a) => a.id === 6)?.date || '';
+    const bvFrom = timeSchedule?.bidValidity?.from || '';
+    const bvTo = timeSchedule?.bidValidity?.to || '';
+    const bsvFrom = timeSchedule?.bidSecurityValidity?.from || '';
+    const bsvTo = timeSchedule?.bidSecurityValidity?.to || '';
 
-    if (!s1) newErrors.timeScheduleStep1 = 'Initiation of Bid date (Step 1) is required';
-    if (!s2) newErrors.timeScheduleStep2 = 'Preparation of Draft Bid Document date (Step 2) is required';
-    if (!s5) newErrors.timeScheduleStep5 = 'Publishing of Bid date (Step 5) is required';
-    if (!s6) newErrors.timeScheduleStep6 = 'Closing of Bid date (Step 6) is required';
+    if (!loadedLegacyCompleted) {
+      if (!s1) newErrors.timeScheduleStep1 = 'Initiation of Bid date (Activity 1) is required';
+      if (!s5) newErrors.timeScheduleStep5 = 'Publishing of Bid date (Activity 5) is required';
+      if (!s6) newErrors.timeScheduleStep6 = 'Closing of Bid date (Activity 6) is required';
+      if (!bvFrom || !bvTo) {
+        newErrors.bidValidityPeriod = 'Bid Validity Period (From and To) is required';
+      }
+      if (!bsvFrom || !bsvTo) {
+        newErrors.bidSecurityValidityPeriod = 'Bid Security Validity Period (From and To) is required';
+      }
+    }
 
-    if (s1 && s2 && s2 < s1) {
-      newErrors.timeScheduleOrder = 'Time Schedule dates must be in chronological order: Step 1 <= Step 2 <= Step 5 <= Step 6';
-    } else if (s2 && s5 && s5 < s2) {
-      newErrors.timeScheduleOrder = 'Time Schedule dates must be in chronological order: Step 1 <= Step 2 <= Step 5 <= Step 6';
-    } else if (s5 && s6 && s6 < s5) {
-      newErrors.timeScheduleOrder = 'Time Schedule dates must be in chronological order: Step 1 <= Step 2 <= Step 5 <= Step 6';
+    if (s1 && s5 && s5 < s1) {
+      newErrors.timeScheduleOrder = 'Publishing of Bid date cannot be earlier than Initiation of Bid date.';
+    } else if (s5 && s6 && s6 <= s5) {
+      newErrors.timeScheduleOrder = 'Closing of Bid date must be after Publishing of Bid date.';
+    }
+    if (bvFrom && bvTo && bvTo <= bvFrom) {
+      newErrors.bidValidityPeriod = 'Bid Validity Period "To" date must be after "From" date.';
+    }
+    if (bsvFrom && bsvTo && bsvTo <= bsvFrom) {
+      newErrors.bidSecurityValidityPeriod = 'Bid Security Validity Period "To" date must be after "From" date.';
     }
 
     // 7. BEC Committee validation: Chairman, Member 1, Member 2 are required (name at minimum); duplicate check
@@ -1381,13 +1424,20 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
 
     const formattedItems = isPlRequired
       ? tenderItems
-          .map(row => ({
-            plCode: normalizePlCode(row.plCode),
-            description: row.description.trim(),
-            quantity: row.quantity !== '' && Number.isFinite(Number(row.quantity)) ? Number(row.quantity) : null,
-            unit: row.unit.trim(),
-            unitPrice: row.unitPrice !== '' && Number.isFinite(Number(row.unitPrice)) ? Number(row.unitPrice) : null
-          }))
+          .map(row => {
+            const rawPrice = String(row.unitPrice || '').replace(/,/g, '').trim();
+            const parsedPrice = rawPrice !== '' && Number.isFinite(Number(rawPrice)) ? Number(rawPrice) : null;
+            return {
+              plCode: normalizePlCode(row.plCode),
+              description: row.description.trim(),
+              quantity:
+                row.quantity !== undefined && row.quantity !== '' && Number.isFinite(Number(row.quantity))
+                  ? Number(row.quantity)
+                  : null,
+              unit: row.unit ? row.unit.trim() : '',
+              unitPrice: parsedPrice
+            };
+          })
           .filter(it => it.plCode || it.description)
       : [];
 
@@ -1412,8 +1462,14 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       },
       bidders: sheetBidders,
       bidStartDate: bidStartDate || null,
+      paperNoticeDate: paperNoticeDate || null,
+      bidClosingDate: bidClosingDate || null,
       bidOpenDate: bidOpenDate || null,
       fileSentToTecDate: fileSentToTecDate || null,
+      bidValidityFrom: timeSchedule?.bidValidity?.from || null,
+      bidValidityTo: timeSchedule?.bidValidity?.to || null,
+      bidSecurityValidityFrom: timeSchedule?.bidSecurityValidity?.from || null,
+      bidSecurityValidityTo: timeSchedule?.bidSecurityValidity?.to || null,
       timeSchedule,
       tecCommitteeNumber: committeeNumber || '',
       tecChairman: chairman.name || '',
@@ -1540,9 +1596,12 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
 
     const isSplitMaterial = newCatId === 'material_1' || newCatId === 'material_2';
     const selectedCat = isSplitMaterial ? undefined : findCategoryById(newCatId, activeCategories);
-    const nextTemplate = isSplitMaterial
-      ? newCatId
-      : (selectedCat ? (getTemplateKeyForCategoryName(selectedCat.name) || '') : '');
+    const nextTemplate =
+      newCatId === 'material_1'
+        ? 'material_1'
+        : newCatId === 'material_2'
+        ? 'bolts_nuts'
+        : (selectedCat ? (getTemplateKeyForCategoryName(selectedCat.name) || '') : '');
     const nextLabel =
       newCatId === 'material_1'
         ? 'Material 1'
@@ -1581,9 +1640,13 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     const matchedCat = findCategoryByName(category, activeCategories);
     const nextTemplate = getTemplateKeyForCategoryName(category) || getOpeningSheetForCategory(category) || '';
     const nextCatId =
-      nextTemplate === 'material_1' || nextTemplate === 'material_2'
-        ? nextTemplate
-        : (matchedCat ? (matchedCat.id || (matchedCat as any)._id || '') : '');
+      nextTemplate === 'material_1'
+        ? 'material_1'
+        : matchedCat
+        ? (matchedCat.id || (matchedCat as any)._id || '')
+        : nextTemplate === 'bolts_nuts'
+        ? 'material_2'
+        : '';
     const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
 
     if (currentHasBidders && openingSheetType && openingSheetType !== nextTemplate) {
@@ -1952,7 +2015,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     const canonicalStoredTpl = normalizeTemplateKeyAlias(raw.openingSheetType);
     if (raw.openingSheetCategoryId === 'material_1' || raw.openingSheetCategoryId === 'material_2') {
       setOpeningSheetCategoryId(raw.openingSheetCategoryId);
-      setOpeningSheetType(canonicalStoredTpl || raw.openingSheetCategoryId);
+      setOpeningSheetType(canonicalStoredTpl || (raw.openingSheetCategoryId === 'material_2' ? 'bolts_nuts' : 'material_1'));
       setOpeningSheetTypeSource(src);
       setIsAutoSelected(src === 'auto');
     } else if (raw.openingSheetCategoryId) {
@@ -1960,8 +2023,8 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       if (matched) {
         const mappedTpl = getTemplateKeyForCategoryName(matched.name);
         if (isGenericMaterialsCategoryName(matched.name)) {
-          const splitTpl = canonicalStoredTpl === 'material_2' ? 'material_2' : 'material_1';
-          setOpeningSheetCategoryId(splitTpl);
+          const splitTpl = canonicalStoredTpl === 'bolts_nuts' ? 'bolts_nuts' : 'material_1';
+          setOpeningSheetCategoryId(splitTpl === 'bolts_nuts' ? 'material_2' : 'material_1');
           setOpeningSheetType(splitTpl);
           setOpeningSheetTypeSource(src);
           setIsAutoSelected(src === 'auto');
@@ -1995,9 +2058,9 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     } else if (raw.category) {
       const catMatch = findCategoryByName(raw.category, activeCategories);
       const tpl = getTemplateKeyForCategoryName(raw.category) || getOpeningSheetForCategory(raw.category) || '';
-      if (tpl === 'material_1' || tpl === 'material_2') {
-        setOpeningSheetCategoryId(tpl);
-        setOpeningSheetType(tpl);
+      if (tpl === 'material_1') {
+        setOpeningSheetCategoryId('material_1');
+        setOpeningSheetType('material_1');
         setOpeningSheetTypeSource('auto');
         setIsAutoSelected(true);
       } else if (catMatch) {
@@ -2006,6 +2069,11 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         setOpeningSheetType(tpl);
         setOpeningSheetTypeSource('auto');
         setIsAutoSelected(Boolean(catId && tpl));
+      } else if (tpl === 'bolts_nuts') {
+        setOpeningSheetCategoryId('material_2');
+        setOpeningSheetType('bolts_nuts');
+        setOpeningSheetTypeSource('auto');
+        setIsAutoSelected(true);
       }
     }
     baselineSnapshotRef.current = null;
@@ -2516,13 +2584,13 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
                 <Calendar className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-[16px] font-bold text-slate-900 leading-snug">Section 3: Time Schedule</h2>
-                <p className="text-[11px] text-slate-500">Auto-calculated bid timeline</p>
+                <h2 className="text-[16px] font-bold text-slate-900 leading-snug">{getSectionTitle('part1', 2)}</h2>
+                <p className="text-[11px] text-slate-500">Required tender time schedule details</p>
               </div>
             </div>
           </div>
 
-          <SectionErrorBoundary sectionName="Section 3: Time Schedule">
+          <SectionErrorBoundary sectionName={getSectionTitle('part1', 2)}>
           <BidTimeSchedule
             tenderId={currentRecordIdRef.current}
             tenderNumber={composedTenderNumber}
@@ -2532,18 +2600,20 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
               setTimeSchedule(next);
               if (
                 errors.timeScheduleStep1 ||
-                errors.timeScheduleStep2 ||
                 errors.timeScheduleStep5 ||
                 errors.timeScheduleStep6 ||
-                errors.timeScheduleOrder
+                errors.timeScheduleOrder ||
+                errors.bidValidityPeriod ||
+                errors.bidSecurityValidityPeriod
               ) {
                 setErrors((prev) => {
                   const u = { ...prev };
                   delete u.timeScheduleStep1;
-                  delete u.timeScheduleStep2;
                   delete u.timeScheduleStep5;
                   delete u.timeScheduleStep6;
                   delete u.timeScheduleOrder;
+                  delete u.bidValidityPeriod;
+                  delete u.bidSecurityValidityPeriod;
                   return u;
                 });
               }
@@ -2551,11 +2621,15 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
             readOnly={isReadOnlyStage}
             stepErrors={{
               1: errors.timeScheduleStep1,
-              2: errors.timeScheduleStep2,
               5: errors.timeScheduleStep5,
               6: errors.timeScheduleStep6
             }}
             orderError={errors.timeScheduleOrder}
+            validityErrors={{
+              bidValidity: errors.bidValidityPeriod,
+              bidSecurityValidity: errors.bidSecurityValidityPeriod
+            }}
+            isLegacyCompletedRecord={loadedLegacyCompleted}
           />
           </SectionErrorBoundary>
         </div>

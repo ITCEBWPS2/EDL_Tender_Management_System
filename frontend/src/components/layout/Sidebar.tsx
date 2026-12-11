@@ -1,13 +1,13 @@
 import { APP_VERSION, APP_VERSION_LABEL } from '../../config/appVersion';
 import { useEffect, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, FileText, Plus, Users, UserPlus, Building2, Download, X, FolderOpen, Briefcase, Gavel, Shield, FileSearch, Bell, ShieldCheck, FileSpreadsheet, Mail, ChevronDown, ChevronRight, Tag } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useRolePath } from '../../utils/rolePath';
 import { can, Resource } from '../../config/permissions';
 import { normalizeRole, getRoleBadgeLabel } from '../../config/roles';
 import { EDL_LOGO } from '../../config/branding';
-import { OPENING_SHEET_MENU, buildOpeningSheetUrl } from '../../config/openingSheetMenu';
+import { getSidebarOpeningSheetItems, buildOpeningSheetUrl } from '../../config/openingSheetMenu';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -18,6 +18,8 @@ interface NavSubItem {
   title: string;
   path: string;
   icon: React.ReactNode;
+  templateKey?: string;
+  slug?: string;
   resource?: Resource;
   action?: 'view' | 'add' | 'edit' | 'delete';
   allowedRoles?: string[];
@@ -44,25 +46,86 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
   // undefined / false = open by default; true = user manually collapsed
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
-  // Helper to determine if a subItem is active (supporting query params like ?template=...)
-  const isSubItemActive = (subPath: string) => {
-    const [pathPart, queryPart] = subPath.split('?');
-    const isPathMatch = location.pathname === pathPart ||
-      (pathPart === '/clerk/clerk1/opening-sheet' && location.pathname.includes('/opening-sheet'));
+  // Helper to determine if a subItem is active (supporting ?template=... and picker slugs)
+  const isSubItemActive = (subItem: NavSubItem) => {
+    if (subItem.templateKey) {
+      if (location.pathname.includes('/opening-sheet') && !location.pathname.includes('/opening-sheets/')) {
+        const locParams = new URLSearchParams(location.search);
+        const currentTemplate = locParams.get('template');
+        const normalizedTemplate =
+          currentTemplate === 'civil' || currentTemplate === 'civil_boq_named'
+            ? 'civil_boq_numbered'
+            : currentTemplate === 'material_2' || currentTemplate === 'material-2' || currentTemplate === 'bolts-nuts'
+            ? 'bolts_nuts'
+            : currentTemplate;
+        return normalizedTemplate === subItem.templateKey;
+      }
+      if (subItem.slug && location.pathname === `/clerk/clerk1/opening-sheets/${subItem.slug}`) {
+        return true;
+      }
+      if (
+        subItem.templateKey === 'bolts_nuts' &&
+        location.pathname === '/clerk/clerk1/opening-sheets/bolts-nuts'
+      ) {
+        return true;
+      }
+      if (
+        subItem.templateKey === 'it_related_items' &&
+        location.pathname === '/clerk/clerk1/opening-sheets/it-relevant-items'
+      ) {
+        return true;
+      }
+      return false;
+    }
 
-    if (!isPathMatch) return false;
+    const [pathPart, queryPart] = subItem.path.split('?');
+    if (location.pathname !== pathPart) return false;
 
     if (queryPart) {
       const subParams = new URLSearchParams(queryPart);
       const locParams = new URLSearchParams(location.search);
       const expectedTemplate = subParams.get('template');
       if (expectedTemplate) {
-        const currentTemplate = locParams.get('template');
-        return currentTemplate === expectedTemplate;
+        return locParams.get('template') === expectedTemplate;
       }
     }
     return true;
   };
+
+  // Keep Opening Sheets group expanded whenever an Opening Sheets child is active
+  useEffect(() => {
+    const isAnyOpeningSheetRoute =
+      location.pathname.includes('/opening-sheet') ||
+      location.pathname.includes('/opening-sheets/');
+    if (!isAnyOpeningSheetRoute) return;
+
+    const sidebarTemplates = getSidebarOpeningSheetItems();
+    const locParams = new URLSearchParams(location.search);
+    const currentTemplate = locParams.get('template');
+    const normalizedTemplate =
+      currentTemplate === 'civil' || currentTemplate === 'civil_boq_named'
+        ? 'civil_boq_numbered'
+        : currentTemplate === 'material_2' || currentTemplate === 'material-2' || currentTemplate === 'bolts-nuts'
+        ? 'bolts_nuts'
+        : currentTemplate;
+
+    const hasActiveSidebarChild = sidebarTemplates.some((item) => {
+      if (location.pathname.includes('/opening-sheet') && !location.pathname.includes('/opening-sheets/')) {
+        return normalizedTemplate === item.templateKey;
+      }
+      if (location.pathname === `/clerk/clerk1/opening-sheets/${item.slug}`) {
+        return true;
+      }
+      if (item.templateKey === 'bolts_nuts' && location.pathname === '/clerk/clerk1/opening-sheets/bolts-nuts') {
+        return true;
+      }
+      return item.templateKey === 'it_related_items' && location.pathname === '/clerk/clerk1/opening-sheets/it-relevant-items';
+    });
+
+    if (hasActiveSidebarChild) {
+      setCollapsedGroups((prev) => (prev['Opening Sheets'] ? { ...prev, 'Opening Sheets': false } : prev));
+    }
+  }, [location.pathname, location.search]);
 
   const handleGroupBarClick = (item: NavItem) => {
     const isManuallyCollapsed = collapsedGroups[item.title] === true;
@@ -75,9 +138,7 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
 
     // If expanding (or keeping expanded) and item has path, navigate to the group's default target
     if (willBeExpanded && item.path) {
-      const isAlreadyOnChild = item.subItems?.some(
-        sub => location.pathname === sub.path || location.pathname.startsWith(`${sub.path}/`)
-      );
+      const isAlreadyOnChild = item.subItems?.some((sub) => isSubItemActive(sub));
       if (!isAlreadyOnChild) {
         navigate(item.path);
       }
@@ -121,6 +182,9 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
     return true;
   };
 
+  const activeTenderIdMatch = location.pathname.match(/\/tenders\/([^/]+)/);
+  const activeTenderId = activeTenderIdMatch?.[1] || sessionStorage.getItem('lastOpeningSheetTenderId');
+
   // NAVIGATION CONFIGURATION FOR CLERK 1
   const clerk1NavItems: NavItem[] = [
     {
@@ -153,42 +217,24 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
     },
     {
       title: 'Opening Sheets',
-      path: '/clerk/clerk1/opening-sheet?template=building_rental',
+      path: buildOpeningSheetUrl({
+        tenderId: activeTenderId,
+        templateKey: 'building_rental',
+        slug: 'building-rental',
+      }),
       icon: <FileSpreadsheet className="w-5 h-5" />,
       isCollapsible: true,
-      subItems: OPENING_SHEET_MENU.map((item) => {
-        const match = location.pathname.match(/\/tenders\/([^/]+)/);
-        const activeTenderId = match?.[1] || sessionStorage.getItem('lastOpeningSheetTenderId');
-        return item.children && item.children.length > 0
-          ? {
-              title: item.label,
-              path: buildOpeningSheetUrl({
-                tenderId: item.children[0]?.alwaysUseSelectionPage ? null : activeTenderId,
-                templateKey: item.children[0]?.templateKey || 'building_rental',
-                slug: item.children[0]?.slug,
-              }),
-              icon: <FileSpreadsheet className="w-4 h-4" />,
-              isCollapsible: true,
-              subItems: item.children.map((child) => ({
-                title: child.label,
-                path: buildOpeningSheetUrl({
-                  tenderId: child.alwaysUseSelectionPage ? null : activeTenderId,
-                  templateKey: child.templateKey || 'building_rental',
-                  slug: child.slug,
-                }),
-                icon: <FileSpreadsheet className="w-4 h-4" />,
-              })),
-            }
-          : {
-              title: item.label,
-              path: buildOpeningSheetUrl({
-                tenderId: item.alwaysUseSelectionPage ? null : activeTenderId,
-                templateKey: item.templateKey || 'building_rental',
-                slug: item.slug,
-              }),
-              icon: <FileSpreadsheet className="w-4 h-4" />,
-            };
-      })
+      subItems: getSidebarOpeningSheetItems().map((item) => ({
+        title: item.menuLabel || item.label,
+        templateKey: item.templateKey,
+        slug: item.slug,
+        path: buildOpeningSheetUrl({
+          tenderId: item.alwaysUseSelectionPage ? null : activeTenderId,
+          templateKey: item.templateKey || 'building_rental',
+          slug: item.slug,
+        }),
+        icon: <FileSpreadsheet className="w-4 h-4" />,
+      }))
     }
   ];
 
@@ -456,13 +502,13 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
             <X className="w-5 h-5" />
           </button>
         </div>
-        <nav className="flex-1 px-3 py-1.5 space-y-[2px] overflow-y-auto sidebar-scrollbar">
+        <nav className="flex-1 px-3 py-1.5 pb-3 space-y-[2px] overflow-y-auto sidebar-scrollbar">
           {filteredNavItems.map(item => {
             const hasSubItems = Boolean(item.subItems && item.subItems.length > 0);
 
             // Collapsible accordion group (for Clerk 1 Letters and Opening Sheets)
             if (hasSubItems && item.isCollapsible) {
-              const isChildActive = item.subItems?.some(sub => isSubItemActive(sub.path)) ?? false;
+              const isChildActive = item.subItems?.some(sub => isSubItemActive(sub)) ?? false;
               // Default to expanded, or if user toggled it
               const isManuallyCollapsed = collapsedGroups[item.title] === true;
               const isExpanded = !isManuallyCollapsed;
@@ -493,74 +539,12 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
 
                    {isExpanded && (
                     <div className="space-y-[2px] pl-2 pt-0.5 border-l border-white/10 ml-3.5">
-                      {item.subItems?.map((subItem: any) => {
-                        if (subItem.isCollapsible && subItem.subItems && subItem.subItems.length > 0) {
-                          const hasActiveChild = subItem.subItems.some((c: any) => isSubItemActive(c.path));
-                          const isNestedOpen = hasActiveChild
-                            ? collapsedGroups[subItem.title] !== true
-                            : collapsedGroups[subItem.title] === false;
-                          return (
-                            <div key={subItem.title} className="space-y-[2px]">
-                              <button
-                                type="button"
-                                aria-expanded={isNestedOpen}
-                                onClick={() =>
-                                  setCollapsedGroups((prev) => ({
-                                    ...prev,
-                                    [subItem.title]: isNestedOpen,
-                                  }))
-                                }
-                                className={`w-full flex items-center justify-between gap-2 px-3 h-[38px] rounded-lg text-[13px] font-medium transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[#F5B700] ${
-                                  hasActiveChild
-                                    ? 'bg-white/10 text-[#FFE08A] font-semibold'
-                                    : 'text-white/80 hover:text-white hover:bg-white/10'
-                                }`}
-                              >
-                                <span className="flex items-center gap-2.5 min-w-0">
-                                  <span className="w-[16px] h-[16px] flex items-center justify-center flex-shrink-0 [&>svg]:w-[16px] [&>svg]:h-[16px]">
-                                    {subItem.icon}
-                                  </span>
-                                  <span className="truncate">{subItem.title}</span>
-                                </span>
-                                <span className="text-white/60 flex-shrink-0">
-                                  {isNestedOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                                </span>
-                              </button>
-                              {isNestedOpen && (
-                                <div className="space-y-[2px] pl-3 pt-0.5 border-l border-white/10 ml-3.5">
-                                  {subItem.subItems.map((child: any) => {
-                                    const childActive = isSubItemActive(child.path);
-                                    return (
-                                      <NavLink
-                                        key={child.path}
-                                        to={child.path}
-                                        end
-                                        aria-current={childActive ? 'page' : undefined}
-                                        className={`flex items-center gap-2.5 px-3 h-[36px] rounded-lg text-[13px] font-medium transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[#F5B700] ${
-                                          childActive
-                                            ? 'bg-gradient-to-r from-[#F5B700] to-[#FFD24D] text-[#5A0519] font-bold shadow-md shadow-black/20'
-                                            : 'text-white/80 hover:text-white hover:bg-white/10'
-                                        }`}
-                                      >
-                                        <span className="w-[15px] h-[15px] flex items-center justify-center flex-shrink-0 [&>svg]:w-[15px] [&>svg]:h-[15px]">
-                                          {child.icon}
-                                        </span>
-                                        <span className="truncate">{child.title}</span>
-                                      </NavLink>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        }
-
-                        const active = isSubItemActive(subItem.path);
+                      {item.subItems?.map((subItem) => {
+                        const active = isSubItemActive(subItem);
                         return (
-                          <NavLink
-                            key={subItem.path}
+                          <Link
+                            key={subItem.templateKey || subItem.path}
                             to={subItem.path}
-                            end
                             aria-current={active ? 'page' : undefined}
                             className={
                               `flex items-center gap-2.5 px-3 h-[38px] rounded-lg text-[13px] font-medium transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[#F5B700] ${
@@ -574,7 +558,7 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
                               {subItem.icon}
                             </span>
                             <span className="truncate">{subItem.title}</span>
-                          </NavLink>
+                          </Link>
                         );
                       })}
                     </div>

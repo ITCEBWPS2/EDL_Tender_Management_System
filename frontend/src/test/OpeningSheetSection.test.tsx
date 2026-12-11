@@ -35,7 +35,7 @@ describe('OpeningSheetSection & exact category mapping', () => {
     expect(getTemplateKeyForCategoryName('Materials - Bolts & Nuts')).toBe('bolts_nuts');
     expect(getTemplateKeyForCategoryName('Material Supplies')).toBe('material_1');
     expect(getTemplateKeyForCategoryName('Material 1')).toBe('material_1');
-    expect(getTemplateKeyForCategoryName('Material 2')).toBe('material_2');
+    expect(getTemplateKeyForCategoryName('Material 2')).toBe('bolts_nuts');
     expect(getTemplateKeyForCategoryName('IT Equipment')).toBe('it_related_items');
     expect(getTemplateKeyForCategoryName('Unserviceable Items')).toBe('lot_wise_bids');
     expect(getTemplateKeyForCategoryName('Other')).toBeNull();
@@ -45,7 +45,7 @@ describe('OpeningSheetSection & exact category mapping', () => {
     expect(findCategoryIdForTemplateKey('civil', CATEGORIES)).toBe('cat-6');
     expect(findCategoryIdForTemplateKey('material_supply', CATEGORIES)).toBe('material_1');
     expect(findCategoryIdForTemplateKey('materials_supply', CATEGORIES)).toBe('material_1');
-    expect(findCategoryIdForTemplateKey('material_2', CATEGORIES)).toBe('material_2');
+    expect(findCategoryIdForTemplateKey('material_2', CATEGORIES)).toBe('cat-2');
     expect(findCategoryIdForTemplateKey('unserviceable_items', CATEGORIES)).toBe('cat-13');
   });
 

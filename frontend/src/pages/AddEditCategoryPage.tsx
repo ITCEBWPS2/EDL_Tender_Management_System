@@ -124,7 +124,7 @@ export function AddEditCategoryPage() {
           </div>
         )}
         <div className="space-y-6">
-          <Input label="Category Name" name="name" value={formData.name || ''} onChange={handleChange} error={errors.name} placeholder="e.g. IT Equipment" />
+          <Input label="Category Name" name="name" value={formData.name || ''} onChange={handleChange} error={errors.name} placeholder="e.g. IT Related Items" />
 
           <Textarea label="Description" name="description" value={formData.description || ''} onChange={handleChange} error={errors.description} placeholder="Detailed description of this category..." rows={4} />
 

@@ -1,12 +1,8 @@
 // Validator for Tender records
 const Joi = require('joi');
-const {
-  isPlCodeRequired,
-  PL_CODE_REGEX,
-  PL_CODE_HELP_TEXT,
-  normalizePlCode
-} = require('../utils/plCodeRule');
+const { isPlCodeRequired, PL_CODE_REGEX, PL_CODE_HELP_TEXT, normalizePlCode } = require('../utils/plCodeRule');
 const openingConfig = require('../config/openingSheetConfig');
+const { normalizeTimeScheduleInput, normalizeIsoDate } = require('../config/timeScheduleConfig');
 
 const ALLOWED_OPENING_SHEET_TYPES = Array.from(
   new Set([
@@ -138,6 +134,36 @@ function validateRecordBusinessRules(body, userRole, isCreate = false) {
     return 'File Sent to BEC Date must be on or after Tender Open Date';
   }
 
+  // Section 3: Time Schedule validation (12-activity schedule & Validity Periods)
+  const rawSchedule = body.timeSchedule !== undefined ? body.timeSchedule : body.time_schedule;
+  if (rawSchedule && typeof rawSchedule === 'object' && !Array.isArray(rawSchedule)) {
+    const normSched = normalizeTimeScheduleInput(rawSchedule);
+    const byId = new Map((normSched.activities || []).map((a) => [a.id, a]));
+    const a1Date = byId.get(1)?.date || null;
+    const a5Date = byId.get(5)?.date || null;
+    const a6Date = byId.get(6)?.date || null;
+
+    const bvFrom = normalizeIsoDate(normSched.bidValidity?.from ?? body.bidValidityFrom ?? body.bid_validity_from);
+    const bvTo = normalizeIsoDate(normSched.bidValidity?.to ?? body.bidValidityTo ?? body.bid_validity_to);
+    const bsvFrom = normalizeIsoDate(normSched.bidSecurityValidity?.from ?? body.bidSecurityValidityFrom ?? body.bid_security_validity_from);
+    const bsvTo = normalizeIsoDate(normSched.bidSecurityValidity?.to ?? body.bidSecurityValidityTo ?? body.bid_security_validity_to);
+
+    if (!isDraft) {
+      if (a1Date && a5Date && a5Date < a1Date) {
+        return 'Publishing of Bid date cannot be earlier than Initiation of Bid date.';
+      }
+      if (a5Date && a6Date && a6Date <= a5Date) {
+        return 'Closing of Bid date must be after Publishing of Bid date.';
+      }
+      if (bvFrom && bvTo && bvTo <= bvFrom) {
+        return 'Bid Validity Period "To" date must be after "From" date.';
+      }
+      if (bsvFrom && bsvTo && bsvTo <= bsvFrom) {
+        return 'Bid Security Validity Period "To" date must be after "From" date.';
+      }
+    }
+  }
+
   return null;
 }
 
@@ -174,6 +200,16 @@ const createRecordSchema = Joi.object({
   approvedDate: dateOrString,
   fileSentToTecDate: dateOrString,
   fileSentToTecSecondTime: dateOrString,
+  timeSchedule: Joi.object().unknown(true).allow(null),
+  time_schedule: Joi.object().unknown(true).allow(null),
+  bidValidityFrom: dateOrString,
+  bid_validity_from: dateOrString,
+  bidValidityTo: dateOrString,
+  bid_validity_to: dateOrString,
+  bidSecurityValidityFrom: dateOrString,
+  bid_security_validity_from: dateOrString,
+  bidSecurityValidityTo: dateOrString,
+  bid_security_validity_to: dateOrString,
   openingSheetType: Joi.string().valid(...ALLOWED_OPENING_SHEET_TYPES).allow('', null),
   openingSheetRemarks: Joi.string().allow('', null),
   openingSheetData: Joi.object().unknown(true).allow(null),
@@ -242,6 +278,16 @@ const updateRecordSchema = Joi.object({
   approvedDate: dateOrString,
   fileSentToTecDate: dateOrString,
   fileSentToTecSecondTime: dateOrString,
+  timeSchedule: Joi.object().unknown(true).allow(null),
+  time_schedule: Joi.object().unknown(true).allow(null),
+  bidValidityFrom: dateOrString,
+  bid_validity_from: dateOrString,
+  bidValidityTo: dateOrString,
+  bid_validity_to: dateOrString,
+  bidSecurityValidityFrom: dateOrString,
+  bid_security_validity_from: dateOrString,
+  bidSecurityValidityTo: dateOrString,
+  bid_security_validity_to: dateOrString,
   openingSheetType: Joi.string().valid(...ALLOWED_OPENING_SHEET_TYPES).allow('', null),
   openingSheetRemarks: Joi.string().allow('', null),
   openingSheetData: Joi.object().unknown(true).allow(null),

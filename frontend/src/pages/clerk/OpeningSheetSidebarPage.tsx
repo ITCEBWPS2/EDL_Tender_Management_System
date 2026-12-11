@@ -119,8 +119,8 @@ export function OpeningSheetSidebarPage({ typeKey }: OpeningSheetSidebarPageProp
       const typeB = normalizeTemplateKeyAlias(b.openingSheetType || b.opening_sheet_type);
       const catA = getOpeningSheetForCategory(a.category || '');
       const catB = getOpeningSheetForCategory(b.category || '');
-      const matchesA = typeA === lockedType || catA === lockedType || (lockedType === 'material_2' && catA === 'material_1');
-      const matchesB = typeB === lockedType || catB === lockedType || (lockedType === 'material_2' && catB === 'material_1');
+      const matchesA = typeA === lockedType || catA === lockedType || (lockedType === 'bolts_nuts' && (catA === 'material_1' || catA === 'bolts_nuts'));
+      const matchesB = typeB === lockedType || catB === lockedType || (lockedType === 'bolts_nuts' && (catB === 'material_1' || catB === 'bolts_nuts'));
       if (matchesA && !matchesB) return -1;
       if (!matchesA && matchesB) return 1;
       return 0;
@@ -241,7 +241,7 @@ export function OpeningSheetSidebarPage({ typeKey }: OpeningSheetSidebarPageProp
                 const desc = (t.description || '').slice(0, 50);
                 const tSheet = normalizeTemplateKeyAlias(t.openingSheetType || t.opening_sheet_type);
                 const tCatKey = getOpeningSheetForCategory(cat);
-                const isMatched = tSheet === lockedType || tCatKey === lockedType || (lockedType === 'material_2' && tCatKey === 'material_1');
+                const isMatched = tSheet === lockedType || tCatKey === lockedType || (lockedType === 'bolts_nuts' && (tCatKey === 'material_1' || tCatKey === 'bolts_nuts'));
                 return (
                   <option key={tId} value={tId}>
                     {isMatched ? '★ ' : ''}{tNum} — [{cat}] ({desc}{desc.length >= 50 ? '...' : ''})

@@ -45,6 +45,61 @@ function formatAmount(value) {
   return `${prefix}${formattedCore}${suffix}`;
 }
 
+/**
+ * Formats a numeric money value with Western thousands separators and exactly
+ * 2 decimal places (e.g. 123000000 -> "123,000,000.00", -1250.5 -> "-1,250.50").
+ * Returns "" for null/undefined/empty/NaN (never "NaN" or "0.00" for blank).
+ */
+function formatMoneyFixed2(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return '';
+    return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  const rawStr = String(value).trim();
+  if (!rawStr) return '';
+  const cleaned = rawStr
+    .replace(/^\s*(?:Rs\.?|LKR)\s*/i, '')
+    .replace(/\s*\/-\s*$/, '')
+    .replace(/,/g, '')
+    .trim();
+  if (!cleaned || cleaned === '-' || cleaned === '.') return '';
+  if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned)) {
+    return rawStr.toLowerCase() === 'nan' ? '' : rawStr;
+  }
+  const num = Number(cleaned);
+  if (!Number.isFinite(num)) return '';
+  return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/**
+ * Resolves the stored value for a Security Services merged total row:
+ * - Row B (rowIdx === 1): totalRowB or legacy row_1_total
+ * - Row D (rowIdx === 3): totalRowD or legacy row_3_total
+ */
+function resolveSecurityMergedTotal(bidder, rowIdx) {
+  if (!bidder || typeof bidder !== 'object') return '';
+  const candidateKeys = [];
+  if (rowIdx === 1) {
+    candidateKeys.push('totalRowB', 'row_1_total');
+  } else if (rowIdx === 3) {
+    candidateKeys.push('totalRowD', 'row_3_total');
+  }
+  candidateKeys.push(`row_${rowIdx}_total`);
+
+  for (const key of candidateKeys) {
+    const vVal = bidder.values && bidder.values[key];
+    if (vVal !== undefined && vVal !== null && String(vVal).trim() !== '') {
+      return vVal;
+    }
+    const topVal = bidder[key];
+    if (topVal !== undefined && topVal !== null && String(topVal).trim() !== '') {
+      return topVal;
+    }
+  }
+  return '';
+}
+
 const { formatBidBondExpiryForPrint } = require('./bidBondExpiry');
 
 const EXPIRY_FIELD_KEYS = [
@@ -62,7 +117,8 @@ const CURRENCY_FIELD_KEYS = [
   'rateWithComm', 'rateWithoutComm', 'pricePerMonthExclVat', 'totalPerYearWithVat',
   'unitPriceWithoutVat', 'totalPriceWithoutVat', 'totalVat', 'totalPriceWithVat',
   'priceExclVat', 'priceInclVat',
-  'unitPriceFigures', 'totalWithoutVat', 'totalWithVat'
+  'unitPriceFigures', 'totalWithoutVat', 'totalWithVat',
+  'totalRowB', 'totalRowD', 'row_1_total', 'row_3_total'
 ];
 
 function isCurrencyColumnHeader(header) {
@@ -144,5 +200,7 @@ function formatOpeningSheetAmountsForExport(data = {}) {
 module.exports = {
   parseRawAmount,
   formatAmount,
+  formatMoneyFixed2,
+  resolveSecurityMergedTotal,
   formatOpeningSheetAmountsForExport
 };

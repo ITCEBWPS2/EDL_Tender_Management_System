@@ -66,6 +66,17 @@ export interface Record {
 
   // Bid Time Schedule
   timeSchedule?: {
+    schemaVersion?: number;
+    activities?: Array<{
+      id: number;
+      key: string;
+      label: string;
+      weeks: number;
+      date: string | null;
+      actualDate: string | null;
+      source: 'manual' | 'auto';
+      overridden?: boolean;
+    }>;
     steps: Array<{
       key: string;
       no: number;
@@ -76,21 +87,23 @@ export interface Record {
       expectedOverridden: boolean;
       actualDate: string | null;
       actualOverridden?: boolean;
+      source?: 'manual' | 'auto';
     }>;
     bidValidity: {
       from: string | null;
       to: string | null;
-      days: number;
-      toOverridden: boolean;
       fromOverridden?: boolean;
+      days?: number;
+      toOverridden?: boolean;
     };
     bidSecurityValidity: {
       from: string | null;
       to: string | null;
-      days: number;
-      toOverridden: boolean;
       fromOverridden?: boolean;
+      days?: number;
+      toOverridden?: boolean;
     };
+    legacyUnusedSteps?: any[];
   } | null;
   bidValidityFrom?: string;
   bidValidityTo?: string;
@@ -138,6 +151,7 @@ export interface Record {
     member3?: { staffId?: string; name?: string; designation?: string; unit?: string; email?: string };
   };
   delay?: number; // Auto-generated after status = Awarded
+  isDraft?: boolean;
 
   // Selected Bidder / Manage Details
   awardedTo?: string; // Bidder (from dropdown)

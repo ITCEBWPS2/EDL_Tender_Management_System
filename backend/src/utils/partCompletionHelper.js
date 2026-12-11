@@ -9,6 +9,44 @@
 const { isPlCodeRequired } = require('./plCodeRule');
 const { getBidderFormType, resolveBidderTenderType } = require('../config/bidderFormType');
 const { resolveBondTypeAndBank } = require('./bondTypeHelper');
+const { normalizeIsoDate } = require('../config/timeScheduleConfig');
+
+const getScheduleRowDate = (rec, rowId) => {
+  if (!rec) return null;
+  const ts = rec.timeSchedule || rec.time_schedule;
+  if (!ts || typeof ts !== 'object') return null;
+  if (Array.isArray(ts.activities)) {
+    const act = ts.activities.find((a) => Number(a && a.id) === rowId);
+    if (act) return normalizeIsoDate(act.date !== undefined ? act.date : act.expectedDate);
+  }
+  if (Array.isArray(ts.steps)) {
+    const step = ts.steps.find((s) => Number(s && s.no) === rowId);
+    if (step) return normalizeIsoDate(step.expectedDate !== undefined ? step.expectedDate : step.date);
+  }
+  return null;
+};
+
+const isTimeScheduleRequired = (rec) => {
+  if (!rec) return true;
+  if (!rec._id && !rec.id) return true;
+  if (rec.isDraft === true || rec.is_draft === true) return true;
+  const stage = rec.workflowStage || rec.workflow_stage || '';
+  if (!stage || stage === 'clerk1_pending') return true;
+  const ts = rec.timeSchedule || rec.time_schedule;
+  if (ts && (ts.schemaVersion === 2 || (Array.isArray(ts.activities) && ts.activities.length > 0))) {
+    return true;
+  }
+  return false;
+};
+
+const checkValidityRange = (rec, valKey, fromKey, fromAlt, toKey, toAlt) => {
+  if (!rec) return false;
+  const ts = rec.timeSchedule || rec.time_schedule;
+  const vObj = ts && ts[valKey];
+  const fromIso = normalizeIsoDate((vObj && vObj.from) || rec[fromKey] || rec[fromAlt]);
+  const toIso = normalizeIsoDate((vObj && vObj.to) || rec[toKey] || rec[toAlt]);
+  return Boolean(fromIso && toIso && toIso > fromIso);
+};
 
 const PART1_REQUIRED_FIELDS = [
   { key: 'tenderNumber', altKey: 'tender_number', label: 'Tender Number' },
@@ -21,6 +59,47 @@ const PART1_REQUIRED_FIELDS = [
   { key: 'relevantTo', altKey: 'relevant_to', label: 'Unit' },
   { key: 'category', altKey: 'category', label: 'Category' },
   { key: 'description', altKey: 'description', label: 'Description' },
+  {
+    key: 'initiationDate',
+    altKey: 'initiation_date',
+    label: 'Initiation of Bid',
+    isRequired: isTimeScheduleRequired,
+    customCheck: (rec) => Boolean(getScheduleRowDate(rec, 1))
+  },
+  {
+    key: 'bidStartDate',
+    altKey: 'bid_start_date',
+    label: 'Publishing of Bid',
+    isRequired: isTimeScheduleRequired,
+    customCheck: (rec) => Boolean(
+      getScheduleRowDate(rec, 5) ||
+      normalizeIsoDate(rec && (rec.bidStartDate || rec.bid_start_date || rec.paperNoticeDate || rec.paper_notice_date))
+    )
+  },
+  {
+    key: 'bidClosingDate',
+    altKey: 'bid_closing_date',
+    label: 'Closing of Bid',
+    isRequired: isTimeScheduleRequired,
+    customCheck: (rec) => Boolean(
+      getScheduleRowDate(rec, 6) ||
+      normalizeIsoDate(rec && (rec.bidClosingDate || rec.bid_closing_date || rec.bidOpenDate || rec.bid_open_date))
+    )
+  },
+  {
+    key: 'bidValidityFrom',
+    altKey: 'bid_validity_from',
+    label: 'Bid Validity Period',
+    isRequired: isTimeScheduleRequired,
+    customCheck: (rec) => checkValidityRange(rec, 'bidValidity', 'bidValidityFrom', 'bid_validity_from', 'bidValidityTo', 'bid_validity_to')
+  },
+  {
+    key: 'bidSecurityValidityFrom',
+    altKey: 'bid_security_validity_from',
+    label: 'Bid Security Validity Period',
+    isRequired: isTimeScheduleRequired,
+    customCheck: (rec) => checkValidityRange(rec, 'bidSecurityValidity', 'bidSecurityValidityFrom', 'bid_security_validity_from', 'bidSecurityValidityTo', 'bid_security_validity_to')
+  },
   { key: 'tecCommitteeNumber', altKey: 'tec_committee_number', label: 'BEC Committee' }
 ];
 
@@ -223,5 +302,6 @@ module.exports = {
   PART1_REQUIRED_FIELDS,
   PART2_REQUIRED_FIELDS,
   PART3_REQUIRED_FIELDS,
+  isTimeScheduleRequired,
   getPartCompletion
 };

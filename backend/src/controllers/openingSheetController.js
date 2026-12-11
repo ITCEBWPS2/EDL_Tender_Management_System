@@ -59,6 +59,9 @@ async function determineDefaultSheetType(tender) {
       rel.includes('unserviceable') || rel.includes('disposal')) {
     return 'lot_wise_bids';
   }
+  if (cat.includes('bolt') || desc.includes('bolt') || cat.includes('nut') || desc.includes('washer') || cat.includes('material 2')) {
+    return 'bolts_nuts';
+  }
   if (cat.includes('material') || cat.includes('good') || cat.includes('supply') ||
       desc.includes('supply') || desc.includes('material') || rel.includes('supply')) {
     return 'material_1';
@@ -157,7 +160,7 @@ async function getMergedOpeningSheetData(tenderId) {
           { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)', order: 2 },
           { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Procurement Clerk 1', order: 3 }
         ];
-      } else if (sheetType === 'material_1' || sheetType === 'material_2' || sheetType === 'materials_supply') {
+      } else if (sheetType === 'material_1' || sheetType === 'bolts_nuts' || sheetType === 'materials_supply') {
         committee = [
           { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
           { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
@@ -274,7 +277,9 @@ async function getMergedOpeningSheetData(tenderId) {
       return {
         plCode: it.plCode || '',
         plCodeDisplay: codeDisplay,
-        description: codeDisplay && desc ? `${codeDisplay} - ${desc}` : (desc || codeDisplay),
+        description: sheetType === 'bolts_nuts'
+          ? (desc || codeDisplay)
+          : (codeDisplay && desc ? `${codeDisplay} - ${desc}` : (desc || codeDisplay)),
         qty: it.quantity !== undefined && it.quantity !== null ? String(it.quantity) : '',
         unit: it.unit || 'Nos'
       };
@@ -287,6 +292,14 @@ async function getMergedOpeningSheetData(tenderId) {
         qty: String(m.quantity || ''),
         unit: m.unit || 'Nos'
       }));
+    } else if (sheetType === 'bolts_nuts') {
+      items = [
+        {
+          description: (tender.description || '').trim() || 'Bolts & Nuts Item',
+          qty: '',
+          unit: 'Nos'
+        }
+      ];
     } else if (templateConfig.defaultItems) {
       items = templateConfig.defaultItems.map(it => ({
         description: it.description,
@@ -410,6 +423,9 @@ async function getMergedOpeningSheetData(tenderId) {
     civilShowDuplicate: saved?.civil_show_duplicate !== undefined ? Boolean(saved.civil_show_duplicate) : true,
     civilShowRemarks: saved?.civil_show_remarks !== undefined ? Boolean(saved.civil_show_remarks) : true,
     prices: saved?.prices && typeof saved.prices === 'object' ? saved.prices : {},
+    mergeSecurityColumns: Boolean(saved?.merge_security_columns),
+    showPlCode: Boolean(saved?.show_pl_code),
+    boltsConfig: saved?.bolts_config || null,
     canteenShowTotalRow: Boolean(saved?.canteen_show_total_row),
     canteenShowApplicantNamesInHeader: Boolean(saved?.canteen_show_applicant_names_in_header),
     canteen: saved?.canteen || (sheetType === 'canteen_services' ? {
@@ -509,6 +525,9 @@ exports.saveOpeningSheet = async (req, res, next) => {
       civilShowDuplicate,
       civilShowRemarks,
       prices,
+      mergeSecurityColumns,
+      showPlCode,
+      boltsConfig,
       canteenShowTotalRow,
       canteenShowApplicantNamesInHeader,
       canteen
@@ -600,6 +619,7 @@ exports.saveOpeningSheet = async (req, res, next) => {
     let cleanedItems = [];
     if (Array.isArray(items) && items.length > 0) {
       cleanedItems = items.map(it => ({
+        ...(it?.plCode ? { plCode: String(it.plCode).trim() } : {}),
         description: String(it?.description || '').trim(),
         qty: String(it?.qty || '').trim(),
         unit: String(it?.unit || 'Nos').trim()
@@ -732,6 +752,9 @@ exports.saveOpeningSheet = async (req, res, next) => {
       ...(civilShowDuplicate !== undefined ? { civil_show_duplicate: Boolean(civilShowDuplicate) } : {}),
       ...(civilShowRemarks !== undefined ? { civil_show_remarks: Boolean(civilShowRemarks) } : {}),
       ...(prices !== undefined && prices && typeof prices === 'object' ? { prices } : {}),
+      ...(mergeSecurityColumns !== undefined ? { merge_security_columns: Boolean(mergeSecurityColumns) } : {}),
+      ...(showPlCode !== undefined ? { show_pl_code: Boolean(showPlCode) } : {}),
+      ...(boltsConfig !== undefined && boltsConfig && typeof boltsConfig === 'object' ? { bolts_config: boltsConfig } : {}),
       ...(canteenShowTotalRow !== undefined ? { canteen_show_total_row: Boolean(canteenShowTotalRow) } : {}),
       ...(canteenShowApplicantNamesInHeader !== undefined ? { canteen_show_applicant_names_in_header: Boolean(canteenShowApplicantNamesInHeader) } : {}),
       ...(canteen !== undefined && canteen && typeof canteen === 'object' ? { canteen } : {}),
@@ -842,6 +865,7 @@ function buildOpeningSheetDataFromInput(baseData, input = {}) {
     bidders: Array.isArray(input.bidders) ? input.bidders : baseData.bidders,
     items: Array.isArray(input.items) && input.items.length > 0
       ? input.items.map(it => ({
+          ...(it?.plCode ? { plCode: String(it.plCode).trim(), plCodeDisplay: formatPlCodeDisplay(it.plCode) } : {}),
           description: String(it.description || '').trim(),
           qty: String(it.qty || '').trim(),
           unit: String(it.unit || 'Nos').trim()
@@ -879,7 +903,8 @@ function buildOpeningSheetDataFromInput(baseData, input = {}) {
     civilShowVat: input.civilShowVat !== undefined ? Boolean(input.civilShowVat) : (baseData.civilShowVat !== undefined ? baseData.civilShowVat : true),
 
     mergeSecurityColumns: input.mergeSecurityColumns !== undefined ? Boolean(input.mergeSecurityColumns) : Boolean(baseData.mergeSecurityColumns),
-    mergeSecurityColumns: input.mergeSecurityColumns !== undefined ? Boolean(input.mergeSecurityColumns) : Boolean(baseData.mergeSecurityColumns),
+    showPlCode: input.showPlCode !== undefined ? Boolean(input.showPlCode) : Boolean(baseData.showPlCode),
+    boltsConfig: input.boltsConfig !== undefined && input.boltsConfig && typeof input.boltsConfig === 'object' ? input.boltsConfig : (baseData.boltsConfig || null),
     canteenShowApplicantNamesInHeader: input.canteenShowApplicantNamesInHeader !== undefined ? Boolean(input.canteenShowApplicantNamesInHeader) : Boolean(baseData.canteenShowApplicantNamesInHeader),
     canteenShowTotalRow: input.canteenShowTotalRow !== undefined ? Boolean(input.canteenShowTotalRow) : Boolean(baseData.canteenShowTotalRow),
     prices: input.prices !== undefined && input.prices && typeof input.prices === 'object' ? input.prices : (baseData.prices || {}),

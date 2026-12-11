@@ -4,6 +4,7 @@ import { SHEET_LAYOUT } from '../../config/sheetLayout';
 import { useFieldHighlight } from '../../context/FieldHighlightContext';
 import { OpeningDateTimeValue } from './OpeningDateTimeValue';
 import { formatBidSecurityText, resolveBidSecurityValue } from '../../utils/bidSecurity';
+import { formatMoneyFixed2, resolveSecurityMergedTotal } from '../../utils/amountFormat';
 
 interface SecuritySheetPreviewProps {
   config: SecuritySheetConfig;
@@ -229,15 +230,31 @@ export const SecuritySheetPreview: React.FC<SecuritySheetPreviewProps> = ({
                 } else if (rt.layout === 'merged' && col.id === (rt.mergeFromColId || 'price_with_comm')) {
                   const endIdx = visibleCols.findIndex((c) => c.id === (rt.mergeToColId || 'vat_component'));
                   const span = endIdx >= i ? endIdx - i + 1 : 1;
+                  const fieldKey =
+                    rIdx === 1
+                      ? `bidder-${bIdx}-totalRowB`
+                      : rIdx === 3
+                        ? `bidder-${bIdx}-totalRowD`
+                        : `bidder-${bIdx}-row_${rIdx}_total`;
+                  const rawMerged = resolveSecurityMergedTotal(bidder, rIdx);
+                  const formattedTotal = formatMoneyFixed2(rawMerged);
+                  const mergedFontSize =
+                    formattedTotal.length > 22
+                      ? '7pt'
+                      : formattedTotal.length > 16
+                        ? '7.5pt'
+                        : undefined;
                   cells.push(
                     <td
                       key={`${col.id}-merged`}
                       colSpan={span}
-                      className={`border border-black px-1 py-1 text-center align-middle ${
+                      data-field={fieldKey}
+                      className={`border border-black px-1.5 py-1 text-right align-middle whitespace-nowrap ${hlClass(fieldKey)} ${
                         isLastRow ? 'border-b-2 border-b-black' : ''
                       }`}
+                      style={mergedFontSize ? { fontSize: mergedFontSize } : undefined}
                     >
-                      {bidder[`row_${rIdx}_total`] || ''}
+                      {formattedTotal}
                     </td>
                   );
                   i += span;
@@ -245,23 +262,16 @@ export const SecuritySheetPreview: React.FC<SecuritySheetPreviewProps> = ({
                   cells.push(
                     <td
                       key={col.id}
-                      className={`border border-black px-1 py-1 align-middle ${
+                      className={`border border-black px-1.5 py-1 align-middle whitespace-nowrap ${
                         isLastRow ? 'border-b-2 border-b-black' : ''
                       }`}
                       style={{ textAlign: col.align }}
                     >
                       {(() => {
-                        const formatNum = (v: unknown) => {
-                          if (v === null || v === undefined || v === '') return '';
-                          const cleaned = String(v).replace(/,/g, '').trim();
-                          const n = Number(cleaned);
-                          if (!Number.isNaN(n) && cleaned !== '') {
-                            return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                          }
-                          return String(v);
-                        };
                         const rowSpecific = bidder[`row_${rIdx}_${col.id}`] ?? bidder.values?.[col.id];
-                        if (rowSpecific !== undefined && rowSpecific !== '') return formatNum(rowSpecific);
+                        if (rowSpecific !== undefined && rowSpecific !== null && String(rowSpecific).trim() !== '') {
+                          return formatMoneyFixed2(rowSpecific);
+                        }
                         if (rIdx === 0) {
                           const keyMap: Record<string, string[]> = {
                             price_with_comm: ['ratesShiftWithoutFirearms', 'priceWithCommission', 'pricePer12HrWithComm', 'priceB'],
@@ -276,7 +286,9 @@ export const SecuritySheetPreview: React.FC<SecuritySheetPreviewProps> = ({
                           };
                           const keys = keyMap[col.id] || [col.id];
                           for (const k of keys) {
-                            if (bidder[k] !== undefined && bidder[k] !== '') return formatNum(bidder[k]);
+                            if (bidder[k] !== undefined && bidder[k] !== null && String(bidder[k]).trim() !== '') {
+                              return formatMoneyFixed2(bidder[k]);
+                            }
                           }
                         }
                         return '';

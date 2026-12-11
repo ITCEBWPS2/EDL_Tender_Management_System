@@ -40,11 +40,27 @@ exports.downloadTimeSchedule = async (req, res, next) => {
       : (record?.description || '');
 
     const rawSchedule = body.timeSchedule
-      ? normalizeTimeScheduleInput(body.timeSchedule)
+      ? normalizeTimeScheduleInput(body.timeSchedule, {
+          bidStartDate: record?.bid_start_date,
+          paperNoticeDate: record?.paper_notice_date,
+          bidOpenDate: record?.bid_open_date,
+          bidClosingDate: record?.bid_closing_date,
+          fileSentToTecDate: record?.file_sent_to_tec_date,
+          bidValidityFrom: record?.bid_validity_from,
+          bidValidityTo: record?.bid_validity_to,
+          bidSecurityValidityFrom: record?.bid_security_validity_from,
+          bidSecurityValidityTo: record?.bid_security_validity_to
+        })
       : normalizeTimeScheduleInput(record?.time_schedule, {
           bidStartDate: record?.bid_start_date,
+          paperNoticeDate: record?.paper_notice_date,
           bidOpenDate: record?.bid_open_date,
-          fileSentToTecDate: record?.file_sent_to_tec_date
+          bidClosingDate: record?.bid_closing_date,
+          fileSentToTecDate: record?.file_sent_to_tec_date,
+          bidValidityFrom: record?.bid_validity_from,
+          bidValidityTo: record?.bid_validity_to,
+          bidSecurityValidityFrom: record?.bid_security_validity_from,
+          bidSecurityValidityTo: record?.bid_security_validity_to
         });
 
     const timeSchedule = recalculateTimeSchedule(rawSchedule);

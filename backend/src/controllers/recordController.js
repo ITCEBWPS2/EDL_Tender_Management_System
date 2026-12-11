@@ -309,8 +309,14 @@ const formatRecord = (
 
     timeSchedule: normalizeTimeScheduleInput(row.time_schedule, {
       bidStartDate: row.bid_start_date,
+      paperNoticeDate: row.paper_notice_date,
       bidOpenDate: row.bid_open_date,
-      fileSentToTecDate: row.file_sent_to_tec_date
+      bidClosingDate: row.bid_closing_date,
+      fileSentToTecDate: row.file_sent_to_tec_date,
+      bidValidityFrom: row.bid_validity_from,
+      bidValidityTo: row.bid_validity_to,
+      bidSecurityValidityFrom: row.bid_security_validity_from,
+      bidSecurityValidityTo: row.bid_security_validity_to
     }),
 
     bidValidityFrom: formatDate(row.bid_validity_from),
@@ -620,18 +626,25 @@ const mapRecordInput = (body) => {
 
   if (Array.isArray(body.items)) {
     const cleanedItems = body.items
-      .map(it => ({
-        plCode: it?.plCode ? String(it.plCode).trim().toUpperCase().replace(/\s/g, '') : '',
-        description: it?.description ? String(it.description).trim() : '',
-        quantity: it?.quantity !== '' && it?.quantity !== null && it?.quantity !== undefined && Number.isFinite(Number(it.quantity))
-          ? Number(it.quantity)
-          : null,
-        unit: it?.unit ? String(it.unit).trim() : '',
-        unitPrice: it?.unitPrice !== '' && it?.unitPrice !== null && it?.unitPrice !== undefined && Number.isFinite(Number(it.unitPrice))
-          ? Number(it.unitPrice)
-          : null
-      }))
-      .filter(it => it.plCode || it.description || it.quantity !== null || it.unit);
+      .map(it => {
+        const rawUnitPrice =
+          it?.unitPrice !== '' && it?.unitPrice !== null && it?.unitPrice !== undefined
+            ? String(it.unitPrice).replace(/,/g, '').trim()
+            : '';
+        const parsedUnitPrice = rawUnitPrice !== '' && Number.isFinite(Number(rawUnitPrice))
+          ? Number(rawUnitPrice)
+          : null;
+        return {
+          plCode: it?.plCode ? String(it.plCode).trim().toUpperCase().replace(/\s/g, '') : '',
+          description: it?.description ? String(it.description).trim() : '',
+          quantity: it?.quantity !== '' && it?.quantity !== null && it?.quantity !== undefined && Number.isFinite(Number(it.quantity))
+            ? Number(it.quantity)
+            : null,
+          unit: it?.unit ? String(it.unit).trim() : '',
+          unitPrice: parsedUnitPrice
+        };
+      })
+      .filter(it => it.plCode || it.description || it.quantity !== null || it.unit || it.unitPrice !== null);
     result.items = cleanedItems;
     if (cleanedItems.length > 0 && cleanedItems[0].plCode) {
       result.pl_code = cleanedItems[0].plCode;
@@ -745,32 +758,36 @@ const mapRecordInput = (body) => {
   const rawSchedule = body.timeSchedule !== undefined ? body.timeSchedule : body.time_schedule;
   if (rawSchedule !== undefined && rawSchedule !== null) {
     if (typeof rawSchedule !== 'object' || Array.isArray(rawSchedule)) {
-      const err = new Error('timeSchedule must be an object with steps.');
+      const err = new Error('timeSchedule must be an object with activities or steps.');
       err.statusCode = 400;
       throw err;
     }
-    const rawSteps = Array.isArray(rawSchedule.steps) ? rawSchedule.steps : [];
-    if (rawSteps.length > 20) {
-      const err = new Error('timeSchedule.steps cannot exceed 20 rows.');
+    const rawRows = Array.isArray(rawSchedule.activities) && rawSchedule.activities.length > 0
+      ? rawSchedule.activities
+      : (Array.isArray(rawSchedule.steps) ? rawSchedule.steps : []);
+    if (rawRows.length > 20) {
+      const err = new Error('timeSchedule rows cannot exceed 20 entries.');
       err.statusCode = 400;
       throw err;
     }
 
-    for (let idx = 0; idx < rawSteps.length; idx += 1) {
-      const row = rawSteps[idx] || {};
-      const dur = row.duration === '' || row.duration === null || row.duration === undefined ? 0 : Number(row.duration);
+    for (let idx = 0; idx < rawRows.length; idx += 1) {
+      const row = rawRows[idx] || {};
+      const rawDur = row.weeks !== undefined ? row.weeks : row.duration;
+      const dur = rawDur === '' || rawDur === null || rawDur === undefined ? 0 : Number(rawDur);
       if (!Number.isFinite(dur) || dur < 0 || dur > 52) {
-        const err = new Error(`Step ${idx + 1}: duration must be an integer between 0 and 52.`);
+        const err = new Error(`Activity ${idx + 1}: duration must be an integer between 0 and 52.`);
         err.statusCode = 400;
         throw err;
       }
-      if (row.expectedDate && !normalizeIsoDate(row.expectedDate)) {
-        const err = new Error(`Step ${idx + 1}: invalid expectedDate.`);
+      const rawExpected = row.date !== undefined ? row.date : row.expectedDate;
+      if (rawExpected && !normalizeIsoDate(rawExpected)) {
+        const err = new Error(`Activity ${idx + 1}: invalid expected completion date.`);
         err.statusCode = 400;
         throw err;
       }
       if (row.actualDate && !normalizeIsoDate(row.actualDate)) {
-        const err = new Error(`Step ${idx + 1}: invalid actualDate.`);
+        const err = new Error(`Activity ${idx + 1}: invalid actual completed date.`);
         err.statusCode = 400;
         throw err;
       }
@@ -783,6 +800,8 @@ const mapRecordInput = (body) => {
     // Auto-populate legacy date fields from the schedule so Opening Sheet, BEC Letter, Bid Bond, Records, and Dashboards stay in sync
     const derived = deriveLegacyDatesFromSchedule(recalculated);
     result.bid_start_date = derived.bidStartDate;
+    result.paper_notice_date = derived.paperNoticeDate;
+    result.bid_closing_date = derived.bidClosingDate;
     result.bid_open_date = derived.bidOpenDate;
     result.file_sent_to_tec_date = derived.fileSentToTecDate;
 

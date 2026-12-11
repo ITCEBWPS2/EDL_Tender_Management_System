@@ -23,7 +23,7 @@ const BUILDERS = {
   janitorial_services: buildJanitorialServicesDocx,
   canteen_services: buildCanteenServicesDocx,
   material_1: buildMaterialsSupplyDocx,
-  material_2: buildMaterial2Docx,
+  material_2: buildBoltsNutsDocx,
   materials_supply: buildMaterialsSupplyDocx,
   circuit_breakers: buildMaterialsSupplyDocx,
   it_related_items: buildItRelatedItemsDocx,

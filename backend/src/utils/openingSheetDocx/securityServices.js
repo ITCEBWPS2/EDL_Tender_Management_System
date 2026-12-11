@@ -16,6 +16,8 @@ const {
   WidthType,
   AlignmentType
 } = require('./shared');
+const { VerticalAlign } = require('docx');
+const { formatMoneyFixed2, resolveSecurityMergedTotal } = require('../amountFormat');
 
 function buildSecurityServicesDocx(data) {
   const fontName = 'Times New Roman';
@@ -242,17 +244,18 @@ function buildSecurityServicesDocx(data) {
       }));
 
       if (rt.layout === 'merged') {
-        const mergedVal = bData
-            ? (bData[`row_${r}_total`] ?? bData?.values?.[`row_${r}_total`] ?? '')
-            : '';
+        const mergedVal = resolveSecurityMergedTotal(bData, r);
+        const formattedMerged = formatMoneyFixed2(mergedVal);
 
         rowCells.push(
-            textCell(mergedVal !== undefined && mergedVal !== null ? String(mergedVal) : '', {
+            textCell(formattedMerged, {
               width: mergedRatesWidth,
               columnSpan: 9,
-              alignment: AlignmentType.CENTER,
+              alignment: AlignmentType.RIGHT,
+              verticalAlign: VerticalAlign.CENTER,
               font: fontName,
-              size: 13,
+              size: formattedMerged.length > 20 ? 12 : 13,
+              margins: { top: 15, bottom: 15, left: 30, right: 60 },
               spacing: tightCellSpacing
             })
         );
@@ -269,15 +272,15 @@ function buildSecurityServicesDocx(data) {
             rawVal = bData?.values?.[legKey] ?? bData?.[legKey] ?? '';
           }
 
-          const strVal = rawVal !== undefined && rawVal !== null
-              ? String(rawVal)
-              : '';
+          const strVal = formatMoneyFixed2(rawVal);
 
           rowCells.push(textCell(strVal, {
             width: colDxa[c],
-            alignment: AlignmentType.CENTER,
+            alignment: AlignmentType.RIGHT,
+            verticalAlign: VerticalAlign.CENTER,
             font: fontName,
-            size: 13,
+            size: strVal.length > 13 ? 11 : 13,
+            margins: { top: 15, bottom: 15, left: 20, right: 45 },
             spacing: tightCellSpacing
           }));
         }
