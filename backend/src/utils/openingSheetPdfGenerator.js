@@ -3404,9 +3404,9 @@ function renderCivilBoqPdf(doc, data, metrics) {
         pageBidders.forEach(({ bidder }, i) => {
           const bx = marginLeftRight + leftTotalW + i * bidderColW;
           doc.rect(bx, curY, bidderColW, baseRowH).stroke();
-          const val = bm.field === 'bidBondBank'
-            ? resolveBidderBankPivDisplay(bidder, true)
-            : (bidder?.[bm.field] || bidder?.values?.[bm.field] || '');
+          const val = bm.label === 'Bank/PIV'
+            ? (resolveBidderBankPivDisplay(bidder) || bm.getVal(bidder))
+            : bm.getVal(bidder);
           if (val) {
             doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + Math.max(2, (baseRowH - 8) / 2), { width: bidderColW - 4, align: 'center' });
           }
