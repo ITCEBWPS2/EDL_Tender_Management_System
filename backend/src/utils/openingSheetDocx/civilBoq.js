@@ -431,9 +431,9 @@ function buildCivilBoqDocx(data = {}) {
                 );
 
         pageBidders.forEach(({ bidder }, i) => {
-          const val = bm.field === 'bidBondBank'
-            ? resolveBidderBankPivDisplay(bidder, true)
-            : (bidder?.[bm.field] || bidder?.values?.[bm.field] || '');
+          const val = bm.label === 'Bank/PIV'
+            ? (resolveBidderBankPivDisplay(bidder) || bm.getVal(bidder))
+            : bm.getVal(bidder);
           rowCells.push(
             makeCell(
               [

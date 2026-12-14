@@ -180,7 +180,12 @@ function buildItRelatedItemsDocx(data) {
   );
 
   paragraphs.push(buildItTopBlock(data));
-  paragraphs.push(new Paragraph({ spacing: { before: 50, after: 50 } }));
+  paragraphs.push(
+    new Paragraph({
+      spacing: { before: 40, after: 40 },
+      children: [new TextRun({ text: '', font: fontName, size: 4 })]
+    })
+  );
 
   const colDxa = computeItDxaWidths(IT_COL_PCT, PRINTABLE_WIDTH_DXA);
   const thickBorder = { style: BorderStyle.SINGLE, size: 12, color: '000000' };
@@ -233,17 +238,17 @@ function buildItRelatedItemsDocx(data) {
   const descStr = data.sheetDescription || data.tenderDescription || '';
   const descLines = estimateWrappedLines(descStr, 80);
   const committeeLen = Array.isArray(data.committee) && data.committee.length > 0 ? Math.min(5, data.committee.length) : 3;
-  const titleAndTopDxa = 1150 + descLines * 260;
-  const footerDxa = Math.max(1750, 700 + committeeLen * 320);
+  const titleAndTopDxa = 1550 + descLines * 260;
+  const footerDxa = Math.max(1950, 750 + committeeLen * 340);
   const rowHeightDxa = computeDocxDynamicRowHeightDxa({
     printableHeightDxa: PRINTABLE_HEIGHT_DXA,
     titleAndTopDxa,
-    tableHeaderDxa: 820,
+    tableHeaderDxa: 860,
     footerDxa,
-    gapDxa: 300,
+    gapDxa: 450,
     rowCount: rowsPerPage,
-    minRowDxa: 760,
-    maxRowDxa: 1500
+    minRowDxa: 680,
+    maxRowDxa: 1100
   });
   const tightMargins = descLines >= 3 ? { top: 20, bottom: 20, left: 40, right: 40 } : { top: 35, bottom: 35, left: 45, right: 45 };
   const rowCellSpacing = descLines >= 3 ? { before: 15, after: 15 } : { before: 30, after: 30 };
@@ -279,15 +284,12 @@ function buildItRelatedItemsDocx(data) {
           cantSplit: true,
           height: { value: rowHeightDxa, rule: 'atLeast' },
           children: vals.map((val, cIdx) => {
-            const isNum = cIdx >= 4 && cIdx <= 7;
-            const align = cIdx === 2 ? AlignmentType.CENTER : isNum ? AlignmentType.RIGHT : AlignmentType.LEFT;
-            const vAlign = cIdx === 0 ? VerticalAlign.TOP : VerticalAlign.CENTER;
             return textCell(val, {
               width: colDxa[cIdx],
               font: fontName,
               size: cIdx === 0 ? 18 : 16,
-              alignment: align,
-              verticalAlign: vAlign,
+              alignment: AlignmentType.CENTER,
+              verticalAlign: VerticalAlign.CENTER,
               margins: tightMargins,
               borders: {
                 top: thickBorder,
@@ -309,7 +311,13 @@ function buildItRelatedItemsDocx(data) {
       })
     );
 
-    paragraphs.push(new Paragraph({ keepNext: true, spacing: { before: 80, after: 40 } }));
+    paragraphs.push(
+      new Paragraph({
+        keepNext: true,
+        spacing: { before: 40, after: 20 },
+        children: [new TextRun({ text: '', font: fontName, size: 4 })]
+      })
+    );
     paragraphs.push(buildOfficialsAndReceipt(data));
   }
 

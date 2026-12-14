@@ -563,18 +563,13 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
 
       vals.forEach((val, cIdx) => {
         if (!val) return;
-        const isNum = cIdx >= 4 && cIdx <= 7;
-        const align = cIdx === 2 ? 'center' : isNum ? 'right' : 'left';
         const fontSize = cIdx === 0 ? 9 : 8;
         doc.fontSize(fontSize).font(fontRegular).fillColor('#000000');
         const padX = 3;
-        if (cIdx === 0) {
-          doc.text(val, colXs[cIdx] + padX, rY + 4, { width: colWidths[cIdx] - padX * 2, align: 'left' });
-        } else {
-          const tH = doc.heightOfString(val, { width: Math.max(8, colWidths[cIdx] - padX * 2) });
-          const tY = rY + Math.max(3, (rowH - tH) / 2);
-          doc.text(val, colXs[cIdx] + padX, tY, { width: Math.max(8, colWidths[cIdx] - padX * 2), align });
-        }
+        const textW = Math.max(8, colWidths[cIdx] - padX * 2);
+        const tH = doc.heightOfString(val, { width: textW });
+        const tY = rY + Math.max(3, (rowH - tH) / 2);
+        doc.text(val, colXs[cIdx] + padX, tY, { width: textW, align: 'center' });
       });
     }
 
@@ -3404,9 +3399,9 @@ function renderCivilBoqPdf(doc, data, metrics) {
         pageBidders.forEach(({ bidder }, i) => {
           const bx = marginLeftRight + leftTotalW + i * bidderColW;
           doc.rect(bx, curY, bidderColW, baseRowH).stroke();
-          const val = bm.field === 'bidBondBank'
-            ? resolveBidderBankPivDisplay(bidder, true)
-            : (bidder?.[bm.field] || bidder?.values?.[bm.field] || '');
+          const val = bm.label === 'Bank/PIV'
+            ? (resolveBidderBankPivDisplay(bidder) || bm.getVal(bidder))
+            : bm.getVal(bidder);
           if (val) {
             doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + Math.max(2, (baseRowH - 8) / 2), { width: bidderColW - 4, align: 'center' });
           }
