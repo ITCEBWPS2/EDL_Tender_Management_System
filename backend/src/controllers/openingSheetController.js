@@ -174,7 +174,7 @@ async function getMergedOpeningSheetData(tenderId) {
           { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)', order: 2 },
           { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Procurement Clerk 1', order: 3 }
         ];
-      } else if (sheetType === 'material_1' || sheetType === 'bolts_nuts' || sheetType === 'materials_supply') {
+      } else if (sheetType === 'material_1' || sheetType === 'circuit_breakers' || sheetType === 'bolts_nuts' || sheetType === 'materials_supply') {
         committee = [
           { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
           { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
@@ -581,7 +581,7 @@ exports.saveOpeningSheet = async (req, res, next) => {
       parsedRowCount = Math.max(minRows, Math.min(maxRows, bidders.length));
     }
     if (isNaN(parsedRowCount) || parsedRowCount < minRows || parsedRowCount > maxRows) {
-      const unit = ['security_services', 'janitorial_services', 'canteen_services', 'material_1', 'material_2', 'materials_supply', 'bolts_nuts', 'lot_wise_bids'].includes(validSheetType) ? 'blocks' : 'rows';
+      const unit = ['security_services', 'janitorial_services', 'canteen_services', 'material_1', 'material_2', 'materials_supply', 'circuit_breakers', 'bolts_nuts', 'lot_wise_bids'].includes(validSheetType) ? 'blocks' : 'rows';
       return res.status(400).json({
         message: `Number of bidder ${unit} must be between ${minRows} and ${maxRows}.`
       });

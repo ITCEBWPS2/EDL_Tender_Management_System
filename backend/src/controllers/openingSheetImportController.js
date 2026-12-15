@@ -487,7 +487,7 @@ exports.confirmImport = async (req, res, next) => {
       : null;
 
     // Group multi-row layouts by Offer No when applicable
-    const multiRowTypes = ['security_services', 'janitorial_services', 'material_1', 'material_2', 'materials_supply', 'lot_wise_bids', 'civil_boq_numbered', 'civil_boq_named'];
+    const multiRowTypes = ['security_services', 'janitorial_services', 'material_1', 'material_2', 'materials_supply', 'circuit_breakers', 'bolts_nuts', 'lot_wise_bids', 'civil_boq_numbered', 'civil_boq_named'];
     const groupedMap = new Map();
 
     const matchOrCreateCivilBillId = (v) => {
@@ -573,7 +573,7 @@ exports.confirmImport = async (req, res, next) => {
         if (sheetType === 'lot_wise_bids') {
           existing.lots = existing.lots || [{ lotNo: existing.lotNo, priceExclVat: existing.priceExclVat, priceInclVat: existing.priceInclVat }];
           existing.lots.push({ lotNo: v.lotNo, priceExclVat: v.priceExclVat, priceInclVat: v.priceInclVat });
-        } else if (sheetType === 'material_1' || sheetType === 'material_2' || sheetType === 'materials_supply') {
+        } else if (sheetType === 'material_1' || sheetType === 'material_2' || sheetType === 'materials_supply' || sheetType === 'circuit_breakers' || sheetType === 'bolts_nuts') {
           existing.items = existing.items || [{ itemDescription: existing.itemDescription, qty: existing.qty, unitPriceWithoutVat: existing.unitPriceWithoutVat }];
           existing.items.push({ itemDescription: v.itemDescription, qty: v.qty, unitPriceWithoutVat: v.unitPriceWithoutVat });
         } else if (isCivilSheet && matchedCivilBillId && v.billAmount !== undefined && String(v.billAmount).trim() !== '') {

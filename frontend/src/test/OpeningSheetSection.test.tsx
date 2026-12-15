@@ -41,9 +41,11 @@ describe('OpeningSheetSection & unified template registry', () => {
     expect(getTemplateKeyForCategoryName('Canteen Services')).toBe('canteen_services');
     expect(getTemplateKeyForCategoryName('Civil')).toBe('civil_boq_numbered');
     expect(getTemplateKeyForCategoryName('Civil Works')).toBe('civil_boq_numbered');
-    expect(getTemplateKeyForCategoryName('Materials')).toBe('material_1');
-    expect(getTemplateKeyForCategoryName('Material Supplies')).toBe('material_1');
+    expect(getTemplateKeyForCategoryName('Materials')).toBe('circuit_breakers');
+    expect(getTemplateKeyForCategoryName('Material Supplies')).toBe('circuit_breakers');
+    expect(getTemplateKeyForCategoryName('Material 1')).toBe('circuit_breakers');
     expect(getTemplateKeyForCategoryName('Materials - Circuit Breakers')).toBe('circuit_breakers');
+    expect(getTemplateKeyForCategoryName('Material 2')).toBe('bolts_nuts');
     expect(getTemplateKeyForCategoryName('Materials - Bolts & Nuts')).toBe('bolts_nuts');
     expect(getTemplateKeyForCategoryName('Poles')).toBe('poles_supply');
     expect(getTemplateKeyForCategoryName('Poles Supply')).toBe('poles_supply');
@@ -73,7 +75,11 @@ describe('OpeningSheetSection & unified template registry', () => {
     const dropdownTemplateKeys = getSection2DropdownEntries()
       .filter((e) => e.hasTemplate)
       .map((e) => e.key);
+    const dropdownOptions = getSection2DropdownEntries();
     expect(dropdownTemplateKeys).toEqual(sidebarKeys);
+    expect(dropdownOptions.some((o) => o.label === 'Materials')).toBe(false);
+    expect(dropdownOptions.find((o) => o.label === 'Material 1')?.key).toBe('circuit_breakers');
+    expect(dropdownOptions.find((o) => o.label === 'Material 2')?.key).toBe('bolts_nuts');
 
     const onTypeChange = vi.fn();
     render(
