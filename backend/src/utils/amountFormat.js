@@ -1,6 +1,6 @@
 /**
- * Shared money/amount formatting for backend Word (.docx) and PDF exports.
- * Mirrors frontend/src/utils/amountFormat.ts.
+ - Shared money/amount formatting for backend Word (.docx) and PDF exports.
+ - Mirrors frontend/src/utils/amountFormat.ts.
  */
 
 function parseRawAmount(input) {
@@ -46,9 +46,9 @@ function formatAmount(value) {
 }
 
 /**
- * Formats a numeric money value with Western thousands separators and exactly
- * 2 decimal places (e.g. 123000000 -> "123,000,000.00", -1250.5 -> "-1,250.50").
- * Returns "" for null/undefined/empty/NaN (never "NaN" or "0.00" for blank).
+ - Formats a numeric money value with Western thousands separators and exactly
+ - 2 decimal places (e.g. 123000000 -> "123,000,000.00", -1250.5 -> "-1,250.50").
+ - Returns "" for null/undefined/empty/NaN (never "NaN" or "0.00" for blank).
  */
 function formatMoneyFixed2(value) {
   if (value === null || value === undefined) return '';
@@ -59,10 +59,10 @@ function formatMoneyFixed2(value) {
   const rawStr = String(value).trim();
   if (!rawStr) return '';
   const cleaned = rawStr
-    .replace(/^\s*(?:Rs\.?|LKR)\s*/i, '')
-    .replace(/\s*\/-\s*$/, '')
-    .replace(/,/g, '')
-    .trim();
+      .replace(/^\s*(?:Rs\.?|LKR)\s*/i, '')
+      .replace(/\s*\/-\s*$/, '')
+      .replace(/,/g, '')
+      .trim();
   if (!cleaned || cleaned === '-' || cleaned === '.') return '';
   if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned)) {
     return rawStr.toLowerCase() === 'nan' ? '' : rawStr;
@@ -73,9 +73,9 @@ function formatMoneyFixed2(value) {
 }
 
 /**
- * Resolves the stored value for a Security Services merged total row:
- * - Row B (rowIdx === 1): totalRowB or legacy row_1_total
- * - Row D (rowIdx === 3): totalRowD or legacy row_3_total
+ - Resolves the stored value for a Security Services merged total row:
+ - - Row B (rowIdx === 1): totalRowB or legacy row_1_total
+ - - Row D (rowIdx === 3): totalRowD or legacy row_3_total
  */
 function resolveSecurityMergedTotal(bidder, rowIdx) {
   if (!bidder || typeof bidder !== 'object') return '';
@@ -116,6 +116,7 @@ const CURRENCY_FIELD_KEYS = [
   'ratesShiftWithoutFirearms', 'priceC', 'totalCostExclVat', 'vatComponent',
   'rateWithComm', 'rateWithoutComm', 'pricePerMonthExclVat', 'totalPerYearWithVat',
   'unitPriceWithoutVat', 'totalPriceWithoutVat', 'totalVat', 'totalPriceWithVat',
+  'unitExFactoryPrice', 'totalExFactoryPrice', 'transportCharges',
   'priceExclVat', 'priceInclVat',
   'unitPriceFigures', 'totalWithoutVat', 'totalWithVat',
   'totalRowB', 'totalRowD', 'row_1_total', 'row_3_total'
@@ -127,8 +128,8 @@ function isCurrencyColumnHeader(header) {
 }
 
 /**
- * Returns a shallow-cloned opening sheet payload with all money/amount values
- * formatted with western thousand separators for Word (.docx) and PDF export.
+ - Returns a shallow-cloned opening sheet payload with all money/amount values
+ - formatted with western thousand separators for Word (.docx) and PDF export.
  */
 function formatOpeningSheetAmountsForExport(data = {}) {
   if (!data || typeof data !== 'object') return data;
@@ -140,8 +141,8 @@ function formatOpeningSheetAmountsForExport(data = {}) {
 
   const columns = Array.isArray(cloned.tableColumns) ? cloned.tableColumns : [];
   const currencyColIndices = columns
-    .map((col, idx) => (isCurrencyColumnHeader(col) ? idx : -1))
-    .filter((idx) => idx !== -1);
+      .map((col, idx) => (isCurrencyColumnHeader(col) ? idx : -1))
+      .filter((idx) => idx !== -1);
 
   if (Array.isArray(cloned.bidders)) {
     cloned.bidders = cloned.bidders.map((b) => {
@@ -188,6 +189,19 @@ function formatOpeningSheetAmountsForExport(data = {}) {
           }
         }
         nb.amounts = na;
+      }
+
+      if (Array.isArray(nb.items)) {
+        nb.items = nb.items.map((item) => {
+          if (!item || typeof item !== 'object') return item;
+          const ni = { ...item };
+          for (const key of CURRENCY_FIELD_KEYS) {
+            if (ni[key] !== undefined && ni[key] !== null && ni[key] !== '') {
+              ni[key] = formatAmount(ni[key]);
+            }
+          }
+          return ni;
+        });
       }
 
       return nb;

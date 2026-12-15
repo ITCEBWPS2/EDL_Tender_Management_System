@@ -161,6 +161,7 @@ interface OpeningSheetData {
     }>;
   } | null;
   bidSecurityAmount?: string;
+  deliveryPlace?: string;
   footerText?: string;
   descriptionRowA?: string;
   descriptionRowB?: string;
@@ -534,6 +535,7 @@ function OpeningSheetEditorInner({
         openingDate: data.openingDate || '',
         openingTime: data.openingTime || '',
         bidSecurityAmount: data.bidSecurityAmount || '',
+        deliveryPlace: data.deliveryPlace || '',
         footerText: data.footerText || '',
         rowCount: data.rowCount,
         tableColumns: data.tableColumns || [],
@@ -2054,6 +2056,7 @@ function OpeningSheetEditorInner({
         openingDate: formData.openingDate,
         openingTime: formData.openingTime,
         bidSecurityAmount: formData.bidSecurityAmount,
+        deliveryPlace: formData.deliveryPlace,
         footerText: formData.footerText || SHEET_FOOTER_LABEL,
         rowCount: formData.rowCount,
         lotCount: formData.lotCount || 6,
@@ -5562,7 +5565,7 @@ function OpeningSheetEditorInner({
                 </div>
               </div>
             )}
-            {(isMaterials || isBoltsNuts) && (
+            {(isMaterials || isBoltsNuts || isCircuitBreakers) && (
               <div className="space-y-4 p-3.5 bg-slate-50 rounded-lg border border-slate-200">
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-slate-700">Bid Security Amount</label>
@@ -5593,42 +5596,42 @@ function OpeningSheetEditorInner({
                 )}
 
                 {isBoltsNuts && (
-                  <div className="space-y-2 pt-1">
-                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(formData.showPlCode)}
-                        onChange={(e) =>
-                          setFormData(prev => prev ? { ...prev, showPlCode: e.target.checked } : prev)
-                        }
-                        className="rounded border-slate-300 text-[#8B0A2B] focus:ring-[#8B0A2B]"
-                      />
-                      <span>Show PL code before item name</span>
-                    </label>
-                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(formData.mergeSecurityColumns)}
-                        onChange={(e) =>
-                          setFormData(prev => {
-                            if (!prev) return prev;
-                            const nextMerge = e.target.checked;
-                            const currentCols = prev.boltsConfig?.columns?.length
-                              ? prev.boltsConfig.columns
-                              : DEFAULT_BOLTS_COLUMNS;
-                            const nextCols = currentCols.map((c) =>
-                              ['bank_piv', 'bond_no', 'bid_bond_expired_on', 'no_of_pages', 'remarks'].includes(c.key)
-                                ? { ...c, mergeRows: nextMerge }
-                                : c
-                            );
-                            return { ...prev, mergeSecurityColumns: nextMerge, boltsConfig: { columns: nextCols } };
-                          })
-                        }
-                        className="rounded border-slate-300 text-[#8B0A2B] focus:ring-[#8B0A2B]"
-                      />
-                      <span>Merge Bid Security &amp; Remarks across item rows</span>
-                    </label>
-                  </div>
+                    <div className="space-y-2 pt-1">
+                      <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+                        <input
+                            type="checkbox"
+                            checked={Boolean(formData.showPlCode)}
+                            onChange={(e) =>
+                                setFormData(prev => prev ? { ...prev, showPlCode: e.target.checked } : prev)
+                            }
+                            className="rounded border-slate-300 text-[#8B0A2B] focus:ring-[#8B0A2B]"
+                        />
+                        <span>Show PL code before item name</span>
+                      </label>
+                      <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+                        <input
+                            type="checkbox"
+                            checked={Boolean(formData.mergeSecurityColumns)}
+                            onChange={(e) =>
+                                setFormData(prev => {
+                                  if (!prev) return prev;
+                                  const nextMerge = e.target.checked;
+                                  const currentCols = prev.boltsConfig?.columns?.length
+                                      ? prev.boltsConfig.columns
+                                      : DEFAULT_BOLTS_COLUMNS;
+                                  const nextCols = currentCols.map((c) =>
+                                      ['bank_piv', 'bond_no', 'bid_bond_expired_on', 'no_of_pages', 'remarks'].includes(c.key)
+                                          ? { ...c, mergeRows: nextMerge }
+                                          : c
+                                  );
+                                  return { ...prev, mergeSecurityColumns: nextMerge, boltsConfig: { columns: nextCols } };
+                                })
+                            }
+                            className="rounded border-slate-300 text-[#8B0A2B] focus:ring-[#8B0A2B]"
+                        />
+                        <span>Merge Bid Security &amp; Remarks across item rows</span>
+                      </label>
+                    </div>
                 )}
 
                 {/* Items List Editor */}
@@ -5636,25 +5639,31 @@ function OpeningSheetEditorInner({
                   <div className="flex items-center justify-between">
                     <div>
                       <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                        Material Items ({(formData.items || []).length})
+                        {isCircuitBreakers
+                            ? `Tender Items (${(formData.items || []).length})`
+                            : `Material Items (${(formData.items || []).length})`}
                       </label>
-                      <p className="text-[10.5px] text-slate-500">Repeated across every bidder block</p>
+                      <p className="text-[10.5px] text-slate-500">
+                        {isCircuitBreakers
+                            ? 'Sets Item Description & Total Quantity (Nos) across all bidder rows'
+                            : 'Repeated across every bidder block'}
+                      </p>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
-                        type="button"
-                        onClick={handleLoadTenderMaterials}
-                        className="inline-flex items-center gap-1 text-[11px] text-slate-600 hover:text-slate-900 border border-slate-300 px-2 py-0.5 rounded bg-white"
-                        title="Load items from tender materials"
+                          type="button"
+                          onClick={handleLoadTenderMaterials}
+                          className="inline-flex items-center gap-1 text-[11px] text-slate-600 hover:text-slate-900 border border-slate-300 px-2 py-0.5 rounded bg-white"
+                          title="Load items from tender materials"
                       >
                         <RefreshCw className="w-3 h-3" />
                         Load from tender materials
                       </button>
                       <button
-                        type="button"
-                        onClick={handleAddItem}
-                        disabled={(formData.items || []).length >= 8}
-                        className="inline-flex items-center gap-1 text-xs text-[#8B0A2B] hover:text-[#6B0720] font-semibold disabled:opacity-40"
+                          type="button"
+                          onClick={handleAddItem}
+                          disabled={(formData.items || []).length >= 8}
+                          className="inline-flex items-center gap-1 text-xs text-[#8B0A2B] hover:text-[#6B0720] font-semibold disabled:opacity-40"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         Add Item
@@ -5662,242 +5671,306 @@ function OpeningSheetEditorInner({
                     </div>
                   </div>
 
-                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                    {(formData.items || []).map((it, iIdx) => (
-                      <div key={iIdx} className="flex items-center gap-1.5 bg-white p-2 rounded border border-slate-200 text-xs">
-                        <span className="w-4 text-center font-bold text-slate-400">{iIdx + 1}</span>
-                        <input
-                          type="text"
-                          value={it.description}
-                          onChange={(e) => handleItemChange(iIdx, 'description', e.target.value)}
-                          placeholder="Item Description"
-                          className="flex-1 min-w-0 px-1.5 py-1 border border-slate-300 rounded text-xs"
-                          title="Item Description"
-                        />
-                        <input
-                          type="text"
-                          value={it.qty}
-                          onChange={(e) => handleItemChange(iIdx, 'qty', e.target.value)}
-                          placeholder={isCircuitBreakers ? 'Total Qty' : 'Qty'}
-                          className="w-20 px-1.5 py-1 border border-slate-300 rounded text-center text-xs"
-                          title={isCircuitBreakers ? 'Total Quantity (Nos)' : 'Quantity'}
-                        />
-                        <input
-                          type="text"
-                          value={it.unit}
-                          onChange={(e) => handleItemChange(iIdx, 'unit', e.target.value)}
-                          placeholder="Unit"
-                          className="w-12 px-1 py-1 border border-slate-300 rounded text-center text-xs"
-                          title="Unit"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleMoveItem(iIdx, -1)}
-                          disabled={iIdx === 0}
-                          className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
-                          title="Move up"
-                        >
-                          <ArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleMoveItem(iIdx, 1)}
-                          disabled={iIdx >= (formData.items || []).length - 1}
-                          className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
-                          title="Move down"
-                        >
-                          <ArrowDown className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveItem(iIdx)}
-                          disabled={(formData.items || []).length <= 1}
-                          className="p-1 text-slate-400 hover:text-red-500 disabled:opacity-30"
-                          title="Remove item"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {(formData.items || []).map((it, iIdx) =>
+                        isCircuitBreakers ? (
+                            <div key={iIdx} className="bg-white p-2.5 rounded-lg border border-slate-200 space-y-2 text-xs">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-slate-600 text-[11px]">Item #{iIdx + 1}</span>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                      type="button"
+                                      onClick={() => handleMoveItem(iIdx, -1)}
+                                      disabled={iIdx === 0}
+                                      className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                      title="Move up"
+                                  >
+                                    <ArrowUp className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                      type="button"
+                                      onClick={() => handleMoveItem(iIdx, 1)}
+                                      disabled={iIdx >= (formData.items || []).length - 1}
+                                      className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                      title="Move down"
+                                  >
+                                    <ArrowDown className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                      type="button"
+                                      onClick={() => handleRemoveItem(iIdx)}
+                                      disabled={(formData.items || []).length <= 1}
+                                      className="p-0.5 text-slate-400 hover:text-red-500 disabled:opacity-30"
+                                      title="Remove item"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-12 gap-2">
+                                <div className="col-span-9 space-y-1">
+                                  <label className="block text-[11px] font-semibold text-slate-700">
+                                    Item Description
+                                  </label>
+                                  <textarea
+                                      rows={2}
+                                      value={it.description}
+                                      onChange={(e) => handleItemChange(iIdx, 'description', e.target.value)}
+                                      placeholder="e.g., Moulded Case Circuit Breakers (MCCB) 1600A - 4 Pole..."
+                                      className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-[#8B0A2B] focus:border-[#8B0A2B]"
+                                  />
+                                </div>
+                                <div className="col-span-3 space-y-1">
+                                  <label className="block text-[11px] font-semibold text-slate-700">
+                                    Total Quantity (Nos)
+                                  </label>
+                                  <input
+                                      type="text"
+                                      value={it.qty}
+                                      onChange={(e) => handleItemChange(iIdx, 'qty', e.target.value)}
+                                      placeholder="10"
+                                      className="w-full px-2 py-1.5 border border-slate-300 rounded text-center text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B] focus:border-[#8B0A2B]"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                        ) : (
+                            <div key={iIdx} className="flex items-center gap-1.5 bg-white p-2 rounded border border-slate-200 text-xs">
+                              <span className="w-4 text-center font-bold text-slate-400">{iIdx + 1}</span>
+                              <input
+                                  type="text"
+                                  value={it.description}
+                                  onChange={(e) => handleItemChange(iIdx, 'description', e.target.value)}
+                                  placeholder="Item Description"
+                                  className="flex-1 min-w-0 px-1.5 py-1 border border-slate-300 rounded text-xs"
+                                  title="Item Description"
+                              />
+                              <input
+                                  type="text"
+                                  value={it.qty}
+                                  onChange={(e) => handleItemChange(iIdx, 'qty', e.target.value)}
+                                  placeholder="Qty"
+                                  className="w-20 px-1.5 py-1 border border-slate-300 rounded text-center text-xs"
+                                  title="Quantity"
+                              />
+                              <input
+                                  type="text"
+                                  value={it.unit}
+                                  onChange={(e) => handleItemChange(iIdx, 'unit', e.target.value)}
+                                  placeholder="Unit"
+                                  className="w-12 px-1 py-1 border border-slate-300 rounded text-center text-xs"
+                                  title="Unit"
+                              />
+                              <button
+                                  type="button"
+                                  onClick={() => handleMoveItem(iIdx, -1)}
+                                  disabled={iIdx === 0}
+                                  className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                  title="Move up"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                  type="button"
+                                  onClick={() => handleMoveItem(iIdx, 1)}
+                                  disabled={iIdx >= (formData.items || []).length - 1}
+                                  className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                  title="Move down"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                  type="button"
+                                  onClick={() => handleRemoveItem(iIdx)}
+                                  disabled={(formData.items || []).length <= 1}
+                                  className="p-1 text-slate-400 hover:text-red-500 disabled:opacity-30"
+                                  title="Remove item"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                        )
+                    )}
                   </div>
                 </div>
 
                 {/* Bolts & Nuts Table Designer (Columns) */}
                 {isBoltsNuts && (() => {
                   const boltsCols =
-                    formData.boltsConfig?.columns && formData.boltsConfig.columns.length > 0
-                      ? formData.boltsConfig.columns
-                      : DEFAULT_BOLTS_COLUMNS;
+                      formData.boltsConfig?.columns && formData.boltsConfig.columns.length > 0
+                          ? formData.boltsConfig.columns
+                          : DEFAULT_BOLTS_COLUMNS;
                   const normalizedPreview = normalizeBoltsColumnWidths(boltsCols);
                   const widthLookup = new Map(normalizedPreview.map((c) => [c.id, c.widthPct]));
 
                   const updateBoltsColumns = (nextCols: BoltsColumnDef[]) => {
                     setFormData((prev) =>
-                      prev ? { ...prev, boltsConfig: { columns: nextCols } } : prev
+                        prev ? { ...prev, boltsConfig: { columns: nextCols } } : prev
                     );
                   };
 
                   return (
-                    <div className="pt-2 border-t border-slate-200 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <button
-                          type="button"
-                          onClick={() => setIsBoltsDesignerOpen((v) => !v)}
-                          className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider hover:text-[#8B0A2B]"
-                        >
-                          {isBoltsDesignerOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                          <span>Table Designer — Columns ({boltsCols.filter((c) => c.visible !== false).length}/{boltsCols.length})</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!window.confirm('Reset columns, widths, and row settings to official Excel default?')) return;
-                            setFormData((prev) => {
-                              if (!prev) return prev;
-                              return {
-                                ...prev,
-                                rowCount: 3,
-                                showPlCode: false,
-                                mergeSecurityColumns: false,
-                                boltsConfig: createDefaultBoltsConfig(),
-                                items:
-                                  prev.items && prev.items.length > 0
-                                    ? prev.items
-                                    : DEFAULT_BOLTS_NUTS_ITEMS.map((it) => ({ ...it, unit: it.unit || 'Nos' }))
-                              };
-                            });
-                          }}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded"
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                          Reset to Excel Default
-                        </button>
-                      </div>
-
-                      {isBoltsDesignerOpen && (
-                        <div className="space-y-2 bg-white p-2.5 rounded-lg border border-slate-200">
-                          <div className="flex items-center justify-between text-[11px] text-slate-500 pb-1 border-b border-slate-100">
-                            <span>Edit headers, show/hide, reorder, add custom columns, or toggle &ldquo;Merge rows&rdquo;.</span>
-                            <button
+                      <div className="pt-2 border-t border-slate-200 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <button
+                              type="button"
+                              onClick={() => setIsBoltsDesignerOpen((v) => !v)}
+                              className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider hover:text-[#8B0A2B]"
+                          >
+                            {isBoltsDesignerOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                            <span>Table Designer — Columns ({boltsCols.filter((c) => c.visible !== false).length}/{boltsCols.length})</span>
+                          </button>
+                          <button
                               type="button"
                               onClick={() => {
-                                const customKey = `custom_${Date.now()}`;
-                                updateBoltsColumns([
-                                  ...boltsCols,
-                                  {
-                                    id: customKey,
-                                    key: customKey,
-                                    label: 'Custom Column',
-                                    widthPct: 5,
-                                    rowSpan: 2,
-                                    visible: true,
-                                    mergeRows: false,
-                                    isCustom: true
-                                  }
-                                ]);
+                                if (!window.confirm('Reset columns, widths, and row settings to official Excel default?')) return;
+                                setFormData((prev) => {
+                                  if (!prev) return prev;
+                                  return {
+                                    ...prev,
+                                    rowCount: 3,
+                                    showPlCode: false,
+                                    mergeSecurityColumns: false,
+                                    boltsConfig: createDefaultBoltsConfig(),
+                                    items:
+                                        prev.items && prev.items.length > 0
+                                            ? prev.items
+                                            : DEFAULT_BOLTS_NUTS_ITEMS.map((it) => ({ ...it, unit: it.unit || 'Nos' }))
+                                  };
+                                });
                               }}
-                              className="inline-flex items-center gap-1 text-xs text-[#8B0A2B] font-semibold hover:underline shrink-0 ml-2"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              Add Column
-                            </button>
-                          </div>
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            Reset to Excel Default
+                          </button>
+                        </div>
 
-                          <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
-                            {boltsCols.map((col, cIdx) => {
-                              const canToggleMerge =
-                                ['bank_piv', 'bond_no', 'bid_bond_expired_on', 'no_of_pages', 'remarks'].includes(col.key) ||
-                                Boolean(col.isCustom);
-                              const pct = widthLookup.get(col.id);
-                              return (
-                                <div key={col.id} className="flex items-center gap-1.5 p-1.5 rounded border border-slate-200 bg-slate-50/70 text-[11px]">
-                                  <input
-                                    type="checkbox"
-                                    checked={col.visible !== false}
-                                    disabled={col.locked}
-                                    onChange={(e) => {
-                                      const next = [...boltsCols];
-                                      next[cIdx] = { ...col, visible: e.target.checked };
-                                      updateBoltsColumns(next);
+                        {isBoltsDesignerOpen && (
+                            <div className="space-y-2 bg-white p-2.5 rounded-lg border border-slate-200">
+                              <div className="flex items-center justify-between text-[11px] text-slate-500 pb-1 border-b border-slate-100">
+                                <span>Edit headers, show/hide, reorder, add custom columns, or toggle &ldquo;Merge rows&rdquo;.</span>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                      const customKey = `custom_${Date.now()}`;
+                                      updateBoltsColumns([
+                                        ...boltsCols,
+                                        {
+                                          id: customKey,
+                                          key: customKey,
+                                          label: 'Custom Column',
+                                          widthPct: 5,
+                                          rowSpan: 2,
+                                          visible: true,
+                                          mergeRows: false,
+                                          isCustom: true
+                                        }
+                                      ]);
                                     }}
-                                    title={col.locked ? 'Core column cannot be hidden' : 'Show column'}
-                                    className="rounded border-slate-300 text-[#8B0A2B]"
-                                  />
-                                  <input
-                                    type="text"
-                                    value={col.label}
-                                    onChange={(e) => {
-                                      const next = [...boltsCols];
-                                      next[cIdx] = { ...col, label: e.target.value };
-                                      updateBoltsColumns(next);
-                                    }}
-                                    className="flex-1 min-w-0 px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[11px]"
-                                  />
-                                  <span className="w-11 text-right font-mono text-[10px] text-slate-500">
+                                    className="inline-flex items-center gap-1 text-xs text-[#8B0A2B] font-semibold hover:underline shrink-0 ml-2"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                  Add Column
+                                </button>
+                              </div>
+
+                              <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                                {boltsCols.map((col, cIdx) => {
+                                  const canToggleMerge =
+                                      ['bank_piv', 'bond_no', 'bid_bond_expired_on', 'no_of_pages', 'remarks'].includes(col.key) ||
+                                      Boolean(col.isCustom);
+                                  const pct = widthLookup.get(col.id);
+                                  return (
+                                      <div key={col.id} className="flex items-center gap-1.5 p-1.5 rounded border border-slate-200 bg-slate-50/70 text-[11px]">
+                                        <input
+                                            type="checkbox"
+                                            checked={col.visible !== false}
+                                            disabled={col.locked}
+                                            onChange={(e) => {
+                                              const next = [...boltsCols];
+                                              next[cIdx] = { ...col, visible: e.target.checked };
+                                              updateBoltsColumns(next);
+                                            }}
+                                            title={col.locked ? 'Core column cannot be hidden' : 'Show column'}
+                                            className="rounded border-slate-300 text-[#8B0A2B]"
+                                        />
+                                        <input
+                                            type="text"
+                                            value={col.label}
+                                            onChange={(e) => {
+                                              const next = [...boltsCols];
+                                              next[cIdx] = { ...col, label: e.target.value };
+                                              updateBoltsColumns(next);
+                                            }}
+                                            className="flex-1 min-w-0 px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[11px]"
+                                        />
+                                        <span className="w-11 text-right font-mono text-[10px] text-slate-500">
                                     {pct !== undefined ? `${pct.toFixed(1)}%` : 'Hidden'}
                                   </span>
-                                  {canToggleMerge && (
-                                    <label className="inline-flex items-center gap-1 text-[10px] text-slate-600 cursor-pointer shrink-0" title="Merge bidder-level cell vertically across item rows">
-                                      <input
-                                        type="checkbox"
-                                        checked={Boolean(col.mergeRows)}
-                                        onChange={(e) => {
-                                          const next = [...boltsCols];
-                                          next[cIdx] = { ...col, mergeRows: e.target.checked };
-                                          updateBoltsColumns(next);
-                                        }}
-                                        className="rounded border-slate-300 text-[#8B0A2B]"
-                                      />
-                                      <span>Merge rows</span>
-                                    </label>
-                                  )}
-                                  <button
-                                    type="button"
-                                    disabled={cIdx === 0}
-                                    onClick={() => {
-                                      if (cIdx === 0) return;
-                                      const next = [...boltsCols];
-                                      const [m] = next.splice(cIdx, 1);
-                                      next.splice(cIdx - 1, 0, m);
-                                      updateBoltsColumns(next);
-                                    }}
-                                    className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
-                                    title="Move column left"
-                                  >
-                                    <ArrowUp className="w-3 h-3" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={cIdx >= boltsCols.length - 1}
-                                    onClick={() => {
-                                      if (cIdx >= boltsCols.length - 1) return;
-                                      const next = [...boltsCols];
-                                      const [m] = next.splice(cIdx, 1);
-                                      next.splice(cIdx + 1, 0, m);
-                                      updateBoltsColumns(next);
-                                    }}
-                                    className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
-                                    title="Move column right"
-                                  >
-                                    <ArrowDown className="w-3 h-3" />
-                                  </button>
-                                  {col.isCustom && (
-                                    <button
-                                      type="button"
-                                      onClick={() => updateBoltsColumns(boltsCols.filter((_, idx) => idx !== cIdx))}
-                                      className="p-0.5 text-slate-400 hover:text-red-500"
-                                      title="Remove custom column"
-                                    >
-                                      <Trash2 className="w-3 h-3" />
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                                        {canToggleMerge && (
+                                            <label className="inline-flex items-center gap-1 text-[10px] text-slate-600 cursor-pointer shrink-0" title="Merge bidder-level cell vertically across item rows">
+                                              <input
+                                                  type="checkbox"
+                                                  checked={Boolean(col.mergeRows)}
+                                                  onChange={(e) => {
+                                                    const next = [...boltsCols];
+                                                    next[cIdx] = { ...col, mergeRows: e.target.checked };
+                                                    updateBoltsColumns(next);
+                                                  }}
+                                                  className="rounded border-slate-300 text-[#8B0A2B]"
+                                              />
+                                              <span>Merge rows</span>
+                                            </label>
+                                        )}
+                                        <button
+                                            type="button"
+                                            disabled={cIdx === 0}
+                                            onClick={() => {
+                                              if (cIdx === 0) return;
+                                              const next = [...boltsCols];
+                                              const [m] = next.splice(cIdx, 1);
+                                              next.splice(cIdx - 1, 0, m);
+                                              updateBoltsColumns(next);
+                                            }}
+                                            className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                            title="Move column left"
+                                        >
+                                          <ArrowUp className="w-3 h-3" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={cIdx >= boltsCols.length - 1}
+                                            onClick={() => {
+                                              if (cIdx >= boltsCols.length - 1) return;
+                                              const next = [...boltsCols];
+                                              const [m] = next.splice(cIdx, 1);
+                                              next.splice(cIdx + 1, 0, m);
+                                              updateBoltsColumns(next);
+                                            }}
+                                            className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                            title="Move column right"
+                                        >
+                                          <ArrowDown className="w-3 h-3" />
+                                        </button>
+                                        {col.isCustom && (
+                                            <button
+                                                type="button"
+                                                onClick={() => updateBoltsColumns(boltsCols.filter((_, idx) => idx !== cIdx))}
+                                                className="p-0.5 text-slate-400 hover:text-red-500"
+                                                title="Remove custom column"
+                                            >
+                                              <Trash2 className="w-3 h-3" />
+                                            </button>
+                                        )}
+                                      </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                        )}
+                      </div>
                   );
                 })()}
               </div>
@@ -7751,6 +7824,8 @@ function OpeningSheetEditorInner({
                   word-wrap: break-word !important;
                   overflow-wrap: break-word !important;
                 }
+                
+                
                 #opening-sheet-print-container table th.officials-name-col,
                 #opening-sheet-print-container table td.officials-name-col {
                   text-align: left !important;
