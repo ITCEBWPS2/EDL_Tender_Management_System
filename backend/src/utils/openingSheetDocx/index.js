@@ -15,6 +15,7 @@ const { buildBoltsNutsDocx } = require('./boltsNuts');
 const { buildItRelatedItemsDocx } = require('./itRelatedItems');
 const { buildCanteenServicesDocx } = require('./canteenServices');
 const { PageOrientation } = require('docx');
+const openingConfig = require('../../config/openingSheetConfig');
 
 const BUILDERS = {
   building_rental: buildBuildingRentalDocx,
@@ -43,7 +44,8 @@ const BUILDERS = {
  * @returns {Promise<Buffer>}
  */
 async function generateOpeningSheetDocx(data = {}) {
-  const type = data.sheetType || 'building_rental';
+  const normalizedType = openingConfig.normalizeSheetType(data.sheetType || 'building_rental');
+  const type = normalizedType || 'building_rental';
   const builder = BUILDERS[type];
 
   if (!builder) {

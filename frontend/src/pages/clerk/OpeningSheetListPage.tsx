@@ -15,6 +15,7 @@ import {
 import { Button } from '../../components/ui/Button';
 import { apiFetch } from '../../utils/api';
 import { formatDate } from '../../utils/date';
+import { OPENING_SHEET_REGISTRY } from '../../config/openingSheetRegistry';
 
 export interface OpeningSheetTypeConfig {
   sheetTypeKey: string;
@@ -25,103 +26,29 @@ export interface OpeningSheetTypeConfig {
   templateStatus: 'available' | 'placeholder';
 }
 
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const REGISTRY_CONFIGS: Record<string, OpeningSheetTypeConfig> = {};
+for (const entry of OPENING_SHEET_REGISTRY) {
+  if (!entry.hasTemplate || !entry.routeSlug) continue;
+  const terms = Array.from(
+    new Set([...entry.categoryNames, entry.label, entry.sidebarLabel].filter(Boolean))
+  ).map(escapeRegExp);
+  REGISTRY_CONFIGS[entry.routeSlug] = {
+    sheetTypeKey: entry.key,
+    pageTitle: `${entry.sidebarLabel} Opening Sheet`,
+    subtitle: `Manage and generate official opening sheets for ${entry.sidebarLabel.toLowerCase()} tenders`,
+    categoryFilterRegex: new RegExp(`^(${terms.join('|')})$`, 'i'),
+    categoryDisplayName: entry.sidebarLabel,
+    templateStatus: 'available',
+  };
+}
+
 export const OPENING_SHEET_CONFIGS: Record<string, OpeningSheetTypeConfig> = {
-  'building-rental': {
-    sheetTypeKey: 'building_rental',
-    pageTitle: 'Building Rental Opening Sheet',
-    subtitle: 'Manage and generate official opening sheets for building rental tenders',
-    categoryFilterRegex: /^(renting building|building rental|building)$/i,
-    categoryDisplayName: 'Renting Building',
-    templateStatus: 'available'
-  },
-  'vehicle-hiring': {
-    sheetTypeKey: 'vehicle_hiring',
-    pageTitle: 'Vehicle Hiring Opening Sheet',
-    subtitle: 'Manage and generate official opening sheets for vehicle hiring tenders',
-    categoryFilterRegex: /^(hiring vehicle|vehicle hiring|vehicle)$/i,
-    categoryDisplayName: 'Hiring Vehicle',
-    templateStatus: 'available'
-  },
-  'security-services': {
-    sheetTypeKey: 'security_services',
-    pageTitle: 'Security Services Opening Sheet',
-    subtitle: 'Manage and generate official opening sheets for security services tenders',
-    categoryFilterRegex: /^(security services|security)$/i,
-    categoryDisplayName: 'Security Services',
-    templateStatus: 'available'
-  },
-  'janitorial-services': {
-    sheetTypeKey: 'janitorial_services',
-    pageTitle: 'Janitorial Services Opening Sheet',
-    subtitle: 'Manage and generate official opening sheets for janitorial services tenders',
-    categoryFilterRegex: /^(janitorial services|janitorial)$/i,
-    categoryDisplayName: 'Janitorial Services',
-    templateStatus: 'available'
-  },
-  'canteen-services': {
-    sheetTypeKey: 'canteen_services',
-    pageTitle: 'Canteen Services Opening Sheet',
-    subtitle: 'Manage and generate official opening sheets for canteen services tenders',
-    categoryFilterRegex: /^(canteen services|canteen)$/i,
-    categoryDisplayName: 'Canteen Services',
-    templateStatus: 'available'
-  },
-  'material-1': {
-    sheetTypeKey: 'material_1',
-    pageTitle: 'Material 1 Opening Sheet',
-    subtitle: 'Manage and generate official Material 1 opening sheets for materials supply tenders',
-    categoryFilterRegex: /^(material 1|materials supply|material supplies|materials|stores|goods)$/i,
-    categoryDisplayName: 'Material 1',
-    templateStatus: 'available'
-  },
-  'material-2': {
-    sheetTypeKey: 'bolts_nuts',
-    pageTitle: 'Materials 2 (Bolts & Nuts) Opening Sheet',
-    subtitle: 'Manage and generate official Materials 2 - Bolts & Nuts opening sheets',
-    categoryFilterRegex: /^(materials\s*-\s*bolts\s*&\s*nuts|bolts\s*&\s*nuts|material\s*2|materials\s*2|materials supply|material supplies|materials|stores|goods)$/i,
-    categoryDisplayName: 'Materials 2 - Bolts & Nuts',
-    templateStatus: 'available'
-  },
-  'material-supply': {
-    sheetTypeKey: 'material_1',
-    pageTitle: 'Material 1 Opening Sheet',
-    subtitle: 'Manage and generate official Material 1 opening sheets for materials supply tenders',
-    categoryFilterRegex: /^(material 1|materials supply|material supplies|materials|stores|goods)$/i,
-    categoryDisplayName: 'Material 1',
-    templateStatus: 'available'
-  },
-  'poles-supply': {
-    sheetTypeKey: 'poles_supply',
-    pageTitle: 'Poles Supply Opening Sheet',
-    subtitle: 'Manage and generate official opening sheets for concrete poles supply tenders',
-    categoryFilterRegex: /^(poles supply|poles|concrete poles)$/i,
-    categoryDisplayName: 'Poles Supply',
-    templateStatus: 'available'
-  },
-  'unserviceable-items': {
-    sheetTypeKey: 'lot_wise_bids',
-    pageTitle: 'Unserviceable Items Opening Sheet',
-    subtitle: 'Manage and generate official lot-wise opening sheets for unserviceable items disposal',
-    categoryFilterRegex: /^(unserviceable items|unserviceable|disposal|auction|lot)$/i,
-    categoryDisplayName: 'Unserviceable Items',
-    templateStatus: 'available'
-  },
-  'civil': {
-    sheetTypeKey: 'civil_boq_numbered',
-    pageTitle: 'Civil Opening Sheet',
-    subtitle: 'Manage and generate official Civil Bill of Quantities opening sheets',
-    categoryFilterRegex: /^(civil|civil works|construction|building works|renovation)$/i,
-    categoryDisplayName: 'Civil',
-    templateStatus: 'available'
-  },
-  'it-related-items': {
-    sheetTypeKey: 'it_related_items',
-    pageTitle: 'IT Related Items Opening Sheet',
-    subtitle: 'Manage and generate official opening sheets for IT related items tenders',
-    categoryFilterRegex: /^(it|it related|it related items|it equipment|it relevant|it items|computers|computer|hardware|software)$/i,
-    categoryDisplayName: 'IT Related Items',
-    templateStatus: 'available'
-  }
+  ...REGISTRY_CONFIGS,
+  ...(REGISTRY_CONFIGS['material-1'] ? { 'material-supply': REGISTRY_CONFIGS['material-1'] } : {}),
 };
 
 interface TenderItem {

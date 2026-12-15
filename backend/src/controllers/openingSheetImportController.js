@@ -4,36 +4,14 @@ const Record = require('../models/Record');
 const TenderOpeningSheet = require('../models/TenderOpeningSheet');
 const AuditLog = require('../utils/auditLogger');
 const { normalizeDuplicateValue } = require('../utils/duplicateValue');
+const openingConfig = require('../config/openingSheetConfig');
 
 const MAX_IMPORT_ROWS = 200;
 
-const SLUG_TO_SHEET_TYPE = {
-  'building-rental': 'building_rental',
-  'vehicle-hiring': 'vehicle_hiring',
-  'security-services': 'security_services',
-  'janitorial-services': 'janitorial_services',
-  'material-1': 'material_1',
-  'material_1': 'material_1',
-  'material-2': 'material_2',
-  'material_2': 'material_2',
-  'material-supply': 'material_1',
-  'materials-supply': 'material_1',
-  'poles-supply': 'poles_supply',
-  'unserviceable-items': 'lot_wise_bids',
-  'lot-wise-bids': 'lot_wise_bids',
-  'building_rental': 'building_rental',
-  'vehicle_hiring': 'vehicle_hiring',
-  'security_services': 'security_services',
-  'janitorial_services': 'janitorial_services',
-  'materials_supply': 'material_1',
-  'poles_supply': 'poles_supply',
-  'lot_wise_bids': 'lot_wise_bids'
-};
-
 function normalizeSheetType(raw) {
   if (!raw) return 'building_rental';
-  const key = String(raw).trim().toLowerCase();
-  return SLUG_TO_SHEET_TYPE[key] || 'building_rental';
+  const normalized = openingConfig.normalizeSheetType(raw);
+  return openingConfig.hasOpeningSheetTemplate(normalized) ? normalized : 'building_rental';
 }
 
 const TEMPLATE_COLUMNS = {
@@ -151,9 +129,38 @@ const TEMPLATE_COLUMNS = {
     { key: 'bidBondExpiredOn', label: 'Bid Bond Expired On', type: 'date', required: false, example: '2026-12-31' },
     { key: 'noOfPages', label: 'No of Pages', type: 'number', required: false, example: '28' },
     { key: 'remarks', label: 'Remarks', type: 'text', required: false, maxLen: 500, example: 'SLS certified' }
+  ],
+  canteen_services: [
+    { key: 'offerNo', label: 'Applicant No', type: 'number', required: false, example: '1' },
+    { key: 'nameAndAddress', label: 'Applicant Name & Address', type: 'text', required: true, maxLen: 500, example: 'Perera Catering Services, No. 12, High Level Rd, Homagama' },
+    { key: 'remarks', label: 'Remarks', type: 'text', required: false, maxLen: 500, example: 'Complete item price schedule attached' }
+  ],
+  it_related_items: [
+    { key: 'offerNo', label: 'Offer No', type: 'number', required: false, example: '1' },
+    { key: 'nameAndAddress', label: 'Name & Address of the Bidder', type: 'text', required: true, maxLen: 500, example: 'TechZone Solutions (Pvt) Ltd, Colombo 03' },
+    { key: 'itemDescription', label: 'Description of Items', type: 'text', required: false, example: 'Desktop Computer Core i7 16GB RAM' },
+    { key: 'qty', label: 'Qty', type: 'number', required: false, example: '10' },
+    { key: 'makeModel', label: 'Make/Model', type: 'text', required: false, example: 'Dell OptiPlex 7010' },
+    { key: 'unitPriceWithoutVat', label: 'Unit Price without VAT Rs.', type: 'currency', required: false, example: '245000.00' },
+    { key: 'totalPriceWithoutVat', label: 'Total Price without VAT Rs.', type: 'currency', required: false, example: '2450000.00' },
+    { key: 'totalVat', label: 'Total VAT Rs.', type: 'currency', required: false, example: '441000.00' },
+    { key: 'totalPriceWithVat', label: 'Total Price with VAT', type: 'currency', required: false, example: '2891000.00' },
+    { key: 'remarks', label: 'Remarks', type: 'text', required: false, maxLen: 500, example: '3 year warranty included' }
+  ],
+  civil_boq_numbered: [
+    { key: 'offerNo', label: 'Offer No', type: 'number', required: false, example: '1' },
+    { key: 'nameAndAddress', label: 'Name & Address of the Bidder', type: 'text', required: true, maxLen: 500, example: 'Apex Civil Engineering (Pvt) Ltd, Kottawa' },
+    { key: 'duplicateReceived', label: 'Duplicate Received', type: 'text', required: false, example: 'Yes' },
+    { key: 'bankPiv', label: 'Bank / PIV', type: 'text', required: false, example: 'BOC' },
+    { key: 'bondNo', label: 'Bond No', type: 'text', required: false, example: 'BOC/BG/2026/12' },
+    { key: 'bidBondExpiredOn', label: 'Bid Bond Expired On', type: 'date', required: false, example: '2026-12-31' },
+    { key: 'remarks', label: 'Remarks', type: 'text', required: false, maxLen: 500, example: 'CIDA Grade C5' }
   ]
 };
 TEMPLATE_COLUMNS.materials_supply = TEMPLATE_COLUMNS.material_1;
+TEMPLATE_COLUMNS.circuit_breakers = TEMPLATE_COLUMNS.material_1;
+TEMPLATE_COLUMNS.bolts_nuts = TEMPLATE_COLUMNS.material_2;
+TEMPLATE_COLUMNS.civil_boq_named = TEMPLATE_COLUMNS.civil_boq_numbered;
 
 function sanitizeCellText(val, maxLen = 200) {
   if (val === undefined || val === null) return '';

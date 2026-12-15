@@ -34,10 +34,21 @@ async function lookupStaffDesignation(name) {
  * Determine smart default template based on tender category / description / material items
  */
 async function determineDefaultSheetType(tender) {
+  const registryMatch = openingConfig.resolveCategoryToSheetType(tender.category);
+  if (registryMatch && openingConfig.hasOpeningSheetTemplate(registryMatch)) {
+    return registryMatch;
+  }
+
   const cat = String(tender.category || '').toLowerCase();
   const desc = String(tender.description || '').toLowerCase();
   const rel = String(tender.relevant_to || '').toLowerCase();
 
+  if (cat.includes('canteen') || desc.includes('canteen') || rel.includes('canteen')) {
+    return 'canteen_services';
+  }
+  if (cat.includes('it ') || cat === 'it' || desc.includes('computer') || desc.includes('laptop') || desc.includes('it equipment')) {
+    return 'it_related_items';
+  }
   if (cat.includes('janitorial') || desc.includes('janitorial') || rel.includes('janitorial')) {
     return 'janitorial_services';
   }
@@ -94,11 +105,13 @@ async function getMergedOpeningSheetData(tenderId) {
   // Sheet type: saved value > tender.opening_sheet_type > smart category-based default > building_rental
   const normalizedSavedType = saved?.sheet_type ? openingConfig.normalizeSheetType(saved.sheet_type) : '';
   const normalizedTenderType = tender.opening_sheet_type ? openingConfig.normalizeSheetType(tender.opening_sheet_type) : '';
-  const sheetType = normalizedSavedType || normalizedTenderType || (await determineDefaultSheetType(tender));
-  if (saved && normalizedTenderType && normalizedSavedType !== normalizedTenderType) {
+  const validSavedType = openingConfig.hasOpeningSheetTemplate(normalizedSavedType) ? normalizedSavedType : '';
+  const validTenderType = openingConfig.hasOpeningSheetTemplate(normalizedTenderType) ? normalizedTenderType : '';
+  const sheetType = validSavedType || validTenderType || (await determineDefaultSheetType(tender));
+  if (saved && validTenderType && validSavedType !== validTenderType) {
     const overridden = saved.overridden_fields || [];
     if (!overridden.includes('sheet_type')) {
-      saved.sheet_type = normalizedTenderType;
+      saved.sheet_type = validTenderType;
       await saved.save().catch(() => {});
     }
   }

@@ -10,7 +10,8 @@ const {
   DEFAULT_BOLTS_NUTS_ITEMS,
   HEADER_CONFIG,
   resolveOpeningDateTimeParts,
-  formatOpeningDateTime
+  formatOpeningDateTime,
+  normalizeSheetType
 } = require('../config/openingSheetConfig');
 const { formatPlCodeDisplay } = require('./plCodeRule');
 const {
@@ -3792,7 +3793,8 @@ function renderPolesSupplyPdf(doc, data, metrics) {
 function generateOpeningSheetPdf(data) {
   return new Promise((resolve, reject) => {
     try {
-      const isPortraitSheet = data.sheetType === 'canteen_services';
+      const resolvedSheetType = normalizeSheetType(data.sheetType || 'building_rental') || 'building_rental';
+      const isPortraitSheet = resolvedSheetType === 'canteen_services';
       const marginLeftRight = isPortraitSheet ? 34 : 42.5; // ~12mm portrait, ~15mm landscape
       const marginTopBottom = isPortraitSheet ? 34 : 34;   // ~12 mm
 
@@ -3827,8 +3829,7 @@ function generateOpeningSheetPdf(data) {
       };
 
       const formattedData = require('./amountFormat').formatOpeningSheetAmountsForExport(data);
-      const rawType = formattedData.sheetType || 'building_rental';
-      const sheetType = rawType === 'materials_supply' ? 'material_1' : rawType;
+      const sheetType = normalizeSheetType(formattedData.sheetType || 'building_rental') || 'building_rental';
       if (sheetType === 'civil_boq_numbered' || sheetType === 'civil_boq_named') {
         renderCivilBoqPdf(doc, formattedData, metrics);
       } else if (sheetType === 'bolts_nuts' || sheetType === 'material_2') {
