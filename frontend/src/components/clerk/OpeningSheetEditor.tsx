@@ -48,11 +48,15 @@ import { Button } from '../../components/ui/Button';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { apiFetch } from '../../utils/api';
 import {
-  SHEET_SLUG_TO_TYPE_KEY,
   OPENING_SHEET_DESCRIPTION_PREFIX,
   SHEET_FOOTER_LABEL,
   buildSheetDescription
 } from '../../config/categoryOpeningSheetMap';
+import {
+  getEditorOpeningSheetEntries,
+  hasOpeningSheetTemplate,
+  normalizeRegistryKey,
+} from '../../config/openingSheetRegistry';
 import { AmountInput } from '../common/AmountInput';
 import { YesNoSelect } from '../common/YesNoSelect';
 import { BankPivInput } from '../common/BankPivInput';
@@ -461,12 +465,9 @@ function OpeningSheetEditorInner({
         setSecurityConfig((data as any).security_config);
       }
 
-      // Normalize legacy aliases (e.g. civil -> civil_boq_numbered, material_2 -> bolts_nuts)
-      if (data.sheetType && SHEET_SLUG_TO_TYPE_KEY[data.sheetType]) {
-        data.sheetType = SHEET_SLUG_TO_TYPE_KEY[data.sheetType] as any;
-      }
-      if ((data.sheetType as string) === 'material_2') {
-        data.sheetType = 'bolts_nuts';
+      // Normalize legacy aliases (e.g. civil -> civil_boq_numbered, material_2 -> bolts_nuts, canteen -> canteen_services)
+      if (data.sheetType) {
+        data.sheetType = normalizeRegistryKey(data.sheetType) as any;
       }
       if (!data.boltsConfig || !Array.isArray(data.boltsConfig.columns) || data.boltsConfig.columns.length === 0) {
         data.boltsConfig = createDefaultBoltsConfig();
@@ -475,7 +476,7 @@ function OpeningSheetEditorInner({
 
       // If a template is specified in URL query, normalize and switch to it
       const targetTemplate = templateParam
-        ? (SHEET_SLUG_TO_TYPE_KEY[templateParam] || templateParam)
+        ? normalizeRegistryKey(templateParam)
         : data.sheetType;
 
       // Ensure formData has at least 1 bidder entry and matches rowCount
@@ -590,24 +591,15 @@ function OpeningSheetEditorInner({
       setSearchParams(next, { replace: true });
       return;
     }
-    const resolvedType = (SHEET_SLUG_TO_TYPE_KEY[templateParam] || templateParam) as any;
-    const validTypes = [
-      'building_rental',
-      'vehicle_hiring',
-      'security_services',
-      'janitorial_services',
-      'material_1',
-      'lot_wise_bids',
-      'poles_supply',
-      'civil_boq_numbered',
-      'civil_boq_named',
-      'canteen_services',
-      'circuit_breakers',
-      'bolts_nuts',
-      'it_related_items'
-    ];
-    if (!validTypes.includes(resolvedType)) {
+    const resolvedType = normalizeRegistryKey(templateParam) as any;
+    if (!hasOpeningSheetTemplate(resolvedType)) {
       setUnknownTemplateError(`Unknown opening sheet template "${templateParam}".`);
+      return;
+    }
+    if (resolvedType !== templateParam) {
+      const next = new URLSearchParams(searchParams);
+      next.set('template', resolvedType);
+      setSearchParams(next, { replace: true });
       return;
     }
     setUnknownTemplateError(null);
@@ -4839,22 +4831,11 @@ function OpeningSheetEditorInner({
                 onChange={(e) => handleSheetTypeChange(e.target.value as any)}
                 className="w-full px-3 py-2 text-sm bg-white border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] font-medium text-slate-800 disabled:bg-slate-100 disabled:cursor-not-allowed"
               >
-                <option value="building_rental">Building Rental (4 Columns, Standard Top Block)</option>
-                <option value="vehicle_hiring">Vehicle Hiring (15 Columns Grouped, BOC Officials & Receipt Block)</option>
-                <option value="security_services">Security Services (19 Columns, 2-Row Bidder Blocks & BOC Officials)</option>
-                <option value="janitorial_services">Janitorial Services (14 Columns, Location Rows + Total Row & BOC Officials)</option>
-                <option value="canteen_services">Canteen Services (A4 Portrait, Sinhala item list, 3 applicants &amp; Opening Committee)</option>
-                <option value="civil_boq_numbered">Civil Works (BOQ Columns & BOC Officials)</option>
-                <optgroup label="Material Supplies">
-                  <option value="material_1">Material 1 (13 Columns, Item Rows &amp; BOC Officials)</option>
-                  <option value="poles_supply">Poles Supply (14 Columns, Bidder Rows & BOC Officials)</option>
-                  <option value="circuit_breakers">Circuit Breakers (13 Columns, 4 Bidder Rows, Bid Security Group & BOC Officials)</option>
-                  <option value="bolts_nuts">Materials 2 - Bolts &amp; Nuts (14 Columns, Item Rows, Bid Security Group &amp; BOC Officials)</option>
-                </optgroup>
-                <option value="it_related_items">IT Related Items (9 Columns, 5 Bidder Rows &amp; BOC Officials)</option>
-                {formData.sheetType === 'lot_wise_bids' && (
-                  <option value="lot_wise_bids">Lot-wise Bids (Unserviceable Items) (12 Columns, Lot Rows &amp; BOC Officials)</option>
-                )}
+                {getEditorOpeningSheetEntries().map((entry) => (
+                  <option key={entry.key} value={entry.key}>
+                    {entry.description}
+                  </option>
+                ))}
               </select>
               <p className="text-[11.5px] text-amber-800/80">
                 {isCivilNumbered

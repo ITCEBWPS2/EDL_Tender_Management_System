@@ -7,22 +7,23 @@ const { normalizeTimeScheduleInput, normalizeIsoDate } = require('../config/time
 const ALLOWED_OPENING_SHEET_TYPES = Array.from(
   new Set([
     '',
+    ...(openingConfig.ALL_SELECTABLE_SHEET_TYPES || []),
     ...(openingConfig.ALL_SHEET_TYPES || []),
     ...Object.keys(openingConfig.LEGACY_SHEET_TYPE_ALIASES || {}),
-    'building-rental',
-    'vehicle-hiring',
-    'security-services',
-    'janitorial-services',
-    'poles-supply',
-    'unserviceable-items',
-    'unserviceable_items',
-    'it-related-items',
-    'canteen-services',
-    'circuit-breakers',
-    'bolts-nuts',
-    'civil'
+    ...Object.keys(openingConfig.SLUG_TO_SHEET_TYPE || {}),
+    ...Object.keys(openingConfig.CATEGORY_NAME_TO_SHEET_TYPE || {})
   ])
 );
+
+const openingSheetTypeValidator = Joi.string()
+  .allow('', null)
+  .custom((value, helpers) => {
+    if (value === undefined || value === null || String(value).trim() === '') return '';
+    if (openingConfig.getRegistryEntry(value) || openingConfig.TEMPLATES[value]) {
+      return value;
+    }
+    return helpers.error('any.only', { valids: ALLOWED_OPENING_SHEET_TYPES.filter(Boolean) });
+  });
 
 // PL Code format: one letter (A-Z) followed by 4 digits
 const plCodeRegex = PL_CODE_REGEX;
@@ -210,7 +211,7 @@ const createRecordSchema = Joi.object({
   bid_security_validity_from: dateOrString,
   bidSecurityValidityTo: dateOrString,
   bid_security_validity_to: dateOrString,
-  openingSheetType: Joi.string().valid(...ALLOWED_OPENING_SHEET_TYPES).allow('', null),
+  openingSheetType: openingSheetTypeValidator,
   openingSheetRemarks: Joi.string().allow('', null),
   openingSheetData: Joi.object().unknown(true).allow(null),
   bidBondRequired: Joi.boolean().allow(null),
@@ -288,7 +289,7 @@ const updateRecordSchema = Joi.object({
   bid_security_validity_from: dateOrString,
   bidSecurityValidityTo: dateOrString,
   bid_security_validity_to: dateOrString,
-  openingSheetType: Joi.string().valid(...ALLOWED_OPENING_SHEET_TYPES).allow('', null),
+  openingSheetType: openingSheetTypeValidator,
   openingSheetRemarks: Joi.string().allow('', null),
   openingSheetData: Joi.object().unknown(true).allow(null),
   bidBondRequired: Joi.boolean().allow(null),

@@ -3,10 +3,10 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Sidebar } from '../components/layout/Sidebar';
 import {
-  OPENING_SHEET_MENU,
   getSidebarOpeningSheetItems,
   getSelectableOpeningSheetItems,
 } from '../config/openingSheetMenu';
+import { getSection2DropdownEntries } from '../config/openingSheetRegistry';
 
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({
@@ -18,38 +18,37 @@ vi.mock('../context/AuthContext', () => ({
   }),
 }));
 
-describe('Clerk Sidebar flattened Opening Sheets menu', () => {
+describe('Clerk Sidebar unified Opening Sheets menu', () => {
   beforeEach(() => {
     sessionStorage.clear();
   });
 
-  it('defines a flat OPENING_SHEET_MENU with circuit_breakers hidden from sidebar and Materials 2 pointing to bolts_nuts', () => {
-    expect(OPENING_SHEET_MENU.some((item) => item.key === 'material_supplies_group')).toBe(false);
-    expect(OPENING_SHEET_MENU.every((item) => !('children' in item))).toBe(true);
-
+  it('defines the unified 10 Opening Sheets items matching Section 2 dropdown template options 1-to-1', () => {
     const sidebarItems = getSidebarOpeningSheetItems();
     expect(sidebarItems.map((i) => i.menuLabel)).toEqual([
       'Building Rental',
       'Vehicle Hiring',
-      'Security',
-      'Janitorial',
-      'Canteen',
-      'Civil',
-      'Materials 1',
-      'Materials 2',
-      'Poles',
-      'IT Related Items',
+      'Security Services',
+      'Janitorial Services',
+      'Canteen Services',
+      'Civil Works',
+      'Material Supplies',
+      'IT Equipment',
+      'Poles Supply',
+      'Unserviceable Items',
     ]);
 
-    const mat2Item = sidebarItems.find((i) => i.menuLabel === 'Materials 2');
-    expect(mat2Item?.templateKey).toBe('bolts_nuts');
+    const dropdownTemplateKeys = getSection2DropdownEntries()
+      .filter((e) => e.hasTemplate)
+      .map((e) => e.key);
+    expect(sidebarItems.map((i) => i.templateKey)).toEqual(dropdownTemplateKeys);
 
     const selectable = getSelectableOpeningSheetItems();
-    expect(selectable.some((i) => i.templateKey === 'circuit_breakers' && i.showInSidebar === false)).toBe(true);
-    expect(selectable.some((i) => i.templateKey === 'bolts_nuts' && i.showInSidebar !== false)).toBe(true);
+    expect(selectable.some((i) => i.templateKey === 'circuit_breakers')).toBe(true);
+    expect(selectable.some((i) => i.templateKey === 'bolts_nuts')).toBe(true);
   });
 
-  it('renders exact 10 flat items in order and omits Material Supplies, Circuit Breakers, and Bolts & Nuts', () => {
+  it('renders all 10 unified Opening Sheets items in order in the Sidebar', () => {
     render(
       <MemoryRouter initialEntries={['/clerk/clerk1/dashboard']}>
         <Sidebar isOpen={true} setIsOpen={() => {}} />
@@ -59,14 +58,14 @@ describe('Clerk Sidebar flattened Opening Sheets menu', () => {
     const expectedLabels = [
       'Building Rental',
       'Vehicle Hiring',
-      'Security',
-      'Janitorial',
-      'Canteen',
-      'Civil',
-      'Materials 1',
-      'Materials 2',
-      'Poles',
-      'IT Related Items',
+      'Security Services',
+      'Janitorial Services',
+      'Canteen Services',
+      'Civil Works',
+      'Material Supplies',
+      'IT Equipment',
+      'Poles Supply',
+      'Unserviceable Items',
     ];
 
     const links = screen.getAllByRole('link');
@@ -75,23 +74,19 @@ describe('Clerk Sidebar flattened Opening Sheets menu', () => {
     );
 
     expect(openingSheetLinks.map((l) => l.textContent?.trim())).toEqual(expectedLabels);
-    expect(screen.queryByText('Material Supplies')).not.toBeInTheDocument();
-    expect(screen.queryByText('Circuit Breakers')).not.toBeInTheDocument();
-    expect(screen.queryByText('Bolts & Nuts')).not.toBeInTheDocument();
   });
 
-  it('highlights only matching sidebar items and highlights none for hidden/legacy templates', () => {
+  it('highlights matching sidebar items across canonical keys, legacy aliases, and slugs', () => {
     const cases: Array<{ url: string; expectedActive: string | null }> = [
-      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=security_services', expectedActive: 'Security' },
-      { url: '/clerk/clerk1/opening-sheets/material-1', expectedActive: 'Materials 1' },
-      { url: '/clerk/clerk1/opening-sheets/material-2', expectedActive: 'Materials 2' },
-      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=bolts_nuts', expectedActive: 'Materials 2' },
-      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=material_2', expectedActive: 'Materials 2' },
-      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=civil', expectedActive: 'Civil' },
-      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=it_related_items', expectedActive: 'IT Related Items' },
+      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=security_services', expectedActive: 'Security Services' },
+      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=canteen_services', expectedActive: 'Canteen Services' },
+      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=Canteen', expectedActive: 'Canteen Services' },
+      { url: '/clerk/clerk1/opening-sheets/canteen-services', expectedActive: 'Canteen Services' },
+      { url: '/clerk/clerk1/opening-sheets/material-1', expectedActive: 'Material Supplies' },
+      { url: '/clerk/clerk1/opening-sheets/unserviceable-items', expectedActive: 'Unserviceable Items' },
+      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=civil', expectedActive: 'Civil Works' },
+      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=it_related_items', expectedActive: 'IT Equipment' },
       { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=circuit_breakers', expectedActive: null },
-      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=material_supply', expectedActive: null },
-      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=unserviceable_items', expectedActive: null },
     ];
 
     for (const { url, expectedActive } of cases) {

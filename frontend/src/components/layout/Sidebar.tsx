@@ -8,6 +8,7 @@ import { can, Resource } from '../../config/permissions';
 import { normalizeRole, getRoleBadgeLabel } from '../../config/roles';
 import { EDL_LOGO } from '../../config/branding';
 import { getSidebarOpeningSheetItems, buildOpeningSheetUrl } from '../../config/openingSheetMenu';
+import { normalizeRegistryKey } from '../../config/openingSheetRegistry';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -52,12 +53,9 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
       if (location.pathname.includes('/opening-sheet') && !location.pathname.includes('/opening-sheets/')) {
         const locParams = new URLSearchParams(location.search);
         const currentTemplate = locParams.get('template');
+        const normalizedRaw = normalizeRegistryKey(currentTemplate);
         const normalizedTemplate =
-          currentTemplate === 'civil' || currentTemplate === 'civil_boq_named'
-            ? 'civil_boq_numbered'
-            : currentTemplate === 'material_2' || currentTemplate === 'material-2' || currentTemplate === 'bolts-nuts'
-            ? 'bolts_nuts'
-            : currentTemplate;
+          normalizedRaw === 'civil_boq_named' ? 'civil_boq_numbered' : normalizedRaw;
         return normalizedTemplate === subItem.templateKey;
       }
       if (subItem.slug && location.pathname === `/clerk/clerk1/opening-sheets/${subItem.slug}`) {
@@ -102,12 +100,9 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
     const sidebarTemplates = getSidebarOpeningSheetItems();
     const locParams = new URLSearchParams(location.search);
     const currentTemplate = locParams.get('template');
+    const normalizedRaw = normalizeRegistryKey(currentTemplate);
     const normalizedTemplate =
-      currentTemplate === 'civil' || currentTemplate === 'civil_boq_named'
-        ? 'civil_boq_numbered'
-        : currentTemplate === 'material_2' || currentTemplate === 'material-2' || currentTemplate === 'bolts-nuts'
-        ? 'bolts_nuts'
-        : currentTemplate;
+      normalizedRaw === 'civil_boq_named' ? 'civil_boq_numbered' : normalizedRaw;
 
     const hasActiveSidebarChild = sidebarTemplates.some((item) => {
       if (location.pathname.includes('/opening-sheet') && !location.pathname.includes('/opening-sheets/')) {

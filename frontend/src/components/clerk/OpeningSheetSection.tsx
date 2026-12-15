@@ -1,9 +1,12 @@
 import { FileSpreadsheet, Sparkles, Upload, AlertTriangle } from 'lucide-react';
 import { Select } from '../ui/Select';
 import {
-  findCategoryById,
-  isGenericMaterialsCategoryName
-} from '../../config/categoryOpeningSheetMap';
+  getRegistryEntry,
+  getSection2DropdownEntries,
+  hasOpeningSheetTemplate,
+  normalizeRegistryKey,
+  resolveCategoryNameToSheetKey,
+} from '../../config/openingSheetRegistry';
 
 export interface OpeningSheetCategoryOption {
   id?: string;
@@ -15,7 +18,7 @@ export interface OpeningSheetSectionProps {
   tenderId?: string;
   categories?: OpeningSheetCategoryOption[];
   openingSheetCategoryId?: string;
-  onOpeningSheetCategoryChange?: (categoryId: string) => void;
+  onOpeningSheetCategoryChange?: (value: string) => void;
   openingSheetType: string;
   onOpeningSheetTypeChange?: (val: string) => void;
   openingSheetTypeSource?: 'auto' | 'manual' | '';
@@ -50,87 +53,96 @@ export function OpeningSheetSection({
   openingSheetCategoryId = '',
   onOpeningSheetCategoryChange,
   openingSheetType,
+  onOpeningSheetTypeChange,
   openingSheetTypeSource = '',
   selectedSection1CategoryName = '',
   onResetToAuto,
   disabled = false,
+  canOpen = true,
   openDisabledReason,
   isOpening = false,
   error,
   onOpenSheet,
-  onImportSheet
+  onImportSheet,
 }: OpeningSheetSectionProps) {
-  const isSpecialMaterialVal =
-    openingSheetCategoryId === 'material_1' || openingSheetCategoryId === 'material_2';
-  const selectedCategory = isSpecialMaterialVal
-    ? undefined
-    : findCategoryById(openingSheetCategoryId, categories);
-  const selectedDisplayName =
-    openingSheetCategoryId === 'material_1'
-      ? 'Material 1'
-      : openingSheetCategoryId === 'material_2'
-      ? 'Material 2'
-      : selectedCategory?.name || '';
-  const isUnknownStored =
-    Boolean(openingSheetCategoryId) &&
-    !isSpecialMaterialVal &&
-    categories.length > 0 &&
-    !selectedCategory;
-  const isUnmappedCategory = Boolean(!isSpecialMaterialVal && selectedCategory && !openingSheetType);
+  // Resolve the currently selected canonical key from openingSheetType first, or fallback to openingSheetCategoryId
+  const normalizedTypeKey = normalizeRegistryKey(openingSheetType);
+  let selectedKey = normalizedTypeKey;
+  let unmappedCategoryName = '';
 
-  let injectedMaterialSplit = false;
-  const categoryOptions: Array<{ value: string; label: string }> = [];
-  for (const cat of categories) {
-    if (isGenericMaterialsCategoryName(cat.name)) {
-      if (!injectedMaterialSplit) {
-        categoryOptions.push(
-          { value: 'material_1', label: 'Material 1' },
-          { value: 'material_2', label: 'Material 2' }
-        );
-        injectedMaterialSplit = true;
+  if (!selectedKey && openingSheetCategoryId) {
+    const matchedCat = categories.find(
+      (c) => String(c.id || c._id || '') === openingSheetCategoryId
+    );
+    if (matchedCat) {
+      const catKey = resolveCategoryNameToSheetKey(matchedCat.name);
+      if (catKey) {
+        selectedKey = catKey;
+      } else {
+        selectedKey = openingSheetCategoryId;
+        unmappedCategoryName = matchedCat.name;
       }
     } else {
-      categoryOptions.push({
-        value: cat.id || cat._id || '',
-        label: cat.name
-      });
+      selectedKey = normalizeRegistryKey(openingSheetCategoryId);
     }
   }
-  if (categories.length > 0 && !injectedMaterialSplit) {
-    categoryOptions.push(
-      { value: 'material_1', label: 'Material 1' },
-      { value: 'material_2', label: 'Material 2' }
-    );
-  }
 
-  const normalizedSelectValue =
-    selectedCategory && isGenericMaterialsCategoryName(selectedCategory.name)
-      ? (openingSheetType === 'material_2' ? 'material_2' : 'material_1')
-      : openingSheetCategoryId;
+  const matchedEntry = getRegistryEntry(selectedKey);
+  const hasValidTemplate = hasOpeningSheetTemplate(selectedKey);
+  const isUnmappedChoice = Boolean(
+    (matchedEntry && !matchedEntry.hasTemplate) || unmappedCategoryName
+  );
+  const isUnknownStored = Boolean(
+    selectedKey && !matchedEntry && !unmappedCategoryName
+  );
 
+  const dropdownEntries = getSection2DropdownEntries(selectedKey);
   const selectOptions = [
     { value: '', label: 'Select Opening Sheet Type' },
-    ...categoryOptions,
+    ...dropdownEntries.map((entry) => ({
+      value: entry.key,
+      label: entry.label,
+    })),
+    ...(unmappedCategoryName && selectedKey
+      ? [{ value: selectedKey, label: unmappedCategoryName }]
+      : []),
     ...(isUnknownStored
-      ? [{ value: openingSheetCategoryId, label: `Unknown (${openingSheetCategoryId})` }]
-      : [])
+      ? [{ value: selectedKey, label: `Unknown (${selectedKey})` }]
+      : []),
   ];
 
-  const isActionDisabled = disabled || !openingSheetType || isOpening;
-  const actionTooltip = isUnmappedCategory
-    ? `No opening sheet template for '${selectedCategory?.name}'`
-    : !openingSheetType
+  const unmappedLabel =
+    matchedEntry?.label || unmappedCategoryName || selectedKey;
+  const displayName =
+    matchedEntry?.label || unmappedCategoryName || selectedSection1CategoryName || '';
+
+  const isActionDisabled = disabled || !canOpen || !hasValidTemplate || isOpening;
+  const actionTooltip = isUnmappedChoice
+    ? `No opening sheet template for '${unmappedLabel}'. Choose a type that has a sheet template.`
+    : !hasValidTemplate
     ? openDisabledReason || 'Select a category / opening sheet type first'
+    : !canOpen
+    ? openDisabledReason || 'Enter tender number and description first'
     : isOpening
     ? 'Opening sheet editor...'
     : 'Open Opening Sheet Editor';
-  const importTooltip = isUnmappedCategory
-    ? `No opening sheet template for '${selectedCategory?.name}'`
-    : !openingSheetType
+  const importTooltip = isUnmappedChoice
+    ? `No opening sheet template for '${unmappedLabel}'. Choose a type that has a sheet template.`
+    : !hasValidTemplate
     ? 'Select a category / opening sheet type first'
+    : !canOpen
+    ? openDisabledReason || 'Enter tender number and description first'
     : isOpening
     ? 'Opening sheet editor...'
     : 'Import bidders from Excel / CSV';
+
+  const handleSelectChange = (val: string) => {
+    if (onOpeningSheetTypeChange) {
+      onOpeningSheetTypeChange(val);
+    } else {
+      onOpeningSheetCategoryChange?.(val);
+    }
+  };
 
   return (
     <div id="section-opening-sheet" className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8 space-y-6">
@@ -158,8 +170,8 @@ export function OpeningSheetSection({
               label="Opening Sheet Type"
               name="openingSheetType"
               aria-label="Opening Sheet Type"
-              value={normalizedSelectValue}
-              onChange={(e) => onOpeningSheetCategoryChange?.(e.target.value)}
+              value={selectedKey}
+              onChange={(e) => handleSelectChange(e.target.value)}
               disabled={disabled}
               required
               error={error}
@@ -206,28 +218,28 @@ export function OpeningSheetSection({
         {isUnknownStored && (
           <p className="text-[11px] text-amber-700 font-medium flex items-center gap-1 mt-2">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-            Unknown ({openingSheetCategoryId}) — please choose a valid category.
+            Unknown ({selectedKey}) — Choose a type that has a sheet template.
           </p>
         )}
 
-        {/* Unmapped category (e.g. Other or newly added category) */}
-        {!isUnknownStored && isUnmappedCategory && (
+        {/* Unmapped type (e.g. Other) */}
+        {!isUnknownStored && isUnmappedChoice && (
           <p className="text-[11px] text-amber-700 font-medium flex items-center gap-1 mt-2">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-            No opening sheet template for &apos;{selectedCategory?.name}&apos;
+            No opening sheet template for &apos;{unmappedLabel}&apos;. Choose a type that has a sheet template.
           </p>
         )}
 
         {/* Auto-selected hint */}
-        {!isUnknownStored && !isUnmappedCategory && openingSheetTypeSource === 'auto' && selectedDisplayName && openingSheetType && (
+        {!isUnknownStored && !isUnmappedChoice && openingSheetTypeSource === 'auto' && displayName && hasValidTemplate && (
           <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1 mt-2">
             <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            Auto-selected from category: {selectedDisplayName}
+            Auto-selected from category: {displayName}
           </p>
         )}
 
         {/* Manual selection badge + Reset to auto link */}
-        {!isUnknownStored && !isUnmappedCategory && openingSheetTypeSource === 'manual' && openingSheetCategoryId && (
+        {!isUnknownStored && !isUnmappedChoice && openingSheetTypeSource === 'manual' && selectedKey && (
           <div className="text-[11px] text-slate-600 font-medium flex items-center gap-2 mt-2">
             <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
               Manual

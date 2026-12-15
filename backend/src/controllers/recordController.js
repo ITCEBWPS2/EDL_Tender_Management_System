@@ -41,7 +41,7 @@ async function syncLinkedOpeningSheet(record, user, explicitOpData = null) {
   const sheetType = record.opening_sheet_type
     ? openingConfig.normalizeSheetType(record.opening_sheet_type)
     : '';
-  if (!sheetType) return;
+  if (!sheetType || !openingConfig.hasOpeningSheetTemplate(sheetType)) return;
 
   try {
     let sheet = await TenderOpeningSheet.findOne({ tender_id: record._id });
@@ -846,10 +846,12 @@ const mapRecordInput = (body) => {
   }
 
   if (
-    body.openingSheetType !== undefined
+    body.openingSheetType !== undefined ||
+    body.opening_sheet_type !== undefined
   ) {
-    result.opening_sheet_type = body.openingSheetType
-      ? openingConfig.normalizeSheetType(body.openingSheetType)
+    const rawSheetType = body.openingSheetType !== undefined ? body.openingSheetType : body.opening_sheet_type;
+    result.opening_sheet_type = rawSheetType
+      ? openingConfig.normalizeSheetType(rawSheetType)
       : '';
   }
 

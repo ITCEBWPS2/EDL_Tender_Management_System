@@ -170,9 +170,8 @@ const TEMPLATES = {
   },
   material_1: {
     key: 'material_1',
-    aliasOf: 'circuit_breakers',
-    name: 'Materials 1 - Circuit Breakers',
-    description: 'Official Materials 1 - Circuit Breakers template (13 columns, 4 bidder rows, bid security group, BOC officials, and receipt block).',
+    name: 'Material Supplies',
+    description: 'Material Supplies template (13 columns, item rows, bid security group, BOC officials, and receipt block).',
     isColumnsEditable: true,
     companyHeading: 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED',
     defaultCompanyHeading: 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED',
@@ -777,32 +776,350 @@ function formatOpeningDateTime({
   return `${parts.first}${joiner}${parts.second}`;
 }
 
-const LEGACY_SHEET_TYPE_ALIASES = {
-  material_1: 'circuit_breakers',
-  materials_supply: 'circuit_breakers',
-  material_supply: 'circuit_breakers',
-  'material-supply': 'circuit_breakers',
-  'materials-supply': 'circuit_breakers',
-  'material-1': 'circuit_breakers',
-  'circuit-breakers': 'circuit_breakers',
-  material_2: 'bolts_nuts',
-  'material-2': 'bolts_nuts',
-  'bolts-nuts': 'bolts_nuts'
-};
+const OPENING_SHEET_REGISTRY = [
+  {
+    key: 'building_rental',
+    label: 'Renting Building',
+    sidebarLabel: 'Building Rental',
+    routeSlug: 'building-rental',
+    builder: 'building_rental',
+    hasTemplate: true,
+    showInSidebar: true,
+    showInPrimaryDropdown: true,
+    categoryNames: ['Renting Building', 'Building Rental', 'Renting of Buildings'],
+    aliases: [
+      'building_rental',
+      'building-rental',
+      'renting building',
+      'renting_building',
+      'building rental',
+      'renting of buildings'
+    ]
+  },
+  {
+    key: 'vehicle_hiring',
+    label: 'Hiring Vehicle',
+    sidebarLabel: 'Vehicle Hiring',
+    routeSlug: 'vehicle-hiring',
+    builder: 'vehicle_hiring',
+    hasTemplate: true,
+    showInSidebar: true,
+    showInPrimaryDropdown: true,
+    categoryNames: ['Hiring Vehicle', 'Vehicle Hiring'],
+    aliases: [
+      'vehicle_hiring',
+      'vehicle-hiring',
+      'hiring vehicle',
+      'hiring_vehicle',
+      'vehicle hiring'
+    ]
+  },
+  {
+    key: 'security_services',
+    label: 'Security',
+    sidebarLabel: 'Security Services',
+    routeSlug: 'security-services',
+    builder: 'security_services',
+    hasTemplate: true,
+    showInSidebar: true,
+    showInPrimaryDropdown: true,
+    categoryNames: ['Security', 'Security Services'],
+    aliases: [
+      'security_services',
+      'security-services',
+      'security',
+      'security services'
+    ]
+  },
+  {
+    key: 'janitorial_services',
+    label: 'Janitorial',
+    sidebarLabel: 'Janitorial Services',
+    routeSlug: 'janitorial-services',
+    builder: 'janitorial_services',
+    hasTemplate: true,
+    showInSidebar: true,
+    showInPrimaryDropdown: true,
+    categoryNames: ['Janitorial', 'Janitorial Services'],
+    aliases: [
+      'janitorial_services',
+      'janitorial-services',
+      'janitorial',
+      'janitorial services'
+    ]
+  },
+  {
+    key: 'canteen_services',
+    label: 'Canteen',
+    sidebarLabel: 'Canteen Services',
+    routeSlug: 'canteen-services',
+    builder: 'canteen_services',
+    hasTemplate: true,
+    showInSidebar: true,
+    showInPrimaryDropdown: true,
+    categoryNames: ['Canteen', 'Canteen Services'],
+    aliases: [
+      'canteen_services',
+      'canteen-services',
+      'canteen',
+      'canteen services'
+    ]
+  },
+  {
+    key: 'civil_boq_numbered',
+    label: 'Civil',
+    sidebarLabel: 'Civil Works',
+    routeSlug: 'civil',
+    builder: 'civil_boq_numbered',
+    hasTemplate: true,
+    showInSidebar: true,
+    showInPrimaryDropdown: true,
+    categoryNames: ['Civil', 'Civil Works', 'Works'],
+    aliases: [
+      'civil_boq_numbered',
+      'civil',
+      'civil-works',
+      'civil_works',
+      'civil works',
+      'works'
+    ]
+  },
+  {
+    key: 'material_1',
+    label: 'Materials',
+    sidebarLabel: 'Material Supplies',
+    routeSlug: 'material-1',
+    builder: 'material_1',
+    hasTemplate: true,
+    showInSidebar: true,
+    showInPrimaryDropdown: true,
+    categoryNames: ['Materials', 'Material Supplies', 'Material 1', 'Materials 1', 'Goods', 'Supply'],
+    aliases: [
+      'material_1',
+      'material-1',
+      'material_supply',
+      'materials_supply',
+      'material-supply',
+      'materials-supply',
+      'materials',
+      'material supplies',
+      'material 1',
+      'materials 1'
+    ]
+  },
+  {
+    key: 'it_related_items',
+    label: 'IT Equipment',
+    sidebarLabel: 'IT Equipment',
+    routeSlug: 'it-related-items',
+    builder: 'it_related_items',
+    hasTemplate: true,
+    showInSidebar: true,
+    showInPrimaryDropdown: true,
+    categoryNames: ['IT Equipment', 'IT Related Items', 'IT Relevant Items'],
+    aliases: [
+      'it_related_items',
+      'it-related-items',
+      'it-relevant-items',
+      'it_relevant_items',
+      'it equipment',
+      'it_equipment',
+      'it related items',
+      'it relevant items'
+    ]
+  },
+  {
+    key: 'poles_supply',
+    label: 'Poles',
+    sidebarLabel: 'Poles Supply',
+    routeSlug: 'poles-supply',
+    builder: 'poles_supply',
+    hasTemplate: true,
+    showInSidebar: true,
+    showInPrimaryDropdown: true,
+    categoryNames: ['Poles', 'Poles Supply', 'Materials - Poles'],
+    aliases: [
+      'poles_supply',
+      'poles-supply',
+      'poles',
+      'poles supply',
+      'materials - poles'
+    ]
+  },
+  {
+    key: 'lot_wise_bids',
+    label: 'Unserviceable Items',
+    sidebarLabel: 'Unserviceable Items',
+    routeSlug: 'unserviceable-items',
+    builder: 'lot_wise_bids',
+    hasTemplate: true,
+    showInSidebar: true,
+    showInPrimaryDropdown: true,
+    categoryNames: ['Unserviceable Items', 'Lot-wise Bids', 'Lot-wise Bids (Unserviceable Items)'],
+    aliases: [
+      'lot_wise_bids',
+      'lot-wise-bids',
+      'unserviceable_items',
+      'unserviceable-items',
+      'unserviceable items',
+      'lot-wise bids',
+      'lot-wise bids (unserviceable items)'
+    ]
+  },
+  {
+    key: 'circuit_breakers',
+    label: 'Circuit Breakers',
+    sidebarLabel: 'Circuit Breakers',
+    routeSlug: 'circuit-breakers',
+    builder: 'circuit_breakers',
+    hasTemplate: true,
+    showInSidebar: false,
+    showInPrimaryDropdown: false,
+    categoryNames: ['Materials - Circuit Breakers', 'Circuit Breakers'],
+    aliases: [
+      'circuit_breakers',
+      'circuit-breakers',
+      'circuit breakers',
+      'materials - circuit breakers'
+    ]
+  },
+  {
+    key: 'bolts_nuts',
+    label: 'Bolts & Nuts',
+    sidebarLabel: 'Bolts & Nuts',
+    routeSlug: 'material-2',
+    builder: 'bolts_nuts',
+    hasTemplate: true,
+    showInSidebar: false,
+    showInPrimaryDropdown: false,
+    categoryNames: ['Materials - Bolts & Nuts', 'Material 2', 'Materials 2', 'Bolts & Nuts', 'Materials 2 - Bolts & Nuts'],
+    aliases: [
+      'bolts_nuts',
+      'bolts-nuts',
+      'material_2',
+      'material-2',
+      'bolts & nuts',
+      'material 2',
+      'materials 2',
+      'materials - bolts & nuts',
+      'materials 2 - bolts & nuts'
+    ]
+  },
+  {
+    key: 'civil_boq_named',
+    label: 'Civil Works (Named BOQ)',
+    sidebarLabel: 'Civil Works (Named BOQ)',
+    routeSlug: 'civil-named',
+    builder: 'civil_boq_named',
+    hasTemplate: true,
+    showInSidebar: false,
+    showInPrimaryDropdown: false,
+    categoryNames: [],
+    aliases: ['civil_boq_named']
+  },
+  {
+    key: 'other',
+    label: 'Other',
+    sidebarLabel: 'Other',
+    routeSlug: '',
+    builder: null,
+    hasTemplate: false,
+    showInSidebar: false,
+    showInPrimaryDropdown: true,
+    categoryNames: ['Other'],
+    aliases: ['other']
+  }
+];
+
+function canonicalToken(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+}
+
+const LEGACY_SHEET_TYPE_ALIASES = {};
+const SLUG_TO_SHEET_TYPE = {};
+const CATEGORY_NAME_TO_SHEET_TYPE = {};
+const REGISTRY_BY_KEY = {};
+const TOKEN_TO_SHEET_TYPE = {};
+
+for (const entry of OPENING_SHEET_REGISTRY) {
+  REGISTRY_BY_KEY[entry.key] = entry;
+  TOKEN_TO_SHEET_TYPE[canonicalToken(entry.key)] = entry.key;
+  TOKEN_TO_SHEET_TYPE[canonicalToken(entry.label)] = entry.key;
+  TOKEN_TO_SHEET_TYPE[canonicalToken(entry.sidebarLabel)] = entry.key;
+  if (entry.routeSlug) {
+    SLUG_TO_SHEET_TYPE[entry.routeSlug] = entry.key;
+    TOKEN_TO_SHEET_TYPE[canonicalToken(entry.routeSlug)] = entry.key;
+  }
+  for (const cat of entry.categoryNames || []) {
+    CATEGORY_NAME_TO_SHEET_TYPE[String(cat).trim().toLowerCase()] = entry.key;
+    TOKEN_TO_SHEET_TYPE[canonicalToken(cat)] = entry.key;
+  }
+  for (const alias of entry.aliases || []) {
+    const normAlias = String(alias).trim().toLowerCase();
+    if (normAlias && normAlias !== entry.key) {
+      LEGACY_SHEET_TYPE_ALIASES[normAlias] = entry.key;
+    }
+    TOKEN_TO_SHEET_TYPE[canonicalToken(alias)] = entry.key;
+  }
+}
+
+// Preserve extra legacy route slugs
+SLUG_TO_SHEET_TYPE['material-supply'] = 'material_1';
+SLUG_TO_SHEET_TYPE['materials-supply'] = 'material_1';
+SLUG_TO_SHEET_TYPE['materials'] = 'material_1';
+SLUG_TO_SHEET_TYPE['canteen'] = 'canteen_services';
+SLUG_TO_SHEET_TYPE['it-relevant-items'] = 'it_related_items';
+SLUG_TO_SHEET_TYPE['bolts-nuts'] = 'bolts_nuts';
 
 function normalizeSheetType(raw) {
   if (!raw) return '';
   const trimmed = String(raw).trim();
   if (!trimmed) return '';
   const lower = trimmed.toLowerCase();
-  return LEGACY_SHEET_TYPE_ALIASES[lower] || trimmed;
+  if (REGISTRY_BY_KEY[lower]) return lower;
+  if (LEGACY_SHEET_TYPE_ALIASES[lower]) return LEGACY_SHEET_TYPE_ALIASES[lower];
+  if (SLUG_TO_SHEET_TYPE[lower]) return SLUG_TO_SHEET_TYPE[lower];
+  if (CATEGORY_NAME_TO_SHEET_TYPE[lower]) return CATEGORY_NAME_TO_SHEET_TYPE[lower];
+  const token = canonicalToken(trimmed);
+  if (TOKEN_TO_SHEET_TYPE[token]) return TOKEN_TO_SHEET_TYPE[token];
+  return trimmed;
+}
+
+function getRegistryEntry(raw) {
+  const key = normalizeSheetType(raw);
+  return key ? (REGISTRY_BY_KEY[key] || null) : null;
+}
+
+function hasOpeningSheetTemplate(raw) {
+  const key = normalizeSheetType(raw);
+  if (!key) return false;
+  const entry = REGISTRY_BY_KEY[key];
+  return Boolean(entry && entry.hasTemplate && TEMPLATES[key]);
+}
+
+function resolveCategoryToSheetType(categoryName) {
+  if (!categoryName) return '';
+  const norm = String(categoryName).trim().toLowerCase();
+  if (!norm) return '';
+  return CATEGORY_NAME_TO_SHEET_TYPE[norm] || TOKEN_TO_SHEET_TYPE[canonicalToken(categoryName)] || '';
 }
 
 module.exports = {
   TEMPLATES,
+  OPENING_SHEET_REGISTRY,
+  REGISTRY_BY_KEY,
+  SLUG_TO_SHEET_TYPE,
+  CATEGORY_NAME_TO_SHEET_TYPE,
   ALL_SHEET_TYPES: Object.keys(TEMPLATES),
+  ALL_SELECTABLE_SHEET_TYPES: OPENING_SHEET_REGISTRY.map(e => e.key),
   LEGACY_SHEET_TYPE_ALIASES,
   normalizeSheetType,
+  getRegistryEntry,
+  hasOpeningSheetTemplate,
+  resolveCategoryToSheetType,
   HEADER_CONFIG,
   resolveOpeningDateTimeParts,
   formatOpeningDateTime,
