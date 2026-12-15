@@ -277,6 +277,38 @@ const getIndependentJanitorialLocations = (
   return templateLocs.map((l) => emptyJanLoc(l.name || ''));
 };
 
+const createDefaultBoltsItems = (): ItemRow[] => [
+  { description: 'Washer G.I. 16mm', qty: '13000', unit: 'Nos' },
+  { description: 'Bolts & Nuts G.I. 120x16mm', qty: '20000', unit: 'Nos' },
+  { description: 'Bolts & Nuts G.I. 250x16mm', qty: '3000', unit: 'Nos' },
+  { description: 'Bolts & Nuts G.I. 300x16mm', qty: '1750', unit: 'Nos' }
+];
+
+const DEFAULT_BOLTS_COMMITTEE: CommitteeMember[] = [
+  { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+  { name: 'Mrs.D.H.G.A.Ariyadasa', designation: 'AA (Exp.)', order: 2 },
+  { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Cl.1', order: 3 }
+];
+
+const isPlaceholderOrOtherTemplateItems = (items?: ItemRow[]): boolean => {
+  if (!Array.isArray(items) || items.length === 0) return true;
+  const nonEmpty = items.filter(
+      (it) =>
+          String(it?.description || '').trim() !== '' ||
+          String(it?.qty || '').trim() !== '' ||
+          String(it?.plCode || '').trim() !== ''
+  );
+  if (nonEmpty.length === 0) return true;
+  return nonEmpty.every((it) => {
+    const desc = String(it?.description || '').trim();
+    return (
+        /^New Material Item$/i.test(desc) ||
+        /^Material 2 Supply Item$/i.test(desc) ||
+        /^Wearable Medium Voltage/i.test(desc) ||
+        /^Moulded Case Circuit Breakers/i.test(desc)
+    );
+  });
+};
 
 function OpeningSheetEditorInner({
   tenderId: propTenderId,
@@ -286,7 +318,7 @@ function OpeningSheetEditorInner({
   showBack = true
 }: OpeningSheetEditorProps = {}) {
   const { effectivePermissions } = useAuth();
-  const { focusField, blurField, triggerFlash } = useFieldHighlight();
+  const { focusField, blurField, triggerFlash, isFieldFlashing } = useFieldHighlight();
   const canAddSupplier = Boolean(effectivePermissions?.suppliers?.add);
   const [canteenTenderNoEditing, setCanteenTenderNoEditing] = useState(false);
 
@@ -294,6 +326,8 @@ function OpeningSheetEditorInner({
   const [searchParams, setSearchParams] = useSearchParams();
   const queryTenderId = searchParams.get('tenderId');
   const templateParam = propType || searchParams.get('template');
+  const templateParamRef = useRef(templateParam);
+  templateParamRef.current = templateParam;
   const navigate = useNavigate();
 
   // Determine effective tender id: prop > route param > query param > localStorage
@@ -478,8 +512,9 @@ function OpeningSheetEditorInner({
       data.showPlCode = Boolean(data.showPlCode);
 
       // If a template is specified in URL query, normalize and switch to it
-      const targetTemplate = templateParam
-        ? normalizeRegistryKey(templateParam)
+      const currentTemplateParam = templateParamRef.current;
+      const targetTemplate = currentTemplateParam
+        ? normalizeRegistryKey(currentTemplateParam)
         : data.sheetType;
 
       // Ensure formData has at least 1 bidder entry and matches rowCount
@@ -524,21 +559,63 @@ function OpeningSheetEditorInner({
         };
       });
       data.rowCount = data.bidders.length;
+
+      const originalSavedSheetType = normalizeRegistryKey(data.sheetType || '');
+      const effectiveSheetType = (targetTemplate || data.sheetType) as OpeningSheetData['sheetType'];
+
+      if (effectiveSheetType === 'bolts_nuts') {
+        data.sheetType = 'bolts_nuts';
+        const isSwitchingFromOtherSavedTemplate =
+            !data.isSaved || originalSavedSheetType !== 'bolts_nuts';
+
+        while (data.bidders.length < 3) {
+          const uniqueId = `b_${Date.now()}_${data.bidders.length}_${Math.random().toString(36).substring(2, 6)}`;
+          data.bidders.push({
+            id: uniqueId,
+            bidderId: uniqueId,
+            name: '',
+            address: '',
+            nameAndAddress: '',
+            values: {}
+          });
+        }
+        data.rowCount = data.bidders.length;
+
+        // Always start with the 4 default items (Washer + 3 Bolts & Nuts)
+        // when nothing real has been entered yet (empty or placeholder-only items)
+        if (isPlaceholderOrOtherTemplateItems(data.items)) {
+          data.items = createDefaultBoltsItems();
+        }
+
+        // Replace bid security values left over from other templates
+        const secAmt = String(data.bidSecurityAmount || '').trim();
+        if (!secAmt || secAmt === '5,000/-' || secAmt === '20,000/-') {
+          data.bidSecurityAmount = 'Rs.95,000.00';
+        }
+
+        if (isSwitchingFromOtherSavedTemplate) {
+          if (!data.companyHeading || data.companyHeading.toUpperCase() === 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED') {
+            data.companyHeading = 'Electricity Distribution Lanka (Private) Limited';
+          }
+          if (!data.committee || data.committee.length === 0 || data.committee[0]?.name === 'Ms.(Eng.)G.C.Chandrasekara') {
+            data.committee = DEFAULT_BOLTS_COMMITTEE.map((m) => ({ ...m }));
+          }
+        }
+      }
+
       setFormData(data);
       setCanteenTenderNoEditing(
-        data.canteen?.tenderNoSource === 'manual' ||
+          data.canteen?.tenderNoSource === 'manual' ||
           (Array.isArray(data.overriddenFields) && data.overriddenFields.includes('tender_number'))
       );
 
       setSavedSnapshot(JSON.stringify({
-        sheetType: targetTemplate || data.sheetType,
+        sheetType: data.sheetType,
         companyHeading: data.companyHeading || '',
         sheetDescription: data.sheetDescription || '',
         openingDate: data.openingDate || '',
         openingTime: data.openingTime || '',
         bidSecurityAmount: data.bidSecurityAmount || '',
-        deliveryPlace: data.deliveryPlace || '',
-        footerText: data.footerText || '',
         rowCount: data.rowCount,
         tableColumns: data.tableColumns || [],
         committee: data.committee || [],
@@ -565,7 +642,7 @@ function OpeningSheetEditorInner({
     } finally {
       setIsLoading(false);
     }
-  }, [effectiveId, templateParam]);
+  }, [effectiveId]);
 
   useEffect(() => {
     loadData();
@@ -577,19 +654,20 @@ function OpeningSheetEditorInner({
       setUnknownTemplateError(null);
       return;
     }
-    if (templateParam === 'civil_boq_named' || templateParam === 'civil-named' || templateParam === 'civil') {
+    const queryTemplate = searchParams.get('template');
+    if (queryTemplate === 'civil_boq_named' || queryTemplate === 'civil-named' || queryTemplate === 'civil') {
       const next = new URLSearchParams(searchParams);
       next.set('template', 'civil_boq_numbered');
       setSearchParams(next, { replace: true });
       return;
     }
-    if (templateParam === 'materials_supply' || templateParam === 'material-supply' || templateParam === 'materials-supply' || templateParam === 'material_supply') {
+    if (queryTemplate === 'materials_supply' || queryTemplate === 'material-supply' || queryTemplate === 'materials-supply' || queryTemplate === 'material_supply') {
       const next = new URLSearchParams(searchParams);
       next.set('template', 'material_1');
       setSearchParams(next, { replace: true });
       return;
     }
-    if (templateParam === 'material_2' || templateParam === 'material-2' || templateParam === 'bolts-nuts') {
+    if (queryTemplate === 'material_2' || queryTemplate === 'material-2' || queryTemplate === 'bolts-nuts') {
       const next = new URLSearchParams(searchParams);
       next.set('template', 'bolts_nuts');
       setSearchParams(next, { replace: true });
@@ -600,7 +678,7 @@ function OpeningSheetEditorInner({
       setUnknownTemplateError(`Unknown opening sheet template "${templateParam}".`);
       return;
     }
-    if (resolvedType !== templateParam) {
+    if (queryTemplate && resolvedType !== queryTemplate) {
       const next = new URLSearchParams(searchParams);
       next.set('template', resolvedType);
       setSearchParams(next, { replace: true });
@@ -830,38 +908,52 @@ function OpeningSheetEditorInner({
           committee: civilCommittee
         };
       } else if (newType === 'bolts_nuts') {
-        const boltsCommittee = (prev.committee && prev.committee.length > 0)
-          ? prev.committee
-          : [
-            { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
-            { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
-            { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
-          ];
-        const hasOtherTemplateDefaultItem =
-          prev.items &&
-          prev.items.length === 1 &&
-          (/Wearable Medium Voltage/i.test(prev.items[0]?.description || '') ||
-            /Moulded Case Circuit Breakers/i.test(prev.items[0]?.description || '') ||
-            /Material 2 Supply Item/i.test(prev.items[0]?.description || ''));
+        const boltsCommittee = (prev.committee && prev.committee.length > 0 && prev.isSaved)
+            ? prev.committee
+            : DEFAULT_BOLTS_COMMITTEE.map((m) => ({ ...m }));
+
         const defaultItems =
-          prev.items && prev.items.length > 0 && !hasOtherTemplateDefaultItem
-            ? prev.items
-            : DEFAULT_BOLTS_NUTS_ITEMS.map((it) => ({ ...it, unit: it.unit || 'Nos' }));
+            prev.isSaved && !isPlaceholderOrOtherTemplateItems(prev.items)
+                ? prev.items!
+                : createDefaultBoltsItems();
+
+        const minThreeBidders = [...(prev.bidders || [])];
+        while (minThreeBidders.length < 3) {
+          const uniqueId = `b_${Date.now()}_${minThreeBidders.length}_${Math.random().toString(36).substring(2, 6)}`;
+          minThreeBidders.push({
+            id: uniqueId,
+            bidderId: uniqueId,
+            name: '',
+            address: '',
+            nameAndAddress: '',
+            values: {}
+          });
+        }
+
+        const resolvedBidSecurity =
+            prev.sheetType === 'bolts_nuts' &&
+            prev.bidSecurityAmount &&
+            prev.bidSecurityAmount !== '5,000/-' &&
+            prev.bidSecurityAmount !== '20,000/-'
+                ? prev.bidSecurityAmount
+                : 'Rs.95,000.00';
+
         return {
           ...prev,
           sheetType: 'bolts_nuts',
-          companyHeading: prev.companyHeading || 'Electricity Distribution Lanka (Private) Limited',
-          bidSecurityAmount: prev.sheetType === 'bolts_nuts' && prev.bidSecurityAmount ? prev.bidSecurityAmount : 'Rs.95,000.00',
+          companyHeading: 'Electricity Distribution Lanka (Private) Limited',
+          bidSecurityAmount: resolvedBidSecurity,
           openingTime: prev.openingTime || '10.00am',
-          footerText: prev.footerText || 'WPSII',
+          footerText: prev.footerText || '',
           items: defaultItems,
+          bidders: minThreeBidders,
           boltsConfig: prev.boltsConfig?.columns?.length ? prev.boltsConfig : createDefaultBoltsConfig(),
           showPlCode: Boolean(prev.showPlCode),
           mergeSecurityColumns: Boolean(prev.mergeSecurityColumns),
           sheetDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.sheetDescription,
           tenderDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.tenderDescription,
           defaultSheetDescription: tenderComposedDesc,
-          rowCount: Math.min(prev.rowCount || 3, 12),
+          rowCount: Math.max(minThreeBidders.length, 3),
           committee: boltsCommittee
         };
       } else if (newType === 'circuit_breakers') {
@@ -1024,9 +1116,10 @@ function OpeningSheetEditorInner({
         showToast('Maximum 8 item rows allowed.', 'error');
         return prev;
       }
+      const isBolts = prev.sheetType === 'bolts_nuts' || prev.sheetType === 'material_2';
       return {
         ...prev,
-        items: [...current, { description: 'New Material Item', qty: '', unit: 'Nos' }]
+        items: [...current, { description: isBolts ? '' : 'New Material Item', qty: '', unit: 'Nos' }]
       };
     });
   };
@@ -3077,13 +3170,13 @@ function OpeningSheetEditorInner({
 
     if (isBoltsNuts) {
       const pageBidders = (formData.bidders || []).slice(pageIdx * 3, (pageIdx + 1) * 3);
-      const displayCount = pageBidders.length;
-      const fallbackDesc =
-        (formData.tenderDetails?.description || formData.tenderDescription || formData.sheetDescription || 'Bolts & Nuts Item').trim();
+      const boltsDisplayCount = Math.max(3, pageBidders.length);
+      const displayCount = boltsDisplayCount;
+
       const itemsList =
-        formData.items && formData.items.length > 0
-          ? formData.items
-          : [{ description: fallbackDesc, qty: '', unit: 'Nos' }];
+          formData.items && formData.items.length > 0
+              ? formData.items
+              : createDefaultBoltsItems();
       const itemsCount = itemsList.length;
       const totalBodyRows = Math.max(1, displayCount) * itemsCount;
       const bodyFontSize = totalBodyRows > 14 ? '9px' : totalBodyRows > 10 ? '10px' : '10.5px';
@@ -3264,13 +3357,28 @@ function OpeningSheetEditorInner({
                 )}
               </thead>
               <tbody>
-                {pageBidders.map((bidder, pBIdx) => {
-                  const globalIdx = pageIdx * 3 + pBIdx;
-                  const bidderName = getBidderFieldValue(bidder, 'bidderNameAddress');
-                  const offerNo = bidder?.offerNo !== undefined && bidder?.offerNo !== '' ? String(bidder.offerNo) : `${globalIdx + 1}`;
-                  const itemValues = Array.isArray(bidder?.itemValues) ? bidder.itemValues : [];
+              {Array.from({ length: boltsDisplayCount }).map((_, pBIdx) => {
+                const bidder = pageBidders[pBIdx] || null;
+                const globalIdx = pageIdx * 3 + pBIdx;
+                const bidderName = bidder ? getBidderFieldValue(bidder, 'bidderNameAddress') : '';
+                const itemValues = Array.isArray(bidder?.itemValues) ? bidder.itemValues : [];
+                const hasItemPricing = itemValues.some(
+                    (iv: any) =>
+                        iv &&
+                        Object.values(iv).some(
+                            (v) => typeof v !== 'boolean' && String(v ?? '').trim() !== ''
+                        )
+                );
+                const hasAnyData = Boolean(bidder && (bidderHasData(bidder) || hasItemPricing));
+                const offerNo =
+                    bidder?.offerNo !== undefined && bidder?.offerNo !== ''
+                        ? String(bidder.offerNo)
+                        : hasAnyData
+                            ? `${globalIdx + 1}`
+                            : '';
 
                   const getBidderLevelVal = (colKey: string) => {
+                    if (!bidder) return '';
                     switch (colKey) {
                       case 'bank_piv':
                         return getBidderFieldValue(bidder, 'bankPiv');
@@ -3323,7 +3431,7 @@ function OpeningSheetEditorInner({
                                 }}
                               >
                                 {offerNo}
-                                {renderRowHoverActions(globalIdx)}
+                                {bidder && renderRowHoverActions(globalIdx)}
                               </td>
                             );
                           }
@@ -3476,7 +3584,8 @@ function OpeningSheetEditorInner({
                                 textAlign: col.key === 'remarks' ? 'left' : 'center'
                               }}
                             >
-                              {isFirstRow ? getBidderLevelVal(col.key) : ''}
+                              {getBidderLevelVal(col.key)}
+
                             </td>
                           );
                         })}
@@ -3517,7 +3626,7 @@ function OpeningSheetEditorInner({
                   </table>
                 </div>
 
-                <div className="col-span-5 space-y-1 text-[11.5px] font-bold pl-3 text-right">
+                <div className="col-span-5 space-y-1 text-[11.5px] font-bold pl-3 text-left">
                   <div>Received..............Originals &amp;............... Duplicates of the above Tender.</div>
                   <div className="pt-0.5">Name        :............................................</div>
                   <div>Designation :............................................</div>
@@ -5882,10 +5991,7 @@ function OpeningSheetEditorInner({
                                     showPlCode: false,
                                     mergeSecurityColumns: false,
                                     boltsConfig: createDefaultBoltsConfig(),
-                                    items:
-                                        prev.items && prev.items.length > 0
-                                            ? prev.items
-                                            : DEFAULT_BOLTS_NUTS_ITEMS.map((it) => ({ ...it, unit: it.unit || 'Nos' }))
+                                    items: createDefaultBoltsItems()
                                   };
                                 });
                               }}
@@ -7181,9 +7287,9 @@ function OpeningSheetEditorInner({
                           {isBoltsNuts && (() => {
                             const fallbackDesc = (formData.tenderDetails?.description || formData.tenderDescription || formData.sheetDescription || 'Bolts & Nuts Item').trim();
                             const itemsForBidder =
-                              formData.items && formData.items.length > 0
-                                ? formData.items
-                                : [{ description: fallbackDesc, qty: '', unit: 'Nos' }];
+                                formData.items && formData.items.length > 0
+                                    ? formData.items
+                                    : createDefaultBoltsItems();
                             const currentItemValues = Array.isArray(bidder.itemValues) ? bidder.itemValues : [];
                             const updateItemValue = (itemIdx: number, patch: Record<string, any>) => {
                               setFormData((prev) => {
@@ -7225,7 +7331,9 @@ function OpeningSheetEditorInner({
                                         const isInclOverride = Boolean(iv.totalInclOverride);
                                         return (
                                           <tr key={iIdx} className="bg-white">
-                                            <td className="p-1 text-slate-700 font-medium">{item.description}</td>
+                                            <td className="p-1 text-slate-700 font-medium">
+                                              {item.description?.trim() || `Item #${iIdx + 1}`}
+                                            </td>
                                             <td className="p-1 text-center text-slate-700 font-semibold">{formatBoltsQuantity(item.qty)}</td>
                                             <td className="p-1">
                                               <input
@@ -7967,12 +8075,12 @@ function OpeningSheetEditorInner({
                               ? 5
                               : isSecurity
                               ? SHEET_LAYOUT.BIDDER_ROW_COUNT
-                              : isBoltsNuts
-                              ? Math.max(
-                                  1,
-                                  Math.max(1, (formData.bidders || []).slice(pageIdx * 3, (pageIdx + 1) * 3).length) *
-                                    Math.max(1, (formData.items && formData.items.length > 0 ? formData.items.length : 1))
-                                )
+                                    : isBoltsNuts
+                                        ? Math.max(
+                                            1,
+                                            Math.max(3, (formData.bidders || []).slice(pageIdx * 3, (pageIdx + 1) * 3).length) *
+                                            Math.max(1, (formData.items && formData.items.length > 0 ? formData.items.length : 4))
+                                        )
                                         : isCircuitBreakers
                                             ? Math.max(4, (formData.bidders || []).slice(pageIdx * 4, (pageIdx + 1) * 4).length) *
                                             Math.max(1, (formData.items && formData.items.length > 0 ? formData.items.length : 1))

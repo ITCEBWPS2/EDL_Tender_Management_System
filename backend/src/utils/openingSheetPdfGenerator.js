@@ -800,8 +800,11 @@ function renderBoltsNutsPdf(doc, data, metrics) {
   const totalBlocks = Math.max(1, Math.min(12, bidders.length > 0 ? bidders.length : (parseInt(data.rowCount, 10) || 3)));
   const fallbackDesc = (data.tenderDescription || data.sheetDescription || 'Bolts & Nuts Item').trim();
   const rawItems = Array.isArray(data.items) && data.items.length > 0
-    ? data.items
+    ? [...data.items]
     : [{ description: fallbackDesc, qty: '', unit: 'Nos' }];
+  while (rawItems.length < 3) {
+    rawItems.push({ description: '', qty: '', unit: 'Nos' });
+  }
   const itemsList = rawItems.map((it) => {
     const desc = (it?.description || '').trim();
     const codeDisp = it?.plCode ? (it.plCodeDisplay || formatPlCodeDisplay(it.plCode)) : (it?.plCodeDisplay || '');

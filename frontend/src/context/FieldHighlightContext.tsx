@@ -6,6 +6,7 @@ interface FieldHighlightContextValue {
   focusField: (fieldKey: string) => void;
   blurField: () => void;
   triggerFlash: (fieldKey: string) => void;
+  isFieldFlashing: (fieldKey: string) => boolean;
 }
 
 const FieldHighlightContext = createContext<FieldHighlightContextValue>({
@@ -13,7 +14,8 @@ const FieldHighlightContext = createContext<FieldHighlightContextValue>({
   flashField: null,
   focusField: () => {},
   blurField: () => {},
-  triggerFlash: () => {}
+  triggerFlash: () => {},
+  isFieldFlashing: () => false
 });
 
 export const useFieldHighlight = () => useContext(FieldHighlightContext);
@@ -48,9 +50,16 @@ export const FieldHighlightProvider: React.FC<{ children: React.ReactNode }> = (
     }, 600);
   }, []);
 
+  const isFieldFlashing = useCallback(
+      (fieldKey: string) => flashField === fieldKey,
+      [flashField]
+  );
+
   return (
-    <FieldHighlightContext.Provider value={{ activeField, flashField, focusField, blurField, triggerFlash }}>
-      {children}
-    </FieldHighlightContext.Provider>
+      <FieldHighlightContext.Provider
+          value={{ activeField, flashField, focusField, blurField, triggerFlash, isFieldFlashing }}
+      >
+        {children}
+      </FieldHighlightContext.Provider>
   );
 };
