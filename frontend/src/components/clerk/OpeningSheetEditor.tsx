@@ -870,28 +870,42 @@ function OpeningSheetEditorInner({
         };
       } else if (newType === 'circuit_breakers') {
         const cbCommittee = (prev.committee && prev.committee.length > 0)
-          ? prev.committee
-          : [
-            { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
-            { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
-            { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1', order: 3 }
-          ];
+            ? prev.committee
+            : [
+              { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
+              { name: 'Mrs.D.H.G.A.Ariyadasa', designation: 'AA (Exp.)', order: 2 },
+              { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Cl.1', order: 3 }
+            ];
         const defaultItems = (prev.items && prev.items.length > 0 && prev.sheetType === 'circuit_breakers')
-          ? prev.items
-          : [
-            { description: 'Moulded Case Circuit Breakers (MCCB) 1600A - 4 Pole (Without Enclosure) with Cable Extension', qty: '10', unit: 'Nos' }
-          ];
+            ? prev.items
+            : [
+              { description: 'Moulded Case Circuit Breakers (MCCB) 1600A - 4 Pole (Without Enclosure) with Cable Extension', qty: '10', unit: 'Nos' }
+            ];
+        const minFourBidders = [...(prev.bidders || [])];
+        while (minFourBidders.length < 4) {
+          const uniqueId = `b_${Date.now()}_${minFourBidders.length}_${Math.random().toString(36).substring(2, 6)}`;
+          minFourBidders.push({
+            id: uniqueId,
+            bidderId: uniqueId,
+            name: '',
+            address: '',
+            nameAndAddress: '',
+            values: {}
+          });
+        }
         return {
           ...prev,
           sheetType: 'circuit_breakers',
+          companyHeading: prev.companyHeading || 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED',
           bidSecurityAmount: prev.sheetType === 'circuit_breakers' && prev.bidSecurityAmount ? prev.bidSecurityAmount : 'Rs.45,000.00',
+          deliveryPlace: prev.deliveryPlace || 'a) WPS II stores at Kolonnawa',
           openingTime: prev.openingTime || '10.00am',
-          footerText: prev.footerText || 'WPSII',
           items: defaultItems,
+          bidders: minFourBidders,
           sheetDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.sheetDescription,
           tenderDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.tenderDescription,
           defaultSheetDescription: tenderComposedDesc,
-          rowCount: Math.min(prev.rowCount || 4, 10),
+          rowCount: Math.max(minFourBidders.length, 4),
           committee: cbCommittee
         };
       } else if (newType === 'canteen_services') {
@@ -1294,7 +1308,22 @@ function OpeningSheetEditorInner({
       ];
     }
 
-    if (type === 'material_1' || type === 'materials_supply' || type === 'circuit_breakers') {
+    if (type === 'circuit_breakers') {
+      return [
+        { key: 'bidderNameAddress', label: "Bidder's Name & Address", type: 'textarea' },
+        { key: 'partModelNo', label: 'Part / Model No (as stated in catalogue)', type: 'text' },
+        { key: 'unitExFactoryPrice', label: 'Unit Ex-Factory Price (Excl. VAT)', type: 'currency' },
+        { key: 'totalExFactoryPriceLkr', label: 'Total Ex-Factory Price in LKR (Excl. VAT)', type: 'currency' },
+        { key: 'transportChargesLkr', label: 'Transport Charges (LKR)', type: 'currency' },
+        { key: 'bankPiv', label: 'Bank / PIV', type: 'bank_piv' },
+        { key: 'bondNo', label: 'Bond No', type: 'text' },
+        { key: 'bidBondExpieredOn', label: 'Bid Bond Expired on', type: 'date' },
+        { key: 'noOfPages', label: 'No of Pages', type: 'number' },
+        { key: 'remarks', label: 'Remarks', type: 'text' }
+      ];
+    }
+
+    if (type === 'material_1' || type === 'materials_supply') {
       return [
         { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
         { key: 'itemDescription', label: 'Item Description', type: 'text' },
@@ -3662,7 +3691,7 @@ function OpeningSheetEditorInner({
       );
     }
 
-    if (isMaterial1 || isCircuitBreakers) {
+    if (isMaterial1) {
       const perPage = isCircuitBreakers ? 4 : 3;
       const pageBidders = (formData.bidders || []).slice(pageIdx * perPage, (pageIdx + 1) * perPage);
       const displayCount = pageBidders.length;
@@ -3795,6 +3824,9 @@ function OpeningSheetEditorInner({
             </div>
           </div>
 
+
+
+
           {isLastPage && (
             <div data-sheet-footer className="shrink-0">
               <div className="grid grid-cols-12 gap-6 pt-2">
@@ -3840,6 +3872,313 @@ function OpeningSheetEditorInner({
         </div>
       );
     }
+
+
+    if (isCircuitBreakers) {
+      const perPage = 4;
+      const pageBidders = (formData.bidders || []).slice(pageIdx * perPage, (pageIdx + 1) * perPage);
+      const displayCount = Math.max(perPage, pageBidders.length);
+      const itemsList = (formData.items && formData.items.length > 0)
+          ? formData.items
+          : [{ description: 'Moulded Case Circuit Breakers (MCCB) 1600A - 4 Pole (Without Enclosure) with Cable Extension', qty: '10', unit: 'Nos' }];
+      const itemsPerBlock = itemsList.length;
+      const openDateStr = formData.openingDateFormatted || formatDotDate(formData.openingDate) || '18.11.2026';
+      const openTimeStr = formData.openingTime || '10.00am';
+      const deliveryPlaceText = formData.deliveryPlace !== undefined
+          ? formData.deliveryPlace
+          : 'a) WPS II stores at Kolonnawa';
+
+      return (
+          <div className="flex flex-col justify-between flex-1 h-full bg-white text-black">
+            <div className="flex-1 min-h-0">
+              {isFirstPage ? (
+                  <div data-sheet-header className="shrink-0">
+                    <div className="text-center font-bold text-[15px] mb-1.5 tracking-wide uppercase">
+                      {formData.companyHeading && formData.companyHeading.trim()
+                          ? formData.companyHeading.trim()
+                          : 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED'}
+                    </div>
+                    <div className="mb-2 space-y-0.5 text-[12px] leading-[1.2]">
+                      <div className="flex items-start">
+                        <span className="w-56 shrink-0 font-normal">Tender No</span>
+                        <span className="w-4 shrink-0 text-center font-normal"></span>
+                        <span className="font-normal flex-1" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                      {formData.tenderNumber || '[Tender No]'}
+                    </span>
+                      </div>
+                      <div className="flex items-start">
+                        <span className="w-56 shrink-0 font-normal">Description of the Tender</span>
+                        <span className="w-4 shrink-0 text-center font-normal"></span>
+                        <span
+                            data-sheet-desc
+                            data-base-pt="9.5"
+                            className="font-normal flex-1 leading-[1.15]"
+                            style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+                        >
+                      {formData.sheetDescription !== undefined && formData.sheetDescription !== null
+                          ? formData.sheetDescription
+                          : (formData.defaultSheetDescription || formData.tenderDescription || '[Tender Description]')}
+                    </span>
+                      </div>
+                      <div className="flex items-start pt-1">
+                        <span className="w-56 shrink-0 font-normal">Date &amp; Time of the Opening</span>
+                        <span className="w-4 shrink-0 text-center font-normal"></span>
+                        <div className="flex-1 font-normal flex items-center gap-24">
+                          <span>{openTimeStr}</span>
+                          <span>{openDateStr}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+              ) : (
+                  <div data-sheet-header className="mb-2 pb-1.5 border-b border-black text-[11px] flex items-center justify-between shrink-0">
+                    <div>
+                      <span className="font-bold">Tender No: </span>
+                      <span>{formData.tenderNumber}</span>
+                      <span className="mx-2">|</span>
+                      <span className="font-bold">Description: </span>
+                      <span className="italic">{formData.sheetDescription || formData.tenderDescription}</span>
+                    </div>
+                    <span className="font-bold italic">Page {pageIdx + 1} of {total} (Continuation)</span>
+                  </div>
+              )}
+
+              <div className="mb-1.5">
+                <table
+                    className="circuit-breakers-table w-full text-[8.5pt] leading-[1.15]"
+                    style={{ tableLayout: 'fixed', width: '100%', border: '1px solid #000', borderCollapse: 'collapse' }}
+                >
+                  <colgroup>
+                    <col style={{ width: '3.2%' }} />  {/* Offer No */}
+                    <col style={{ width: '19.5%' }} /> {/* Bidder's Name & Address */}
+                    <col style={{ width: '17.0%' }} /> {/* Item Description */}
+                    <col style={{ width: '5.5%' }} />  {/* Total Quantity (Nos) */}
+                    <col style={{ width: '7.5%' }} />  {/* Part / Model No */}
+                    <col style={{ width: '7.5%' }} />  {/* Unit Ex-Factory Price */}
+                    <col style={{ width: '7.8%' }} />  {/* Total Ex-Factory Price */}
+                    <col style={{ width: '12.5%' }} /> {/* Transport Charges */}
+                    <col style={{ width: '4.2%' }} />  {/* Bank/PIV */}
+                    <col style={{ width: '4.2%' }} />  {/* Bond No */}
+                    <col style={{ width: '4.1%' }} />  {/* Bid Bond Expired on */}
+                    <col style={{ width: '3.5%' }} />  {/* No of Pages */}
+                    <col style={{ width: '3.5%' }} />  {/* Remarks */}
+                  </colgroup>
+                  <thead>
+                  <tr style={{ height: '20px' }}>
+                    <th rowSpan={2} style={{ border: '1px solid #000' }} className="p-1 text-center font-bold">
+                      Offer<br />No
+                    </th>
+                    <th rowSpan={2} style={{ border: '1px solid #000' }} className="p-1 text-center font-bold">
+                      Bidder&apos;s Name &amp; Address
+                    </th>
+                    <th rowSpan={2} style={{ border: '1px solid #000' }} className="p-1 text-center font-bold">
+                      Item Description
+                    </th>
+                    <th rowSpan={2} style={{ border: '1px solid #000' }} className="p-1 text-center font-bold">
+                      Total<br />Quantity<br />(Nos)
+                    </th>
+                    <th rowSpan={2} style={{ border: '1px solid #000' }} className="p-1 text-center font-bold">
+                      Part / Model<br />No of the<br />offered item as<br />stated in the<br />catalogue
+                    </th>
+                    <th rowSpan={2} style={{ border: '1px solid #000' }} className="p-1 text-center font-bold">
+                      Unit Ex-<br />Factory Price<br />(in Bid<br />Currency),<br />Excluding<br />VAT
+                    </th>
+                    <th rowSpan={2} style={{ border: '1px solid #000' }} className="p-1 text-center font-bold">
+                      Total Ex-<br />Factory Price<br />in Bid<br />Currency, (in<br />LKR)<br />Excluding<br />VAT
+                    </th>
+                    <th rowSpan={2} style={{ border: '1px solid #000' }} className="p-1 text-center font-bold">
+                      <div>
+                        Transport Charges to the<br />places of delivery stated in<br />the Bid Data Sheet , (in<br />LKR)
+                      </div>
+                      {deliveryPlaceText && (
+                          <div className="mt-1.5 font-bold">{deliveryPlaceText}</div>
+                      )}
+                    </th>
+                    <th colSpan={3} style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                      Value of the Bid Security {formatAmount(formData.bidSecurityAmount || 'Rs.45,000.00')}
+                    </th>
+                    <th rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                      No of<br />Pages
+                    </th>
+                    <th rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                      Remarks
+                    </th>
+                  </tr>
+                  <tr style={{ height: '64px' }}>
+                    <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bank/PIV</th>
+                    <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">Bond No</th>
+                    <th style={{ border: '1px solid #000' }} className="p-0.5 text-center font-bold">
+                      Bid<br />Bond<br />Expir<br />ed on
+                    </th>
+                  </tr>
+                  </thead>
+                  <tbody>
+                  {Array.from({ length: displayCount }).map((_, bIdx) => {
+                    const bidder = pageBidders[bIdx] || null;
+                    const globalRowIdx = (pageIdx * perPage) + bIdx;
+                    const hasAnyBidderData = bidder ? bidderHasData(bidder) : false;
+                    const offerNoDisplay = bidder?.offerNo
+                        ? String(bidder.offerNo)
+                        : (hasAnyBidderData ? String(globalRowIdx + 1) : '');
+
+                    return (
+                        <React.Fragment key={bIdx}>
+                          {itemsList.map((it, iIdx) => (
+                              <tr
+                                  key={iIdx}
+                                  style={{
+                                    height: itemsPerBlock === 1
+                                        ? 'var(--sheet-row-h, 76px)'
+                                        : `calc(var(--sheet-row-h, 76px) / ${itemsPerBlock})`
+                                  }}
+                                  className="group"
+                              >
+                                {iIdx === 0 && (
+                                    <td
+                                        rowSpan={itemsPerBlock}
+                                        className="p-1 align-middle text-center font-normal relative"
+                                        style={{ border: '1px solid #000' }}
+                                    >
+                                      {bidder && renderRowHoverActions(globalRowIdx)}
+                                      {offerNoDisplay}
+                                    </td>
+                                )}
+                                {iIdx === 0 && (
+                                    <td
+                                        rowSpan={itemsPerBlock}
+                                        className="cb-align-left p-1.5 align-middle text-left font-normal whitespace-pre-line"
+                                        style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+                                    >
+                                      {bidder ? (bidder.nameAndAddress || bidder.bidderNameAddress || bidder.name || '') : ''}
+                                    </td>
+                                )}
+                                <td
+                                    className="cb-align-left p-1.5 align-middle text-left font-normal"
+                                    style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+                                >
+                                  {it.description || (bidder ? getBidderFieldValue(bidder, 'itemDescription') : '')}
+                                </td>
+                                <td
+                                    className="p-1 align-middle text-center font-normal"
+                                    style={{ border: '1px solid #000' }}
+                                >
+                                  {it.qty || (bidder ? getBidderFieldValue(bidder, 'qty') : '')}
+                                </td>
+                                <td
+                                    style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+                                    className="p-1 text-center align-middle font-normal"
+                                >
+                                  {bidder ? getBidderFieldValue(bidder, 'partModelNo') : ''}
+                                </td>
+                                <td
+                                    className="cb-align-right p-1 text-right align-middle font-normal"
+                                    style={{ border: '1px solid #000' }}
+                                >
+                                  {bidder ? formatAmount(getBidderFieldValue(bidder, 'unitExFactoryPrice')) : ''}
+                                </td>
+                                <td
+                                    className="cb-align-right p-1 text-right align-middle font-normal"
+                                    style={{ border: '1px solid #000' }}
+                                >
+                                  {bidder ? formatAmount(getBidderFieldValue(bidder, 'totalExFactoryPriceLkr')) : ''}
+                                </td>
+                                <td
+                                    className="cb-align-right p-1 text-right align-middle font-normal"
+                                    style={{ border: '1px solid #000' }}
+                                >
+                                  {bidder ? formatAmount(getBidderFieldValue(bidder, 'transportChargesLkr')) : ''}
+                                </td>
+                                {iIdx === 0 && (
+                                    <>
+                                      <td
+                                          rowSpan={itemsPerBlock}
+                                          style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+                                          className="p-0.5 text-center align-middle font-normal"
+                                      >
+                                        {bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}
+                                      </td>
+                                      <td
+                                          rowSpan={itemsPerBlock}
+                                          style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+                                          className="p-0.5 text-center align-middle font-normal"
+                                      >
+                                        {bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}
+                                      </td>
+                                      <td
+                                          rowSpan={itemsPerBlock}
+                                          style={{ border: '1px solid #000' }}
+                                          className="p-0.5 text-center align-middle font-normal"
+                                      >
+                                        {bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpieredOn'), formData.sheetType) : ''}
+                                      </td>
+                                      <td
+                                          rowSpan={itemsPerBlock}
+                                          style={{ border: '1px solid #000' }}
+                                          className="p-0.5 text-center align-middle font-normal"
+                                      >
+                                        {bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}
+                                      </td>
+                                      <td
+                                          rowSpan={itemsPerBlock}
+                                          style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+                                          className="cb-align-left p-1 text-left align-middle font-normal"
+                                      >
+                                        {bidder ? getBidderFieldValue(bidder, 'remarks') : ''}
+                                      </td>
+                                    </>
+                                )}
+                              </tr>
+                          ))}
+                        </React.Fragment>
+                    );
+                  })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {isLastPage && (
+                <div data-sheet-footer className="shrink-0 pt-1">
+                  <div className="grid grid-cols-12 gap-4 items-start">
+                    <div className="col-span-7">
+                      <div className="font-bold text-[11px] mb-0.5">
+                        <span className="underline underline-offset-2">BOC OFFICIALS</span>
+                      </div>
+                      <table className="w-full border-none border-collapse text-[10.5px]">
+                        <thead>
+                        <tr>
+                          <th className="w-6"></th>
+                          <th className="officials-name-col text-left pb-0.5 font-bold" style={{ width: '36%' }}>NAME</th>
+                          <th className="text-left pb-0.5 font-bold" style={{ width: '28%' }}>Designation</th>
+                          <th className="text-left pb-0.5 font-bold" style={{ width: '36%' }}>SIGNATURE</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        {formData.committee.map((member, idx) => (
+                            <tr key={idx} style={{ height: '20px' }}>
+                              <td className="align-middle font-bold">{idx + 1}</td>
+                              <td className="officials-name-col align-middle font-bold pr-2">{member.name}</td>
+                              <td className="align-middle font-bold pr-2">{member.designation}</td>
+                              <td className="align-middle font-normal">.....................................</td>
+                            </tr>
+                        ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="col-span-5 space-y-1 text-[10.5px] font-bold pl-3">
+                      <div>Received...............Originals &amp;............... Duplicates of the above Tender.</div>
+                      <div className="pt-0.5">Name        :............................................</div>
+                      <div>Designation :............................................</div>
+                      <div>Signature   :............................................</div>
+                    </div>
+                  </div>
+                </div>
+            )}
+          </div>
+      );
+    }
+
 
     if (isCanteen) {
       const pagesPerSet = Math.max(1, canteenItemPages.length);
@@ -5242,7 +5581,7 @@ function OpeningSheetEditorInner({
                 </div>
               </div>
             )}
-            {(isMaterials || isBoltsNuts || isCircuitBreakers) && (
+            {(isMaterials || isBoltsNuts) && (
               <div className="space-y-4 p-3.5 bg-slate-50 rounded-lg border border-slate-200">
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-slate-700">Bid Security Amount</label>
@@ -5257,6 +5596,20 @@ function OpeningSheetEditorInner({
                     {isBoltsNuts ? 'Displayed in group header columns 10–13' : 'Group header columns 9–12'}
                   </p>
                 </div>
+
+                {isCircuitBreakers && (
+                    <div className="space-y-1 pt-2 border-t border-slate-200">
+                      <label className="text-xs font-semibold text-slate-700">Place of Delivery (Transport Column)</label>
+                      <input
+                          type="text"
+                          value={formData.deliveryPlace ?? 'a) WPS II stores at Kolonnawa'}
+                          onChange={(e) => setFormData(prev => prev ? { ...prev, deliveryPlace: e.target.value } : prev)}
+                          placeholder="a) WPS II stores at Kolonnawa"
+                          className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-medium focus:ring-1 focus:ring-[#8B0A2B]"
+                      />
+                      <p className="text-[10.5px] text-slate-500">Shown under Transport Charges header in column 8</p>
+                    </div>
+                )}
 
                 {isBoltsNuts && (
                   <div className="space-y-2 pt-1">
@@ -7287,6 +7640,19 @@ function OpeningSheetEditorInner({
                 overflow-wrap: normal !important;
                 hyphens: none !important;
               }
+              
+              #opening-sheet-print-container .circuit-breakers-table th {
+  font-size: 7.5pt !important;
+  line-height: 1.12 !important;
+  padding: 2px 3px !important;
+}
+#opening-sheet-print-container .circuit-breakers-table td.cb-align-left {
+  text-align: left !important;
+}
+#opening-sheet-print-container .circuit-breakers-table td.cb-align-right {
+  text-align: right !important;
+}
+
               #opening-sheet-print-container .bolts-nuts-table td.bolts-align-left {
                 text-align: left !important;
               }
@@ -7506,9 +7872,10 @@ function OpeningSheetEditorInner({
                                   Math.max(1, (formData.bidders || []).slice(pageIdx * 3, (pageIdx + 1) * 3).length) *
                                     Math.max(1, (formData.items && formData.items.length > 0 ? formData.items.length : 1))
                                 )
-                              : isCircuitBreakers
-                              ? Math.max(1, (formData.bidders || []).slice(pageIdx * 4, (pageIdx + 1) * 4).length)
-                              : Math.max(1, (formData.bidders || []).slice(pageIdx * biddersPerPage, (pageIdx + 1) * biddersPerPage).length)
+                                        : isCircuitBreakers
+                                            ? Math.max(4, (formData.bidders || []).slice(pageIdx * 4, (pageIdx + 1) * 4).length) *
+                                            Math.max(1, (formData.items && formData.items.length > 0 ? formData.items.length : 1))
+                                            : Math.max(1, (formData.bidders || []).slice(pageIdx * biddersPerPage, (pageIdx + 1) * biddersPerPage).length)
                           }
                           printableWidthPx={activePageWidthPx - 44}
                           printableHeightPx={733}
