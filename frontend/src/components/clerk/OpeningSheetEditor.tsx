@@ -2185,7 +2185,7 @@ function OpeningSheetEditorInner({
   <title>Opening Sheet</title>
   ${headStyles}
   <style>
-    @page { size: ${isCanteen ? 'A4 portrait' : 'A4 landscape'}; margin: ${isCanteen ? '12mm' : '8mm 10mm'}; }
+    @page { size: ${isPortraitPreview ? 'A4 portrait' : 'A4 landscape'}; margin: 0 !important; }
     html, body {
       margin: 0 !important;
       padding: 0 !important;
@@ -2194,52 +2194,46 @@ function OpeningSheetEditorInner({
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
+    #opening-sheet-print-container {
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      display: block !important;
+      overflow: visible !important;
+    }
     .a4-landscape-page-wrapper {
       display: block !important;
-      width: 100% !important;
-      height: auto !important;
-      margin: 0 auto !important;
+      width: ${isPortraitPreview ? '210mm' : '297mm'} !important;
+      height: ${isPortraitPreview ? '296.5mm' : '209.5mm'} !important;
+      margin: 0 !important;
       padding: 0 !important;
       border: none !important;
+      border-radius: 0 !important;
       box-shadow: none !important;
-      overflow: visible !important;
+      overflow: hidden !important;
+      position: relative !important;
       page-break-after: always !important;
       break-after: page !important;
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
     }
     .a4-landscape-page-wrapper:last-child {
       page-break-after: auto !important;
       break-after: auto !important;
     }
     .a4-landscape-page-inner {
-      display: flex !important;
-      flex-direction: column !important;
-      justify-content: space-between !important;
-      position: static !important;
+      position: relative !important;
+      top: 0 !important;
+      left: 0 !important;
       transform: none !important;
-      width: 100% !important;
-      height: ${isCanteen ? 'auto' : '194mm'} !important;
-      min-height: ${isCanteen ? 'auto' : '194mm'} !important;
-      padding: 0 !important;
-      margin: 0 auto !important;
+      width: ${activePageWidthPx}px !important;
+      min-height: ${activePageHeightPx}px !important;
+      margin: 0 !important;
       border: none !important;
       box-shadow: none !important;
       overflow: visible !important;
+      box-sizing: border-box !important;
     }
-    table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; }
-    th, td {
-      border: 1px solid #000 !important;
-      padding: 2px 3px !important;
-      font-size: 8pt !important;
-      line-height: 1.15 !important;
-      text-align: center !important;
-      vertical-align: middle !important;
-      white-space: normal !important;
-      word-break: normal !important;
-      overflow-wrap: break-word !important;
-      hyphens: none !important;
-    }
-    th { font-size: 7.5pt !important; font-weight: bold !important; }
-    thead { display: table-header-group !important; }
     tr { page-break-inside: avoid !important; break-inside: avoid !important; }
     .no-print { display: none !important; }
     [data-field], .sheet-field-highlight { outline: none !important; background: transparent !important; }
@@ -2256,6 +2250,23 @@ function OpeningSheetEditorInner({
     } catch {
       // ignore font wait errors
     }
+
+    // Scale each page wrapper's inner sheet so even slightly overflowing content fits onto 1 A4 page
+    const wrappers = Array.from(doc.querySelectorAll('.a4-landscape-page-wrapper')) as HTMLElement[];
+    wrappers.forEach((wrapper) => {
+      const inner = wrapper.querySelector('.a4-landscape-page-inner') as HTMLElement | null;
+      if (!inner) return;
+      const targetW = wrapper.clientWidth || activePageWidthPx;
+      const targetH = wrapper.clientHeight || activePageHeightPx;
+      const contentW = Math.max(inner.scrollWidth, activePageWidthPx);
+      const contentH = Math.max(inner.scrollHeight, activePageHeightPx);
+      if (contentH > activePageHeightPx) {
+        inner.style.height = `${contentH}px`;
+      }
+      const fitScale = Math.min(targetW / contentW, targetH / contentH);
+      inner.style.transform = `scale(${fitScale})`;
+      inner.style.transformOrigin = 'top left';
+    });
 
     const cleanup = () => {
       setTimeout(() => {
