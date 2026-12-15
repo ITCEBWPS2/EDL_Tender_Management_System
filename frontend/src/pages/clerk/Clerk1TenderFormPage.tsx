@@ -31,15 +31,15 @@ import { mapSheetBidderToBidBond } from '../../utils/mapSheetBidderToBidBond';
 import { BondType, resolveBondTypeAndBank } from '../../utils/bidSecurity';
 import {
   getOpeningSheetForCategory,
-  getTemplateKeyForCategoryName,
-  normalizeTemplateKeyAlias,
-  findCategoryById,
-  findCategoryByName,
+  getSection2ValueForCategoryName,
   findCategoryIdForTemplateKey,
-  isGenericMaterialsCategoryName,
-  getOpeningSheetSidebarUrl,
-  OPEN_OPENING_SHEET_IN_NEW_TAB
+  resolveOpeningSheetForTender,
 } from '../../config/categoryOpeningSheetMap';
+import {
+  getRegistryEntry,
+  hasOpeningSheetTemplate,
+  normalizeRegistryKey,
+} from '../../config/openingSheetRegistry';
 import { OpeningSheetSection } from '../../components/clerk/OpeningSheetSection';
 import { OpeningSheetImportModal } from '../../components/clerk/OpeningSheetImportModal';
 import { SheetBidder } from '../../types/openingSheetEmbedded';
@@ -114,45 +114,38 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
 
   // Derive suggested opening sheet from current category
   const suggestedOpeningSheet = useMemo(() => {
-    return getTemplateKeyForCategoryName(category) ?? getOpeningSheetForCategory(category);
+    return getOpeningSheetForCategory(category);
   }, [category]);
 
   // Handle Category Change in Section 1 with exact auto-mapping
   const handleCategoryChange = (newCat: string) => {
     setCategory(newCat);
-    const matchedCat = findCategoryByName(newCat, activeCategories);
-    const nextTemplate = getTemplateKeyForCategoryName(newCat) || getOpeningSheetForCategory(newCat) || '';
-    const nextCatId =
-      nextTemplate === 'material_1'
-        ? 'material_1'
-        : matchedCat
-        ? (matchedCat.id || (matchedCat as any)._id || '')
-        : nextTemplate === 'bolts_nuts'
-        ? 'material_2'
-        : '';
+    const nextKey = getSection2ValueForCategoryName(newCat);
+    const nextHasTemplate = hasOpeningSheetTemplate(nextKey);
+    const nextCatId = findCategoryIdForTemplateKey(nextKey, activeCategories) || nextKey;
     const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
 
-    if (openingSheetTypeSource === 'manual' && openingSheetCategoryId && openingSheetCategoryId !== nextCatId) {
+    if (openingSheetTypeSource === 'manual' && openingSheetType && openingSheetType !== nextKey) {
       const confirmChange = window.confirm(
         `Change Opening Sheet Type to ${newCat}? Your existing sheet stays saved separately.`
       );
       if (!confirmChange) return;
-    } else if (currentHasBidders && openingSheetType && openingSheetType !== nextTemplate) {
+    } else if (currentHasBidders && openingSheetType && openingSheetType !== nextKey) {
       const confirmChange = window.confirm(
         `Change Opening Sheet Type to ${newCat}? Your existing sheet stays saved separately.`
       );
       if (!confirmChange) return;
     }
 
-    if (openingSheetType && openingSheetType !== nextTemplate) {
+    if (openingSheetType && openingSheetType !== nextKey) {
       setBiddersByType(prev => ({ ...prev, [openingSheetType]: sheetBidders }));
     }
     setOpeningSheetCategoryId(nextCatId);
-    setOpeningSheetType(nextTemplate);
+    setOpeningSheetType(nextKey);
     setOpeningSheetTypeSource('auto');
-    setIsAutoSelected(Boolean(nextCatId && nextTemplate));
-    if (nextTemplate) {
-      setSheetBidders(biddersByType[nextTemplate] || []);
+    setIsAutoSelected(nextHasTemplate);
+    if (nextHasTemplate) {
+      setSheetBidders(biddersByType[nextKey] || []);
     } else {
       setSheetBidders([]);
     }
@@ -556,10 +549,10 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       const effectiveSource: 'auto' | 'manual' = isOverridden ? 'manual' : 'auto';
 
       setOpeningSheetCategoryId(rawCatId);
-      setOpeningSheetType(normalizeTemplateKeyAlias(rawType));
+      setOpeningSheetType(normalizeRegistryKey(rawType));
       setOpeningSheetRemarks(data.openingSheetRemarks || data.opening_sheet_remarks || '');
       setOpeningSheetTypeSource(effectiveSource);
-      setIsAutoSelected(effectiveSource === 'auto' && Boolean(rawType));
+      setIsAutoSelected(effectiveSource === 'auto' && hasOpeningSheetTemplate(rawType));
 
       // Embedded Opening Sheet data & Bidders
       const opData = data.openingSheetData || data.opening_sheet_data || {};
@@ -1590,42 +1583,39 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     await saveRecordInternal({ isDraft: true });
   };
 
-  // Handle user interaction with Opening Sheet Type dropdown inside Section 2 (selected option = category ID or material_1 / material_2)
-  const handleOpeningSheetCategorySelection = useCallback((newCatId: string) => {
-    if (newCatId === openingSheetCategoryId) return;
+  // Handle user interaction with Opening Sheet Type dropdown inside Section 2 (value = canonical template key or 'other')
+  const handleOpeningSheetCategorySelection = useCallback((selectedVal: string) => {
+    const resolvedFromCat = !getRegistryEntry(selectedVal)
+      ? activeCategories.find((c) => String(c.id || (c as any)._id || '') === selectedVal)
+      : undefined;
+    const nextKey = resolvedFromCat
+      ? getSection2ValueForCategoryName(resolvedFromCat.name)
+      : normalizeRegistryKey(selectedVal);
 
-    const isSplitMaterial = newCatId === 'material_1' || newCatId === 'material_2';
-    const selectedCat = isSplitMaterial ? undefined : findCategoryById(newCatId, activeCategories);
-    const nextTemplate =
-      newCatId === 'material_1'
-        ? 'material_1'
-        : newCatId === 'material_2'
-        ? 'bolts_nuts'
-        : (selectedCat ? (getTemplateKeyForCategoryName(selectedCat.name) || '') : '');
-    const nextLabel =
-      newCatId === 'material_1'
-        ? 'Material 1'
-        : newCatId === 'material_2'
-        ? 'Material 2'
-        : (selectedCat?.name || newCatId);
+    if (nextKey === openingSheetType) return;
+
+    const entry = getRegistryEntry(nextKey);
+    const nextHasTemplate = hasOpeningSheetTemplate(nextKey);
+    const nextLabel = entry?.label || resolvedFromCat?.name || nextKey;
     const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
 
-    if (currentHasBidders && openingSheetType && openingSheetType !== nextTemplate) {
+    if (currentHasBidders && hasOpeningSheetTemplate(openingSheetType) && openingSheetType !== nextKey) {
       const confirmSwitch = window.confirm(
         `Change Opening Sheet Type to ${nextLabel}? Your existing sheet stays saved separately.`
       );
       if (!confirmSwitch) return;
     }
 
-    if (openingSheetType) {
+    if (hasOpeningSheetTemplate(openingSheetType)) {
       setBiddersByType(prev => ({ ...prev, [openingSheetType]: sheetBidders }));
     }
 
-    setOpeningSheetCategoryId(newCatId);
-    setOpeningSheetType(nextTemplate);
+    const nextCatId = findCategoryIdForTemplateKey(nextKey, activeCategories) || nextKey;
+    setOpeningSheetCategoryId(nextCatId);
+    setOpeningSheetType(nextKey);
     setOpeningSheetTypeSource('manual');
     setIsAutoSelected(false);
-    setSheetBidders(nextTemplate ? (biddersByType[nextTemplate] || []) : []);
+    setSheetBidders(nextHasTemplate ? (biddersByType[nextKey] || []) : []);
 
     if (errors.openingSheetType) {
       setErrors(prev => {
@@ -1634,36 +1624,29 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         return next;
       });
     }
-  }, [openingSheetCategoryId, openingSheetType, activeCategories, sheetBidders, biddersByType, errors.openingSheetType]);
+  }, [openingSheetType, activeCategories, sheetBidders, biddersByType, errors.openingSheetType]);
 
   const handleResetOpeningSheetToAuto = useCallback(() => {
-    const matchedCat = findCategoryByName(category, activeCategories);
-    const nextTemplate = getTemplateKeyForCategoryName(category) || getOpeningSheetForCategory(category) || '';
-    const nextCatId =
-      nextTemplate === 'material_1'
-        ? 'material_1'
-        : matchedCat
-        ? (matchedCat.id || (matchedCat as any)._id || '')
-        : nextTemplate === 'bolts_nuts'
-        ? 'material_2'
-        : '';
+    const nextKey = getSection2ValueForCategoryName(category);
+    const nextHasTemplate = hasOpeningSheetTemplate(nextKey);
+    const nextCatId = findCategoryIdForTemplateKey(nextKey, activeCategories) || nextKey;
     const currentHasBidders = sheetBidders.some(b => b.name?.trim() || b.address?.trim());
 
-    if (currentHasBidders && openingSheetType && openingSheetType !== nextTemplate) {
+    if (currentHasBidders && hasOpeningSheetTemplate(openingSheetType) && openingSheetType !== nextKey) {
       const confirmSwitch = window.confirm(
         `Change Opening Sheet Type to ${category}? Your existing sheet stays saved separately.`
       );
       if (!confirmSwitch) return;
     }
 
-    if (openingSheetType && openingSheetType !== nextTemplate) {
+    if (hasOpeningSheetTemplate(openingSheetType) && openingSheetType !== nextKey) {
       setBiddersByType(prev => ({ ...prev, [openingSheetType]: sheetBidders }));
     }
     setOpeningSheetCategoryId(nextCatId);
-    setOpeningSheetType(nextTemplate);
+    setOpeningSheetType(nextKey);
     setOpeningSheetTypeSource('auto');
-    setIsAutoSelected(Boolean(nextCatId && nextTemplate));
-    setSheetBidders(nextTemplate ? (biddersByType[nextTemplate] || []) : []);
+    setIsAutoSelected(nextHasTemplate);
+    setSheetBidders(nextHasTemplate ? (biddersByType[nextKey] || []) : []);
   }, [category, activeCategories, openingSheetType, sheetBidders, biddersByType]);
 
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -1710,8 +1693,8 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       return;
     }
 
-    if (!openingSheetType) {
-      setErrors(prev => ({ ...prev, openingSheetType: 'Select a category / opening sheet type first' }));
+    if (!hasOpeningSheetTemplate(openingSheetType)) {
+      setErrors(prev => ({ ...prev, openingSheetType: 'Choose a type that has a sheet template' }));
       return;
     }
     if (openingSheetActionLockRef.current || isOpeningSheetActionRunning) return;
@@ -1772,8 +1755,8 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       return;
     }
 
-    if (!openingSheetType) {
-      setErrors(prev => ({ ...prev, openingSheetType: 'Select a category / opening sheet type first' }));
+    if (!hasOpeningSheetTemplate(openingSheetType)) {
+      setErrors(prev => ({ ...prev, openingSheetType: 'Choose a type that has a sheet template' }));
       return;
     }
     if (isOpeningSheetActionRunning) return;
@@ -2011,71 +1994,22 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     if (!raw) return;
     openingSheetHydratedRef.current = true;
 
-    const src: 'auto' | 'manual' = raw.source === 'manual' ? 'manual' : 'auto';
-    const canonicalStoredTpl = normalizeTemplateKeyAlias(raw.openingSheetType);
-    if (raw.openingSheetCategoryId === 'material_1' || raw.openingSheetCategoryId === 'material_2') {
-      setOpeningSheetCategoryId(raw.openingSheetCategoryId);
-      setOpeningSheetType(canonicalStoredTpl || (raw.openingSheetCategoryId === 'material_2' ? 'bolts_nuts' : 'material_1'));
-      setOpeningSheetTypeSource(src);
-      setIsAutoSelected(src === 'auto');
-    } else if (raw.openingSheetCategoryId) {
-      const matched = findCategoryById(raw.openingSheetCategoryId, activeCategories);
-      if (matched) {
-        const mappedTpl = getTemplateKeyForCategoryName(matched.name);
-        if (isGenericMaterialsCategoryName(matched.name)) {
-          const splitTpl = canonicalStoredTpl === 'bolts_nuts' ? 'bolts_nuts' : 'material_1';
-          setOpeningSheetCategoryId(splitTpl === 'bolts_nuts' ? 'material_2' : 'material_1');
-          setOpeningSheetType(splitTpl);
-          setOpeningSheetTypeSource(src);
-          setIsAutoSelected(src === 'auto');
-        } else {
-          setOpeningSheetCategoryId(raw.openingSheetCategoryId);
-          setOpeningSheetType(mappedTpl ?? canonicalStoredTpl);
-          setOpeningSheetTypeSource(src);
-          setIsAutoSelected(src === 'auto' && Boolean(mappedTpl || raw.openingSheetType));
-        }
-      } else {
-        // Keep unknown categoryId so "Unknown (...)" displays with warning
-        setOpeningSheetCategoryId(raw.openingSheetCategoryId);
-        setOpeningSheetType(canonicalStoredTpl);
-        setOpeningSheetTypeSource(src);
-        setIsAutoSelected(false);
-      }
-    } else if (raw.openingSheetType) {
-      const reversedId = findCategoryIdForTemplateKey(raw.openingSheetType, activeCategories);
-      const canonicalTpl = canonicalStoredTpl;
-      if (reversedId) {
-        setOpeningSheetCategoryId(reversedId);
-        setOpeningSheetType(canonicalTpl);
-        setOpeningSheetTypeSource(src);
-        setIsAutoSelected(src === 'auto');
-      } else {
-        setOpeningSheetCategoryId(raw.openingSheetType);
-        setOpeningSheetType(canonicalTpl);
-        setOpeningSheetTypeSource(src);
-        setIsAutoSelected(false);
-      }
-    } else if (raw.category) {
-      const catMatch = findCategoryByName(raw.category, activeCategories);
-      const tpl = getTemplateKeyForCategoryName(raw.category) || getOpeningSheetForCategory(raw.category) || '';
-      if (tpl === 'material_1') {
-        setOpeningSheetCategoryId('material_1');
-        setOpeningSheetType('material_1');
-        setOpeningSheetTypeSource('auto');
-        setIsAutoSelected(true);
-      } else if (catMatch) {
-        const catId = catMatch.id || (catMatch as any)._id || '';
-        setOpeningSheetCategoryId(catId);
-        setOpeningSheetType(tpl);
-        setOpeningSheetTypeSource('auto');
-        setIsAutoSelected(Boolean(catId && tpl));
-      } else if (tpl === 'bolts_nuts') {
-        setOpeningSheetCategoryId('material_2');
-        setOpeningSheetType('bolts_nuts');
-        setOpeningSheetTypeSource('auto');
-        setIsAutoSelected(true);
-      }
-    }
+    const resolved = resolveOpeningSheetForTender({
+      category: raw.category,
+      openingSheetCategoryId: raw.openingSheetCategoryId,
+      openingSheetType: raw.openingSheetType,
+      openingSheetTypeSource: raw.source,
+      categories: activeCategories,
+    });
+
+    const nextCatId =
+      findCategoryIdForTemplateKey(resolved.selectedKey, activeCategories) ||
+      raw.openingSheetCategoryId ||
+      resolved.selectedKey;
+    setOpeningSheetCategoryId(nextCatId);
+    setOpeningSheetType(resolved.selectedKey);
+    setOpeningSheetTypeSource(resolved.source);
+    setIsAutoSelected(resolved.source === 'auto' && hasOpeningSheetTemplate(resolved.selectedKey));
     baselineSnapshotRef.current = null;
   }, [activeCategories, recordLoadedVersion]);
 
@@ -2561,11 +2495,12 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           openingSheetCategoryId={openingSheetCategoryId}
           onOpeningSheetCategoryChange={handleOpeningSheetCategorySelection}
           openingSheetType={openingSheetType}
+          onOpeningSheetTypeChange={handleOpeningSheetCategorySelection}
           openingSheetTypeSource={openingSheetTypeSource}
           selectedSection1CategoryName={category}
           onResetToAuto={handleResetOpeningSheetToAuto}
           disabled={isReadOnlyStage}
-          canOpen={Boolean(openingSheetType)}
+          canOpen={hasOpeningSheetTemplate(openingSheetType)}
           openDisabledReason="Select a category / opening sheet type first"
           isOpening={isOpeningSheetActionRunning}
           error={errors.openingSheetType}

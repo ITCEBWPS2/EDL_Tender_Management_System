@@ -1,32 +1,57 @@
-/**
- * Category-to-Opening-Sheet-Type Configuration (Frontend)
- *
- * Defines the automatic derivation of Opening Sheet Type from Tender Category.
- *
- * Opening Sheet Types (from Sidebar & OPENING_SHEET_CONFIGS):
- * - 'building_rental'    -> "Building Rental"
- * - 'vehicle_hiring'     -> "Vehicle Hiring"
- * - 'security_services'  -> "Security Services"
- * - 'janitorial_services'-> "Janitorial Services"
- * - 'material_1'         -> "Material 1"
- * - 'material_2'         -> "Material 2"
- * - 'materials_supply'   -> legacy alias for "Material 1"
- * - 'poles_supply'       -> "Poles Supply"
- * - 'lot_wise_bids'      -> "Unserviceable Items"
- */
+import {
+  OPENING_SHEET_REGISTRY,
+  REGISTRY_BY_KEY,
+  SLUG_TO_KEY,
+  ALIAS_TO_KEY,
+  CATEGORY_NAME_TO_KEY,
+  normalizeRegistryKey,
+  getRegistryEntry,
+  hasOpeningSheetTemplate,
+  resolveCategoryNameToSheetKey,
+} from './openingSheetRegistry';
 
-export const OPEN_OPENING_SHEET_IN_NEW_TAB = false;
+export interface OpeningSheetOption {
+  value: string;
+  label: string;
+  slug: string;
+  categoryNames: string[];
+  hasTemplate: boolean;
+}
+
+export const OPENING_SHEET_OPTIONS: OpeningSheetOption[] = OPENING_SHEET_REGISTRY
+  .filter((entry) => entry.hasTemplate)
+  .map((entry) => ({
+    value: entry.key,
+    label: entry.label,
+    slug: entry.routeSlug,
+    categoryNames: entry.categoryNames,
+    hasTemplate: entry.hasTemplate,
+  }));
+
+export const SHEET_TYPE_KEY_TO_SLUG: Record<string, string> = OPENING_SHEET_REGISTRY.reduce(
+  (acc, entry) => {
+    if (entry.routeSlug) {
+      acc[entry.key] = entry.routeSlug;
+    }
+    return acc;
+  },
+  {} as Record<string, string>
+);
+
+export const SHEET_SLUG_TO_TYPE_KEY: Record<string, string> = { ...SLUG_TO_KEY };
+
+export const EXACT_CATEGORY_TO_TEMPLATE: Record<string, string> = Object.fromEntries(
+  Object.entries(CATEGORY_NAME_TO_KEY).filter(([, key]) => Boolean(REGISTRY_BY_KEY[key]?.hasTemplate))
+);
+
+export const TEMPLATE_KEY_ALIASES: Record<string, string> = { ...ALIAS_TO_KEY };
+
+export const CATEGORY_TO_OPENING_SHEET: Record<string, string> = { ...EXACT_CATEGORY_TO_TEMPLATE };
 
 export const OPENING_SHEET_DESCRIPTION_PREFIX = 'Opening Schedule for ';
-
 export const SHEET_FOOTER_LABEL = 'WPSII';
 
-/**
- * Builds the composed Opening Sheet description:
- * "Opening Schedule for <tenderDescription>" without doubling the prefix.
- * Preserves clerk's capitalisation and punctuation.
- */
-export function buildSheetDescription(tenderDescription?: string | null): string {
+export function buildSheetDescription(tenderDescription: string): string {
   const trimmed = typeof tenderDescription === 'string'
     ? tenderDescription.trim().replace(/\s+/g, ' ')
     : '';
@@ -42,331 +67,188 @@ export function buildSheetDescription(tenderDescription?: string | null): string
   return `${OPENING_SHEET_DESCRIPTION_PREFIX}${trimmed}`;
 }
 
-export interface OpeningSheetOption {
-  key: string;
-  slug: string;
-  label: string;
-  sidebarPath: string;
+export function normalizeTemplateKeyAlias(key: string | null | undefined): string {
+  return normalizeRegistryKey(key);
 }
 
-export const OPENING_SHEET_OPTIONS: OpeningSheetOption[] = [
-  { key: 'building_rental', slug: 'building-rental', label: 'Building Rental', sidebarPath: '/clerk/clerk1/opening-sheets/building-rental' },
-  { key: 'vehicle_hiring', slug: 'vehicle-hiring', label: 'Vehicle Hiring', sidebarPath: '/clerk/clerk1/opening-sheets/vehicle-hiring' },
-  { key: 'security_services', slug: 'security-services', label: 'Security Services', sidebarPath: '/clerk/clerk1/opening-sheets/security-services' },
-  { key: 'janitorial_services', slug: 'janitorial-services', label: 'Janitorial Services', sidebarPath: '/clerk/clerk1/opening-sheets/janitorial-services' },
-  { key: 'canteen_services', slug: 'canteen-services', label: 'Canteen Services', sidebarPath: '/clerk/clerk1/opening-sheet?template=canteen_services' },
-  { key: 'material_1', slug: 'material-1', label: 'Material 1', sidebarPath: '/clerk/clerk1/opening-sheets/material-1' },
-  { key: 'poles_supply', slug: 'poles-supply', label: 'Poles Supply', sidebarPath: '/clerk/clerk1/opening-sheets/poles-supply' },
-  { key: 'circuit_breakers', slug: 'circuit-breakers', label: 'Circuit Breakers', sidebarPath: '/clerk/clerk1/opening-sheet?template=circuit_breakers' },
-  { key: 'bolts_nuts', slug: 'material-2', label: 'Materials 2 - Bolts & Nuts', sidebarPath: '/clerk/clerk1/opening-sheets/material-2' },
-  { key: 'lot_wise_bids', slug: 'unserviceable-items', label: 'Unserviceable Items', sidebarPath: '/clerk/clerk1/opening-sheets/unserviceable-items' },
-  { key: 'civil_boq_numbered', slug: 'civil', label: 'Civil Works', sidebarPath: '/clerk/clerk1/opening-sheets/civil' },
-  { key: 'it_related_items', slug: 'it-related-items', label: 'IT Related Items', sidebarPath: '/clerk/clerk1/opening-sheets/it-related-items' }
-];
-
-export const SHEET_TYPE_KEY_TO_SLUG: Record<string, string> = {
-  building_rental: 'building-rental',
-  vehicle_hiring: 'vehicle-hiring',
-  security_services: 'security-services',
-  janitorial_services: 'janitorial-services',
-  canteen_services: 'canteen-services',
-  material_1: 'material-1',
-  material_2: 'material-2',
-  bolts_nuts: 'material-2',
-  materials_supply: 'material-1',
-  poles_supply: 'poles-supply',
-  lot_wise_bids: 'unserviceable-items',
-  civil_boq_numbered: 'civil',
-  civil_boq_named: 'civil',
-  it_related_items: 'it-related-items'
-};
-
-export const SHEET_SLUG_TO_TYPE_KEY: Record<string, string> = {
-  'building-rental': 'building_rental',
-  'vehicle-hiring': 'vehicle_hiring',
-  'security-services': 'security_services',
-  'janitorial-services': 'janitorial_services',
-  'canteen-services': 'canteen_services',
-  'material-1': 'material_1',
-  'material-2': 'bolts_nuts',
-  'bolts-nuts': 'bolts_nuts',
-  'bolts_nuts': 'bolts_nuts',
-  'material_1': 'material_1',
-  'material_2': 'bolts_nuts',
-  'material-supply': 'material_1',
-  'materials-supply': 'material_1',
-  'materials_supply': 'material_1',
-  'poles-supply': 'poles_supply',
-  'unserviceable-items': 'lot_wise_bids',
-  'civil': 'civil_boq_numbered',
-  'civil-named': 'civil_boq_numbered',
-  'civil_boq_named': 'civil_boq_numbered',
-  'it-related-items': 'it_related_items'
-};
-
-export function getOpeningSheetSidebarUrl(typeKeyOrSlug: string, tenderId?: string): string {
-  const slug = SHEET_TYPE_KEY_TO_SLUG[typeKeyOrSlug] || typeKeyOrSlug;
-  const base = `/clerk/clerk1/opening-sheets/${slug}`;
-  return tenderId ? `${base}?tenderId=${encodeURIComponent(tenderId)}` : base;
-}
-
-export function getOpeningSheetEditorUrl(typeKeyOrSlug: string, tenderId?: string): string {
-  const typeKey = SHEET_SLUG_TO_TYPE_KEY[typeKeyOrSlug] || typeKeyOrSlug;
-  if (tenderId) {
-    return `/clerk/clerk1/tenders/${encodeURIComponent(tenderId)}/opening-sheet?template=${encodeURIComponent(typeKey)}`;
-  }
-  const slug = SHEET_TYPE_KEY_TO_SLUG[typeKeyOrSlug] || typeKeyOrSlug;
-  return `/clerk/clerk1/opening-sheets/${slug}`;
+export function hasTemplate(sheetType: string | null | undefined): boolean {
+  return hasOpeningSheetTemplate(sheetType);
 }
 
 /**
- * Exact Category-to-Template Mapping (normalized lowercased trimmed full name -> templateKey or null).
- * Next to OPENING_SHEET_MENU so Section 2 "Opening Sheet Type" resolves category IDs cleanly.
+ * Exact category name -> template key lookup.
+ * Returns null when the category has no opening sheet template (e.g. "Other" or unknown).
  */
-export const EXACT_CATEGORY_TO_TEMPLATE: Record<string, string | null> = {
-  'renting building': 'building_rental',
-  'hiring vehicle': 'vehicle_hiring',
-  'security services': 'security_services',
-  'janitorial services': 'janitorial_services',
-  'canteen services': 'canteen_services',
-  'civil works': 'civil_boq_numbered',
-  'materials - poles': 'poles_supply',
-  'materials - circuit breakers': 'circuit_breakers',
-  'materials - bolts & nuts': 'bolts_nuts',
-  'material supplies': 'material_1',
-  'material 1': 'material_1',
-  'material 2': 'bolts_nuts',
-  'materials 2': 'bolts_nuts',
-  'it equipment': 'it_related_items',
-  'it related items': 'it_related_items',
-  'unserviceable items': 'lot_wise_bids',
-  'other': null
-};
-
-const TEMPLATE_KEY_ALIASES: Record<string, string> = {
-  civil: 'civil_boq_numbered',
-  material_supply: 'material_1',
-  materials_supply: 'material_1',
-  'material-supply': 'material_1',
-  'materials-supply': 'material_1',
-  'material-1': 'material_1',
-  material_2: 'bolts_nuts',
-  'material-2': 'bolts_nuts',
-  'bolts-nuts': 'bolts_nuts',
-  unserviceable_items: 'lot_wise_bids'
-};
-
-export function isGenericMaterialsCategoryName(name: string | null | undefined): boolean {
-  const clean = String(name || '').trim();
-  if (!clean) return false;
-  return /^(material(?:s)?\s*suppl(?:y|ies)|materials?)$/i.test(clean);
-}
-
-export function normalizeTemplateKeyAlias(key: string | null | undefined): string {
-  const trimmed = String(key || '').trim();
-  if (!trimmed) return '';
-  return TEMPLATE_KEY_ALIASES[trimmed] || trimmed;
-}
-
 export function getTemplateKeyForCategoryName(categoryName: string | null | undefined): string | null {
-  if (!categoryName) return null;
-  const normalized = categoryName.trim().toLowerCase();
-  if (normalized in EXACT_CATEGORY_TO_TEMPLATE) {
-    return EXACT_CATEGORY_TO_TEMPLATE[normalized];
+  const key = resolveCategoryNameToSheetKey(categoryName);
+  if (!key || !hasOpeningSheetTemplate(key)) {
+    return null;
   }
-  return null;
+  return key;
 }
 
-export function findCategoryById<T extends { id?: string; _id?: string; name: string }>(
-  categoryId: string | null | undefined,
-  categories: T[]
-): T | undefined {
-  if (!categoryId) return undefined;
-  return categories.find((c) => (c.id || c._id || '') === categoryId);
+/**
+ * Resolves a Section 1 category name to the Section 2 dropdown value (including "other").
+ */
+export function getSection2ValueForCategoryName(categoryName: string | null | undefined): string {
+  const key = resolveCategoryNameToSheetKey(categoryName);
+  return key || '';
 }
 
-export function findCategoryByName<T extends { id?: string; _id?: string; name: string }>(
-  categoryName: string | null | undefined,
-  categories: T[]
-): T | undefined {
-  if (!categoryName) return undefined;
-  const target = categoryName.trim().toLowerCase();
-  return categories.find((c) => (c.name || '').trim().toLowerCase() === target);
+export function getOpeningSheetForCategory(category: string | null | undefined): string | null {
+  return getTemplateKeyForCategoryName(category);
 }
 
 export function findCategoryIdForTemplateKey<T extends { id?: string; _id?: string; name: string }>(
   templateKey: string | null | undefined,
   categories: T[]
-): string {
-  const canonical = normalizeTemplateKeyAlias(templateKey);
-  if (!canonical) return '';
-  if (canonical === 'material_1') {
-    return canonical;
-  }
-  const match = categories.find(
-    (c) => getTemplateKeyForCategoryName(c.name) === canonical
+): string | null {
+  if (!templateKey) return null;
+  const canonical = normalizeRegistryKey(templateKey);
+  if (!canonical) return null;
+
+  const exactCat = categories.find(
+    (c) => resolveCategoryNameToSheetKey(c.name) === canonical
   );
-  if (match) {
-    return match.id || match._id || '';
+  if (exactCat) {
+    return String(exactCat.id || exactCat._id || '');
+  }
+  if (canonical === 'material_1' || canonical === 'circuit_breakers') {
+    const matCat = categories.find((c) => resolveCategoryNameToSheetKey(c.name) === 'material_1');
+    if (matCat) return String(matCat.id || matCat._id || '');
+    return 'material_1';
   }
   if (canonical === 'bolts_nuts') {
-    return 'material_2';
+    const boltsCat = categories.find((c) => resolveCategoryNameToSheetKey(c.name) === 'bolts_nuts');
+    if (boltsCat) return String(boltsCat.id || boltsCat._id || '');
+    return 'bolts_nuts';
   }
-  return '';
-}
-
-/**
- * Direct category name to opening sheet key map (used for keyword/legacy auto-detection).
- * Keys are normalized lowercased/trimmed category names.
- */
-export const CATEGORY_TO_OPENING_SHEET: Record<string, string | null> = {
-  // Exact category list mappings
-  'canteen services': 'canteen_services',
-  'materials - bolts & nuts': 'bolts_nuts',
-  'materials - circuit breakers': 'circuit_breakers',
-  'it equipment': 'it_related_items',
-  'it related items': 'it_related_items',
-  'material supplies': 'material_1',
-  'material 1': 'material_1',
-  'material 2': 'bolts_nuts',
-  'materials 2': 'bolts_nuts',
-  'materials - poles': 'poles_supply',
-  'other': null,
-
-  // Building Rental
-  'renting building': 'building_rental',
-  'renting buildings': 'building_rental',
-  'building rental': 'building_rental',
-  'building': 'building_rental',
-
-  // Vehicle Hiring
-  'hiring vehicle': 'vehicle_hiring',
-  'hiring vehicles': 'vehicle_hiring',
-  'vehicle hiring': 'vehicle_hiring',
-  'vehicle': 'vehicle_hiring',
-  'transport': 'vehicle_hiring',
-
-  // Security Services
-  'security services': 'security_services',
-  'security': 'security_services',
-
-  // Janitorial Services
-  'janitorial services': 'janitorial_services',
-  'janitorial': 'janitorial_services',
-
-  // Material 1 & Material 2 (legacy Material Supply -> material_1)
-  'materials supply': 'material_1',
-  'material supply': 'material_1',
-  'materials': 'material_1',
-  'material': 'material_1',
-  'stores': 'material_1',
-  'goods': 'material_1',
-  'supplies': 'material_1',
-  'supply': 'material_1',
-  'cables': 'material_1',
-  'hardware': 'material_1',
-  'equipment': 'material_1',
-
-  // Poles Supply
-  'poles supply': 'poles_supply',
-  'poles': 'poles_supply',
-  'pole': 'poles_supply',
-  'concrete poles': 'poles_supply',
-
-  // Unserviceable Items (Lot-wise Bids)
-  'unserviceable items': 'lot_wise_bids',
-  'unserviceable item': 'lot_wise_bids',
-  'unserviceable': 'lot_wise_bids',
-  'disposal': 'lot_wise_bids',
-  'scrap': 'lot_wise_bids',
-  'auction': 'lot_wise_bids',
-
-  // Civil
-  'civil': 'civil_boq_numbered',
-  'civil works': 'civil_boq_numbered',
-  'construction': 'civil_boq_numbered',
-  'building works': 'civil_boq_numbered',
-  'renovation': 'civil_boq_numbered',
-
-  // Unmapped categories (e.g. general works, consultancy) -> null
-  'works': null,
-  'work': null,
-  'consultancy': null,
-  'services': null,
-  'generation': null,
-  'transmission': null,
-  'distribution': null
-};
-
-/**
- * Returns the matching opening sheet key for a category, or null if no logical match.
- */
-export function getOpeningSheetForCategory(category: string | null | undefined): string | null {
-  if (!category) return null;
-  const normalized = category.trim().toLowerCase();
-  
-  if (normalized in CATEGORY_TO_OPENING_SHEET) {
-    return CATEGORY_TO_OPENING_SHEET[normalized];
-  }
-
-  // Fallback keyword matching
-  if (/building/i.test(normalized)) return 'building_rental';
-  if (/vehicle|transport/i.test(normalized)) return 'vehicle_hiring';
-  if (/security/i.test(normalized)) return 'security_services';
-  if (/janitor/i.test(normalized)) return 'janitorial_services';
-  if (/pole/i.test(normalized)) return 'poles_supply';
-  if (/unserviceable|scrap|disposal|auction/i.test(normalized)) return 'lot_wise_bids';
-  if (/bolt|nut|washer|material\s*2/i.test(normalized)) return 'bolts_nuts';
-  if (/material|goods|store|suppl|cable|hardware|equip/i.test(normalized)) return 'material_1';
-
   return null;
 }
 
-/**
- * Helper to get user-friendly label of an opening sheet key
- */
-export function getOpeningSheetLabel(key: string | null | undefined): string {
-  if (!key) return '';
-  const normalized = normalizeTemplateKeyAlias(key);
-  const opt = OPENING_SHEET_OPTIONS.find(o => o.key === normalized || o.key === key);
-  return opt ? opt.label : (normalized || key);
+export function getOpeningSheetLabel(keyOrAlias: string | null | undefined): string {
+  if (!keyOrAlias) return '';
+  const entry = getRegistryEntry(keyOrAlias);
+  if (entry) return entry.label;
+  return String(keyOrAlias);
+}
+
+export function getOpeningSheetSidebarLabel(keyOrAlias: string | null | undefined): string {
+  if (!keyOrAlias) return '';
+  const entry = getRegistryEntry(keyOrAlias);
+  if (entry) return entry.sidebarLabel;
+  return String(keyOrAlias);
+}
+
+export interface ResolveOpeningSheetParams {
+  category?: string | null;
+  openingSheetCategoryId?: string | null;
+  openingSheetType?: string | null;
+  openingSheetTypeSource?: string | null;
+  openingSheetOverridden?: boolean;
+  categories?: Array<{ id?: string; _id?: string; name: string }>;
+}
+
+export interface ResolvedOpeningSheetState {
+  /** Selected value for the Section 2 dropdown (canonical key, 'other', or '') */
+  selectedKey: string;
+  /** Canonical template key when a template exists, otherwise '' (e.g. for 'other') */
+  sheetType: string;
+  /** Source of the value ('auto' | 'manual') */
+  source: 'auto' | 'manual';
+  /** Unrecognized legacy value (only when neither registry nor categories matched) */
+  unknownStoredValue: string | null;
 }
 
 /**
- * Auto-selects the Opening Sheet template key from tender category, items, and description.
+ * Resolves a loaded tender record's Section 2 Opening Sheet Type state into a canonical key.
+ * Converts old label-style values ("Canteen", "Canteen Services", "Civil") and old category IDs
+ * into their canonical template key in memory.
  */
 export function resolveOpeningSheetForTender({
   category,
-  description,
-  items,
-}: {
-  category?: string | null;
-  description?: string | null;
-  items?: Array<{ plCode?: string; description?: string }>;
-}): { templateKey: string | null; reason: string } {
-  const baseKey = getOpeningSheetForCategory(category);
-  if (!baseKey) {
-    return { templateKey: null, reason: '' };
+  openingSheetCategoryId,
+  openingSheetType,
+  openingSheetTypeSource,
+  openingSheetOverridden,
+  categories = [],
+}: ResolveOpeningSheetParams): ResolvedOpeningSheetState {
+  const source: 'auto' | 'manual' =
+    openingSheetTypeSource === 'manual' || openingSheetOverridden === true ? 'manual' : 'auto';
+
+  const rawType = String(openingSheetType || '').trim();
+  const rawCatId = String(openingSheetCategoryId || '').trim();
+
+  if (rawType) {
+    const normalizedKey = normalizeRegistryKey(rawType);
+    const entry = REGISTRY_BY_KEY[normalizedKey];
+    if (entry) {
+      return {
+        selectedKey: entry.key,
+        sheetType: entry.hasTemplate ? entry.key : '',
+        source,
+        unknownStoredValue: null,
+      };
+    }
+    return {
+      selectedKey: rawType,
+      sheetType: '',
+      source,
+      unknownStoredValue: rawType,
+    };
   }
 
-  if (baseKey === 'material_1' || baseKey === 'materials_supply') {
-    const combinedText = [
-      description || '',
-      ...(Array.isArray(items) ? items.map((i) => `${i.plCode || ''} ${i.description || ''}`) : []),
-    ]
-      .join(' ')
-      .toLowerCase();
-
-    if (/\b(breaker|mccb|mcb|acb)\b/i.test(combinedText)) {
-      return { templateKey: 'circuit_breakers', reason: 'Circuit Breakers keyword/item' };
+  if (rawCatId) {
+    const matchedCat = categories.find((c) => String(c.id || c._id || '') === rawCatId);
+    if (matchedCat) {
+      const catKey = resolveCategoryNameToSheetKey(matchedCat.name);
+      if (catKey && REGISTRY_BY_KEY[catKey]) {
+        return {
+          selectedKey: catKey,
+          sheetType: REGISTRY_BY_KEY[catKey].hasTemplate ? catKey : '',
+          source,
+          unknownStoredValue: null,
+        };
+      }
+      return {
+        selectedKey: rawCatId,
+        sheetType: '',
+        source,
+        unknownStoredValue: matchedCat.name,
+      };
     }
-    if (/\b(bolt|nut|washer)\b/i.test(combinedText)) {
-      return { templateKey: 'bolts_nuts', reason: 'Bolts & Nuts keyword/item' };
+    const idAsKey = normalizeRegistryKey(rawCatId);
+    if (REGISTRY_BY_KEY[idAsKey]) {
+      return {
+        selectedKey: idAsKey,
+        sheetType: REGISTRY_BY_KEY[idAsKey].hasTemplate ? idAsKey : '',
+        source,
+        unknownStoredValue: null,
+      };
     }
-    if (/\bpole\b/i.test(combinedText)) {
-      return { templateKey: 'poles_supply', reason: 'Poles Supply keyword/item' };
-    }
+    return {
+      selectedKey: rawCatId,
+      sheetType: '',
+      source,
+      unknownStoredValue: rawCatId,
+    };
   }
 
-  return { templateKey: baseKey, reason: `Category: ${category}` };
+  // Fallback: infer from Section 1 tender category
+  const fromCat = resolveCategoryNameToSheetKey(category);
+  if (fromCat && REGISTRY_BY_KEY[fromCat]) {
+    return {
+      selectedKey: fromCat,
+      sheetType: REGISTRY_BY_KEY[fromCat].hasTemplate ? fromCat : '',
+      source: 'auto',
+      unknownStoredValue: null,
+    };
+  }
+
+  return {
+    selectedKey: '',
+    sheetType: '',
+    source: 'auto',
+    unknownStoredValue: null,
+  };
 }
