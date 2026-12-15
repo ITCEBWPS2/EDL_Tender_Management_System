@@ -100,6 +100,10 @@ const tenderOpeningSheetSchema = new mongoose.Schema(
       type: [mongoose.Schema.Types.Mixed],
       default: []
     },
+    bill_items: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: []
+    },
     civil_bidders_per_page: {
       type: Number,
       default: null

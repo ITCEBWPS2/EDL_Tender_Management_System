@@ -5,6 +5,7 @@ const TenderOpeningSheet = require('../models/TenderOpeningSheet');
 const AuditLog = require('../utils/auditLogger');
 const { normalizeDuplicateValue } = require('../utils/duplicateValue');
 const openingConfig = require('../config/openingSheetConfig');
+const { isCivilBillRow, validateAndNormalizeCivilItems } = require('../utils/civilBoqCalc');
 
 const MAX_IMPORT_ROWS = 200;
 
@@ -150,6 +151,9 @@ const TEMPLATE_COLUMNS = {
   civil_boq_numbered: [
     { key: 'offerNo', label: 'Offer No', type: 'number', required: false, example: '1' },
     { key: 'nameAndAddress', label: 'Name & Address of the Bidder', type: 'text', required: true, maxLen: 500, example: 'Apex Civil Engineering (Pvt) Ltd, Kottawa' },
+    { key: 'billNo', label: 'Bill No.', type: 'text', required: false, maxLen: 20, example: 'Bill No. 01' },
+    { key: 'billDescription', label: 'Description', type: 'text', required: false, maxLen: 200, example: 'Preliminaries' },
+    { key: 'billAmount', label: 'Bill Amount (Rs.)', type: 'currency', required: false, example: '1500000.00' },
     { key: 'duplicateReceived', label: 'Duplicate Received', type: 'text', required: false, example: 'Yes' },
     { key: 'bankPiv', label: 'Bank / PIV', type: 'text', required: false, example: 'BOC' },
     { key: 'bondNo', label: 'Bond No', type: 'text', required: false, example: 'BOC/BG/2026/12' },
@@ -351,12 +355,43 @@ exports.downloadImportTemplate = async (req, res, next) => {
       fgColor: { argb: 'FF8B0A2B' }
     };
 
-    // Add one example row
-    const exampleData = {};
-    for (const col of columns) {
-      exampleData[col.key] = col.example || '';
+    // For Civil Works, emit one example row per configured bill (or 3 default bills if none saved yet)
+    if (sheetType === 'civil_boq_numbered' || sheetType === 'civil_boq_named') {
+      const tplConfig = openingConfig.TEMPLATES[sheetType] || openingConfig.TEMPLATES.civil_boq_numbered;
+      let savedSheet = null;
+      if (req.query.tenderId) {
+        savedSheet = await TenderOpeningSheet.findOne({ tender_id: req.query.tenderId }).lean().catch(() => null);
+      }
+      const normCivil = validateAndNormalizeCivilItems({
+        civilBillItems: savedSheet?.civil_bill_items,
+        billItems: savedSheet?.bill_items,
+        defaultItems: tplConfig.defaultBillItems || []
+      });
+      const billRows = normCivil.plainBillItems.length > 0
+        ? normCivil.plainBillItems
+        : [
+            { billNo: 'Bill No. 01', description: 'Preliminaries' },
+            { billNo: 'Bill No. 02', description: 'Demolition' },
+            { billNo: 'Bill No. 03', description: 'Construction of road' }
+          ];
+      billRows.forEach((bill, idx) => {
+        const rowData = {};
+        for (const col of columns) {
+          if (col.key === 'billNo') rowData[col.key] = bill.billNo || '';
+          else if (col.key === 'billDescription') rowData[col.key] = bill.description || '';
+          else if (col.key === 'billAmount') rowData[col.key] = idx === 0 ? (col.example || '') : '';
+          else rowData[col.key] = idx === 0 ? (col.example || '') : (col.key === 'offerNo' ? '1' : (col.key === 'nameAndAddress' ? (col.example || '') : ''));
+        }
+        worksheet.addRow(rowData);
+      });
+    } else {
+      // Add one example row
+      const exampleData = {};
+      for (const col of columns) {
+        exampleData[col.key] = col.example || '';
+      }
+      worksheet.addRow(exampleData);
     }
-    worksheet.addRow(exampleData);
 
     const buffer = await workbook.xlsx.writeBuffer();
     const filename = `Opening_Sheet_Template_${sheetType}.xlsx`;
@@ -432,15 +467,68 @@ exports.confirmImport = async (req, res, next) => {
       return res.status(400).json({ message: 'No valid rows found to import.' });
     }
 
+    let sheet = await TenderOpeningSheet.findOne({ tender_id: id });
+    if (!sheet) {
+      sheet = new TenderOpeningSheet({
+        tender_id: id,
+        sheet_type: sheetType,
+        bidders: []
+      });
+    }
+
+    const isCivilSheet = sheetType === 'civil_boq_numbered' || sheetType === 'civil_boq_named';
+    const tplConfig = openingConfig.TEMPLATES[sheetType] || {};
+    let civilNorm = isCivilSheet
+      ? validateAndNormalizeCivilItems({
+          civilBillItems: sheet.civil_bill_items,
+          billItems: sheet.bill_items,
+          defaultItems: tplConfig.defaultBillItems || []
+        })
+      : null;
+
     // Group multi-row layouts by Offer No when applicable
-    const multiRowTypes = ['security_services', 'janitorial_services', 'material_1', 'material_2', 'materials_supply', 'lot_wise_bids'];
+    const multiRowTypes = ['security_services', 'janitorial_services', 'material_1', 'material_2', 'materials_supply', 'lot_wise_bids', 'civil_boq_numbered', 'civil_boq_named'];
     const groupedMap = new Map();
+
+    const matchOrCreateCivilBillId = (v) => {
+      if (!civilNorm) return '';
+      const rawBillNo = String(v.billNo || '').trim().toLowerCase();
+      const rawDesc = String(v.billDescription || '').trim().toLowerCase();
+      if (!rawBillNo && !rawDesc) return '';
+      const existingBills = civilNorm.fullItems.filter((it) => isCivilBillRow(it));
+      const matched = existingBills.find(
+        (b) =>
+          (rawBillNo && String(b.billNo || '').trim().toLowerCase() === rawBillNo) ||
+          (rawDesc && String(b.description || '').trim().toLowerCase() === rawDesc)
+      );
+      if (matched) return matched.id;
+      if (existingBills.length < 50) {
+        const newIdx = existingBills.length + 1;
+        const newBill = {
+          id: `bill_imp_${Date.now()}_${newIdx}`,
+          billNo: String(v.billNo || `Bill No. ${String(newIdx).padStart(2, '0')}`).trim(),
+          description: String(v.billDescription || `Bill Item ${newIdx}`).trim().slice(0, 200),
+          bold: false,
+          spansLeft: false,
+          rowType: 'bill'
+        };
+        const tailSummaries = civilNorm.fullItems.filter((it) => !isCivilBillRow(it));
+        civilNorm.fullItems = [...existingBills, newBill, ...tailSummaries];
+        civilNorm.plainBillItems.push({ id: newBill.id, billNo: newBill.billNo, description: newBill.description });
+        return newBill.id;
+      }
+      return '';
+    };
 
     validRows.forEach((r, idx) => {
       const v = r.values;
-      const offerKey = multiRowTypes.includes(sheetType) && v.offerNo
-        ? `offer_${v.offerNo}`
+      const offerKey = multiRowTypes.includes(sheetType)
+        ? (v.offerNo
+            ? `offer_${v.offerNo}`
+            : (isCivilSheet && v.nameAndAddress ? `bidder_${String(v.nameAndAddress).trim().toLowerCase()}` : `row_${idx}_${Date.now()}`))
         : `row_${idx}_${Date.now()}`;
+
+      const matchedCivilBillId = isCivilSheet ? matchOrCreateCivilBillId(v) : '';
 
       if (!groupedMap.has(offerKey)) {
         const bidderId = `b_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`;
@@ -462,8 +550,13 @@ exports.confirmImport = async (req, res, next) => {
           noOfPages: v.noOfPages || '',
           remarks: v.remarks || '',
           values: { ...v },
+          ...(isCivilSheet ? { amounts: {} } : {}),
           ...v
         };
+
+        if (isCivilSheet && matchedCivilBillId && v.billAmount !== undefined && String(v.billAmount).trim() !== '') {
+          bidderObj.amounts[matchedCivilBillId] = String(v.billAmount).trim();
+        }
 
         // For building_rental, also populate col_0..col_3 keys
         if (sheetType === 'building_rental') {
@@ -475,7 +568,7 @@ exports.confirmImport = async (req, res, next) => {
 
         groupedMap.set(offerKey, bidderObj);
       } else {
-        // Merge additional lot/item rows into existing bidder
+        // Merge additional lot/item/bill rows into existing bidder
         const existing = groupedMap.get(offerKey);
         if (sheetType === 'lot_wise_bids') {
           existing.lots = existing.lots || [{ lotNo: existing.lotNo, priceExclVat: existing.priceExclVat, priceInclVat: existing.priceInclVat }];
@@ -483,20 +576,19 @@ exports.confirmImport = async (req, res, next) => {
         } else if (sheetType === 'material_1' || sheetType === 'material_2' || sheetType === 'materials_supply') {
           existing.items = existing.items || [{ itemDescription: existing.itemDescription, qty: existing.qty, unitPriceWithoutVat: existing.unitPriceWithoutVat }];
           existing.items.push({ itemDescription: v.itemDescription, qty: v.qty, unitPriceWithoutVat: v.unitPriceWithoutVat });
+        } else if (isCivilSheet && matchedCivilBillId && v.billAmount !== undefined && String(v.billAmount).trim() !== '') {
+          existing.amounts = existing.amounts || {};
+          existing.amounts[matchedCivilBillId] = String(v.billAmount).trim();
         }
       }
     });
 
-    const newBidders = Array.from(groupedMap.values());
-
-    let sheet = await TenderOpeningSheet.findOne({ tender_id: id });
-    if (!sheet) {
-      sheet = new TenderOpeningSheet({
-        tender_id: id,
-        sheet_type: sheetType,
-        bidders: []
-      });
+    if (isCivilSheet && civilNorm) {
+      sheet.civil_bill_items = civilNorm.fullItems;
+      sheet.bill_items = civilNorm.plainBillItems;
     }
+
+    const newBidders = Array.from(groupedMap.values());
 
     const existingBidders = Array.isArray(sheet.bidders) ? sheet.bidders : [];
     const combinedBidders = mode === 'append' ? [...existingBidders, ...newBidders] : newBidders;

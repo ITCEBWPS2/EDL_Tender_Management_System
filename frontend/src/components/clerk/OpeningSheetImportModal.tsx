@@ -93,7 +93,9 @@ export function OpeningSheetImportModal({
 
   const handleDownloadTemplate = async () => {
     try {
-      const res = await apiFetch(`/api/opening-sheet/template?sheetType=${encodeURIComponent(sheetType)}`);
+      const res = await apiFetch(
+        `/api/opening-sheet/template?sheetType=${encodeURIComponent(sheetType)}${tenderId ? `&tenderId=${encodeURIComponent(tenderId)}` : ''}`
+      );
       if (!res.ok) throw new Error('Failed to download template.');
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);

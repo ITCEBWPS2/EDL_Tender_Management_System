@@ -150,3 +150,138 @@ export function calcCivilBoqTotals(
     inWords
   };
 }
+
+export function isCivilBillRow(item: any): boolean {
+  if (!item || typeof item !== 'object') return false;
+  if (item.rowType === undefined) return true;
+  return item.rowType === 'bill' && !item.spansLeft;
+}
+
+function estimateCivilRowUnits(item: any): number {
+  if (!item) return 1;
+  const desc = String(item.description || '');
+  const isWords =
+    item.rowType === 'in_words' ||
+    item.id === 'c1_words' ||
+    item.id === 'in_words' ||
+    desc.toLowerCase().includes('in words');
+  if (item.tall || isWords) return 1.7;
+  const charsPerLine = item.spansLeft ? 64 : 42;
+  const wrappedLines = Math.max(1, Math.ceil(desc.length / charsPerLine));
+  return wrappedLines > 1 ? 1 + (wrappedLines - 1) * 0.55 : 1;
+}
+
+export interface CivilBoqVerticalSlice<T = any> {
+  bills: T[];
+  summaries: T[];
+  includeTail: boolean;
+  includeCommittee: boolean;
+  bodyUnits: number;
+}
+
+export function paginateCivilBoqSlices<T = any>(
+  billItems: T[],
+  opts: {
+    showBidBond?: boolean;
+    showDuplicate?: boolean;
+    showRemarks?: boolean;
+    remarksTall?: boolean;
+    maxUnitsWithFooter?: number;
+    maxUnitsCont?: number;
+  } = {}
+): Array<CivilBoqVerticalSlice<T>> {
+  const showBidBond = opts.showBidBond !== false;
+  const showDuplicate = opts.showDuplicate !== false;
+  const showRemarks = opts.showRemarks !== false;
+  const remarksTall = Boolean(opts.remarksTall);
+  const maxUnitsWithFooter = opts.maxUnitsWithFooter || 27;
+  const maxUnitsCont = opts.maxUnitsCont || 35;
+
+  const list = Array.isArray(billItems) ? billItems.filter(Boolean) : [];
+  const bills = list.filter((it) => isCivilBillRow(it));
+  const summaries = list.filter((it) => !isCivilBillRow(it));
+
+  const summaryUnits = summaries.reduce((sum, it) => sum + estimateCivilRowUnits(it), 0);
+  const tailBlockUnits =
+    summaryUnits +
+    (showBidBond ? 3 : 0) +
+    (showDuplicate ? 1 : 0) +
+    (showRemarks ? (remarksTall ? 2.2 : 1) : 0);
+
+  const billUnitsList = bills.map((b) => estimateCivilRowUnits(b));
+  const totalBillUnits = billUnitsList.reduce((s, u) => s + u, 0);
+
+  if (totalBillUnits + tailBlockUnits <= maxUnitsWithFooter) {
+    return [
+      {
+        bills,
+        summaries,
+        includeTail: true,
+        includeCommittee: true,
+        bodyUnits: totalBillUnits + tailBlockUnits
+      }
+    ];
+  }
+
+  const slices: Array<CivilBoqVerticalSlice<T>> = [];
+  let cursor = 0;
+
+  while (cursor < bills.length) {
+    let remUnits = 0;
+    for (let i = cursor; i < bills.length; i += 1) {
+      remUnits += billUnitsList[i];
+    }
+
+    if (remUnits + tailBlockUnits <= maxUnitsWithFooter) {
+      slices.push({
+        bills: bills.slice(cursor),
+        summaries,
+        includeTail: true,
+        includeCommittee: true,
+        bodyUnits: remUnits + tailBlockUnits
+      });
+      cursor = bills.length;
+      break;
+    }
+
+    const finalBillBudget = Math.max(2, maxUnitsWithFooter - tailBlockUnits);
+    const desiredPageCap =
+      remUnits > maxUnitsCont && remUnits - maxUnitsCont < 2
+        ? Math.max(1, remUnits - 3)
+        : remUnits <= maxUnitsCont
+        ? Math.max(1, remUnits - Math.min(remUnits - 1, Math.max(3, Math.floor(finalBillBudget * 0.6))))
+        : maxUnitsCont;
+
+    let pageUnits = 0;
+    let end = cursor;
+    while (end < bills.length && pageUnits + billUnitsList[end] <= Math.min(maxUnitsCont, desiredPageCap)) {
+      pageUnits += billUnitsList[end];
+      end += 1;
+    }
+    if (end === cursor) {
+      pageUnits += billUnitsList[end];
+      end += 1;
+    }
+
+    slices.push({
+      bills: bills.slice(cursor, end),
+      summaries: [],
+      includeTail: false,
+      includeCommittee: false,
+      bodyUnits: pageUnits
+    });
+    cursor = end;
+  }
+
+  if (slices.length === 0 || !slices[slices.length - 1].includeTail) {
+    slices.push({
+      bills: [],
+      summaries,
+      includeTail: true,
+      includeCommittee: true,
+      bodyUnits: tailBlockUnits
+    });
+  }
+
+  return slices;
+}

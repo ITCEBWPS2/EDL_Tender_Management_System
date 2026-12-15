@@ -1,11 +1,16 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { OpeningDateTimeValue } from './OpeningDateTimeValue';
 import { formatBidSecurityText, resolveBidSecurityValue } from '../../utils/bidSecurity';
-import { Plus, Trash2, ArrowUp, ArrowDown, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, Trash2, ArrowUp, ArrowDown, RotateCcw, ChevronDown, ChevronUp, Copy } from 'lucide-react';
 import { buildSheetDescription } from '../../config/categoryOpeningSheetMap';
 import { formatAmount } from '../../utils/amountFormat';
 import { formatBidBondExpiryForPrint } from '../../utils/bidBondExpiry';
-import { calcCivilBoqTotals } from '../../utils/civilBoqCalc';
+import {
+  calcCivilBoqTotals,
+  isCivilBillRow,
+  paginateCivilBoqSlices,
+  CivilBoqVerticalSlice
+} from '../../utils/civilBoqCalc';
 
 export interface CivilBillItem {
   id: string;
@@ -17,6 +22,8 @@ export interface CivilBillItem {
   underlinePrefix?: string;
   tall?: boolean;
 }
+
+export const MAX_CIVIL_BILL_ITEMS = 50;
 
 export const CIVIL_NUMBERED_DEFAULT_ITEMS: CivilBillItem[] = [
   { id: 'c1_b1', billNo: 'Bill No. 01', description: 'Preliminaries', bold: false, spansLeft: false, rowType: 'bill' },
@@ -47,6 +54,26 @@ export const CIVIL_NAMED_DEFAULT_ITEMS: CivilBillItem[] = [
   { id: 'c2_tot', billNo: '', description: 'Total Bid Amount with VAT', bold: true, spansLeft: true, rowType: 'summary' }
 ];
 
+export function formatCivilBillNumber(indexOneBased: number, isNumbered = true): string {
+  return isNumbered ? `Bill No. ${String(indexOneBased).padStart(2, '0')}` : '';
+}
+
+export function filterCivilDisplayItems(
+  rawBillItems: CivilBillItem[],
+  opts: { showDiscount?: boolean; showProvisional?: boolean; showVat?: boolean } = {}
+): CivilBillItem[] {
+  const showDiscount = opts.showDiscount !== false;
+  const showProvisional = opts.showProvisional !== false;
+  const showVat = opts.showVat !== false;
+
+  return rawBillItems.filter((item) => {
+    if (!showDiscount && (item.id === 'c1_disc' || item.id === 'c1_st2' || item.id === 'c2_disc' || item.id === 'c2_st2')) return false;
+    if (!showProvisional && (item.id === 'c1_prov' || item.id === 'c1_st3' || item.id === 'c2_cont' || item.id === 'c2_st3')) return false;
+    if (!showVat && (item.id === 'c1_vat' || item.id === 'c1_tot_in' || item.id === 'c2_vat' || item.id === 'c2_tot')) return false;
+    return true;
+  });
+}
+
 export function formatCivilYyyyMmDdDot(dateVal: string | null | undefined): string {
   if (!dateVal) return '';
   const m = String(dateVal).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -63,10 +90,6 @@ interface CivilControlsProps {
   sheetType: 'civil_boq_numbered' | 'civil_boq_named';
   biddersPerPage: number;
   onBiddersPerPageChange: (n: number) => void;
-  firstBidderNo: number;
-  onFirstBidderNoChange: (n: number) => void;
-  remarksHeight: 'normal' | 'tall';
-  onRemarksHeightChange: (h: 'normal' | 'tall') => void;
   showBidBond: boolean;
   onShowBidBondChange: (v: boolean) => void;
   showDuplicate: boolean;
@@ -91,10 +114,6 @@ export function CivilBoqControls({
   sheetType,
   biddersPerPage,
   onBiddersPerPageChange,
-  firstBidderNo,
-  onFirstBidderNoChange,
-  remarksHeight,
-  onRemarksHeightChange,
   showBidBond,
   onShowBidBondChange,
   showDuplicate,
@@ -114,33 +133,98 @@ export function CivilBoqControls({
   billItems = [],
   onBillItemsChange
 }: CivilControlsProps) {
-  const [billSectionOpen, setBillSectionOpen] = useState(false);
+  const [billSectionOpen, setBillSectionOpen] = useState(true);
+  const [customNumbering, setCustomNumbering] = useState(false);
+  const [showAddMultiple, setShowAddMultiple] = useState(false);
+  const [multiCount, setMultiCount] = useState<string>('5');
+
   const isNumbered = sheetType === 'civil_boq_numbered';
+  const defaultTemplate = isNumbered ? CIVIL_NUMBERED_DEFAULT_ITEMS : CIVIL_NAMED_DEFAULT_ITEMS;
+  const defaultTail = defaultTemplate.filter((it) => !isCivilBillRow(it));
+
+  const effectiveSource = billItems.length > 0 ? billItems : defaultTemplate;
+  const dynamicBills = effectiveSource.filter((it) => isCivilBillRow(it));
+  const summaryRows = effectiveSource.filter((it) => !isCivilBillRow(it));
+  const effectiveSummary = summaryRows.length > 0 ? summaryRows : defaultTail;
+
+  const commitBills = (nextBills: CivilBillItem[], useCustom = customNumbering) => {
+    const capped = nextBills.slice(0, MAX_CIVIL_BILL_ITEMS);
+    const renumbered = useCustom
+      ? capped
+      : capped.map((b, idx) => ({
+          ...b,
+          billNo: formatCivilBillNumber(idx + 1, isNumbered),
+          spansLeft: false,
+          rowType: 'bill' as const,
+        }));
+    onBillItemsChange([...renumbered, ...effectiveSummary]);
+  };
 
   const handleResetDefaults = () => {
-    const defaults = isNumbered ? CIVIL_NUMBERED_DEFAULT_ITEMS : CIVIL_NAMED_DEFAULT_ITEMS;
-    onBillItemsChange(defaults.map(item => ({ ...item })));
+    setCustomNumbering(false);
+    onBillItemsChange(defaultTemplate.map((item) => ({ ...item })));
   };
 
   const handleAddBillItem = () => {
-    const nextIdx = billItems.filter(i => i.rowType === 'bill' && !i.spansLeft).length + 1;
+    if (dynamicBills.length >= MAX_CIVIL_BILL_ITEMS) return;
+    const nextIdx = dynamicBills.length + 1;
     const newItem: CivilBillItem = {
       id: `cb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      billNo: isNumbered ? `Bill No. ${String(nextIdx).padStart(2, '0')}` : '',
-      description: `Bill Item ${nextIdx}`,
+      billNo: formatCivilBillNumber(nextIdx, isNumbered),
+      description: '',
       bold: !isNumbered,
       spansLeft: false,
       rowType: 'bill'
     };
-    onBillItemsChange([...billItems, newItem]);
+    commitBills([...dynamicBills, newItem]);
+  };
+
+  const handleAddMultiple = () => {
+    const parsed = parseInt(multiCount, 10);
+    if (Number.isNaN(parsed) || parsed < 1) return;
+    const remaining = MAX_CIVIL_BILL_ITEMS - dynamicBills.length;
+    if (remaining <= 0) return;
+    const countToAdd = Math.min(50, parsed, remaining);
+    const baseTime = Date.now();
+    const added: CivilBillItem[] = Array.from({ length: countToAdd }).map((_, i) => {
+      const idx = dynamicBills.length + i + 1;
+      return {
+        id: `cb_${baseTime}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+        billNo: formatCivilBillNumber(idx, isNumbered),
+        description: '',
+        bold: !isNumbered,
+        spansLeft: false,
+        rowType: 'bill'
+      };
+    });
+    commitBills([...dynamicBills, ...added]);
+    setShowAddMultiple(false);
+  };
+
+  const handleDuplicateRow = (idx: number) => {
+    if (dynamicBills.length >= MAX_CIVIL_BILL_ITEMS) return;
+    const src = dynamicBills[idx];
+    if (!src) return;
+    const clone: CivilBillItem = {
+      ...src,
+      id: `cb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    };
+    const next = [...dynamicBills];
+    next.splice(idx + 1, 0, clone);
+    commitBills(next);
+  };
+
+  const handleDeleteRow = (idx: number) => {
+    if (dynamicBills.length <= 1) return;
+    commitBills(dynamicBills.filter((_, i) => i !== idx));
   };
 
   const moveItem = (idx: number, dir: -1 | 1) => {
     const target = idx + dir;
-    if (target < 0 || target >= billItems.length) return;
-    const copy = [...billItems];
+    if (target < 0 || target >= dynamicBills.length) return;
+    const copy = [...dynamicBills];
     [copy[idx], copy[target]] = [copy[target], copy[idx]];
-    onBillItemsChange(copy);
+    commitBills(copy);
   };
 
   return (
@@ -148,7 +232,7 @@ export function CivilBoqControls({
       {/* Civil Page & Layout Settings */}
       <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
         <div className="text-xs font-bold text-slate-800 uppercase tracking-wider">Civil BOQ Layout Options</div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3">
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Bidder columns per page</label>
             <div className="flex items-center gap-1.5">
@@ -164,32 +248,6 @@ export function CivilBoqControls({
                 className="w-7 h-7 rounded border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold"
               >+</button>
             </div>
-          </div>
-
-          {isNumbered && (
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">First bidder number</label>
-              <input
-                type="number"
-                min={1}
-                max={99}
-                value={firstBidderNo}
-                onChange={(e) => onFirstBidderNoChange(Math.max(1, parseInt(e.target.value || '1', 10) || 1))}
-                className="w-20 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
-              />
-            </div>
-          )}
-
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Remarks row height</label>
-            <select
-              value={remarksHeight}
-              onChange={(e) => onRemarksHeightChange(e.target.value === 'tall' ? 'tall' : 'normal')}
-              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
-            >
-              <option value="normal">Normal</option>
-              <option value="tall">Tall</option>
-            </select>
           </div>
         </div>
 
@@ -252,118 +310,164 @@ export function CivilBoqControls({
         </div>
       </div>
 
-      {/* Collapsible BILL ITEMS Editor */}
+      {/* Collapsible Dynamic Bill Items Editor */}
       <div className="rounded-xl border border-slate-200 bg-white">
         <button
           type="button"
-          onClick={() => setBillSectionOpen(o => !o)}
+          onClick={() => setBillSectionOpen((o) => !o)}
           className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-slate-800 bg-slate-50/80 rounded-t-xl border-b border-slate-200"
         >
-          <span>BILL ITEMS ({billItems.length})</span>
+          <div className="flex items-center gap-2">
+            <span>Bill Items ({dynamicBills.length})</span>
+            <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-slate-200/80 text-slate-700">
+              {dynamicBills.length} / {MAX_CIVIL_BILL_ITEMS}
+            </span>
+          </div>
           {billSectionOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
 
         {billSectionOpen && (
           <div className="p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={handleAddBillItem}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded bg-[#8B0A2B] text-white hover:bg-[#6b0720]"
-              >
-                <Plus className="w-3 h-3" /> Add Bill Item
-              </button>
-              <button
-                type="button"
-                onClick={handleResetDefaults}
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded border border-slate-300 text-slate-700 hover:bg-slate-50"
-              >
-                <RotateCcw className="w-3 h-3" /> Reset to template default
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleAddBillItem}
+                  disabled={dynamicBills.length >= MAX_CIVIL_BILL_ITEMS}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded bg-[#8B0A2B] text-white hover:bg-[#6b0720] disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Plus className="w-3 h-3" /> Add Bill
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddMultiple((v) => !v)}
+                  disabled={dynamicBills.length >= MAX_CIVIL_BILL_ITEMS}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded border border-[#8B0A2B]/40 text-[#8B0A2B] bg-white hover:bg-[#8B0A2B]/5 disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  Add multiple
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={customNumbering}
+                    onChange={(e) => {
+                      const nextCustom = e.target.checked;
+                      setCustomNumbering(nextCustom);
+                      if (!nextCustom) {
+                        commitBills(dynamicBills, false);
+                      }
+                    }}
+                    className="rounded text-[#8B0A2B]"
+                  />
+                  <span>Custom numbering</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleResetDefaults}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded border border-slate-300 text-slate-700 hover:bg-slate-50"
+                >
+                  <RotateCcw className="w-3 h-3" /> Reset defaults
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-2">
-              {billItems.map((item, idx) => (
-                <div key={item.id} className="p-2 rounded-lg border border-slate-200 bg-slate-50/50 space-y-1.5">
-                  <div className="flex items-center gap-1.5">
-                    {!item.spansLeft && (
-                      <input
-                        type="text"
-                        value={item.billNo}
-                        onChange={(e) => {
-                          const copy = [...billItems];
-                          copy[idx] = { ...item, billNo: e.target.value };
-                          onBillItemsChange(copy);
-                        }}
-                        placeholder="Bill No."
-                        className="w-24 px-2 py-1 text-[11px] border border-slate-300 rounded bg-white"
-                      />
-                    )}
-                    <input
-                      type="text"
-                      value={item.description}
-                      onChange={(e) => {
-                        const copy = [...billItems];
-                        copy[idx] = { ...item, description: e.target.value };
-                        onBillItemsChange(copy);
-                      }}
-                      placeholder="Description"
-                      className="flex-1 px-2 py-1 text-[11px] border border-slate-300 rounded bg-white"
-                    />
-                    <button type="button" onClick={() => moveItem(idx, -1)} disabled={idx === 0} className="p-1 text-slate-500 hover:text-slate-800 disabled:opacity-30">
-                      <ArrowUp className="w-3 h-3" />
-                    </button>
-                    <button type="button" onClick={() => moveItem(idx, 1)} disabled={idx === billItems.length - 1} className="p-1 text-slate-500 hover:text-slate-800 disabled:opacity-30">
-                      <ArrowDown className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onBillItemsChange(billItems.filter((_, i) => i !== idx))}
-                      className="p-1 text-red-500 hover:text-red-700"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
+            {showAddMultiple && (
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-50/80 border border-amber-200 text-xs">
+                <span className="text-[11px] font-medium text-amber-900">Count (1–50):</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={multiCount}
+                  onChange={(e) => setMultiCount(e.target.value)}
+                  className="w-16 px-2 py-1 text-xs border border-amber-300 rounded bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddMultiple}
+                  className="px-2.5 py-1 text-[11px] font-semibold rounded bg-[#8B0A2B] text-white hover:bg-[#6b0720]"
+                >
+                  Add rows
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddMultiple(false)}
+                  className="px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
 
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-                    <label className="inline-flex items-center gap-1 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={item.bold}
-                        onChange={(e) => {
-                          const copy = [...billItems];
-                          copy[idx] = { ...item, bold: e.target.checked };
-                          onBillItemsChange(copy);
-                        }}
-                      />
-                      <span>Bold</span>
-                    </label>
-                    <label className="inline-flex items-center gap-1 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={item.spansLeft}
-                        onChange={(e) => {
-                          const copy = [...billItems];
-                          copy[idx] = { ...item, spansLeft: e.target.checked };
-                          onBillItemsChange(copy);
-                        }}
-                      />
-                      <span>Spans both left columns</span>
-                    </label>
-                    <select
-                      value={item.rowType}
-                      onChange={(e) => {
-                        const copy = [...billItems];
-                        copy[idx] = { ...item, rowType: e.target.value as any };
-                        onBillItemsChange(copy);
-                      }}
-                      className="px-1.5 py-0.5 border border-slate-300 rounded bg-white text-[11px]"
-                    >
-                      <option value="bill">Bill item</option>
-                      <option value="subtotal">Sub total</option>
-                      <option value="summary">Summary</option>
-                    </select>
-                  </div>
+            <div className="space-y-1.5 max-h-[340px] overflow-y-auto pr-1">
+              {dynamicBills.map((item, idx) => (
+                <div key={item.id} className="p-2 rounded-lg border border-slate-200 bg-slate-50/60 flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={item.billNo}
+                    readOnly={!customNumbering}
+                    maxLength={15}
+                    onChange={(e) => {
+                      const copy = [...dynamicBills];
+                      copy[idx] = { ...item, billNo: e.target.value };
+                      commitBills(copy, true);
+                    }}
+                    placeholder={`Bill No. ${String(idx + 1).padStart(2, '0')}`}
+                    className={`w-24 px-2 py-1 text-[11px] border border-slate-300 rounded ${
+                      customNumbering ? 'bg-white text-slate-900' : 'bg-slate-100 text-slate-600 cursor-not-allowed'
+                    }`}
+                    title={customNumbering ? 'Custom Bill No.' : 'Auto-numbered (enable Custom numbering to edit)'}
+                  />
+                  <input
+                    type="text"
+                    value={item.description}
+                    maxLength={200}
+                    onChange={(e) => {
+                      const copy = [...dynamicBills];
+                      copy[idx] = { ...item, description: e.target.value };
+                      commitBills(copy);
+                    }}
+                    placeholder={`Bill ${String(idx + 1).padStart(2, '0')} description`}
+                    className="flex-1 px-2 py-1 text-[11px] border border-slate-300 rounded bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => moveItem(idx, -1)}
+                    disabled={idx === 0}
+                    title="Move up"
+                    className="p-1 text-slate-500 hover:text-slate-800 disabled:opacity-30"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveItem(idx, 1)}
+                    disabled={idx === dynamicBills.length - 1}
+                    title="Move down"
+                    className="p-1 text-slate-500 hover:text-slate-800 disabled:opacity-30"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDuplicateRow(idx)}
+                    disabled={dynamicBills.length >= MAX_CIVIL_BILL_ITEMS}
+                    title="Duplicate row"
+                    className="p-1 text-slate-500 hover:text-[#8B0A2B] disabled:opacity-30"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteRow(idx)}
+                    disabled={dynamicBills.length <= 1}
+                    title={dynamicBills.length <= 1 ? 'At least 1 bill is required' : 'Delete row'}
+                    className="p-1 text-red-500 hover:text-red-700 disabled:opacity-30 disabled:cursor-not-allowed"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               ))}
             </div>
@@ -377,9 +481,10 @@ export function CivilBoqControls({
 interface CivilPreviewProps {
   formData: any;
   pageIdx: number;
+  verticalSlice?: CivilBoqVerticalSlice<CivilBillItem>;
 }
 
-export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
+export function CivilBoqPreviewPage({ formData, pageIdx, verticalSlice }: CivilPreviewProps) {
   const isNumbered = formData.sheetType === 'civil_boq_numbered';
   const perPage = Math.max(1, Math.min(8, Number(formData.civilBiddersPerPage) || (isNumbered ? 6 : 4)));
   const firstBidderNo = Math.max(1, Number(formData.civilFirstBidderNo) || 1);
@@ -398,12 +503,24 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
   const vatPctVal = formData.civilVatPct !== undefined && formData.civilVatPct !== '' ? formData.civilVatPct : 18;
   const formPageNo = String(formData.civilFormOfBidPageNo || '').trim();
 
-  const billItems: CivilBillItem[] = rawBillItems.filter((item) => {
-    if (!showDiscount && (item.id === 'c1_disc' || item.id === 'c1_st2' || item.id === 'c2_disc' || item.id === 'c2_st2')) return false;
-    if (!showProvisional && (item.id === 'c1_prov' || item.id === 'c1_st3' || item.id === 'c2_cont' || item.id === 'c2_st3')) return false;
-    if (!showVat && (item.id === 'c1_vat' || item.id === 'c1_tot_in' || item.id === 'c2_vat' || item.id === 'c2_tot')) return false;
-    return true;
+  const filteredItems = filterCivilDisplayItems(rawBillItems, {
+    showDiscount,
+    showProvisional,
+    showVat,
   });
+
+  const activeSlice = verticalSlice || paginateCivilBoqSlices(filteredItems, {
+    showBidBond,
+    showDuplicate,
+    showRemarks,
+    remarksTall,
+    maxUnitsWithFooter: 27,
+    maxUnitsCont: 35,
+  })[0];
+
+  const billItems: CivilBillItem[] = [...activeSlice.bills, ...activeSlice.summaries];
+  const compactRowH = activeSlice.bodyUnits > 20 ? 14 : 18;
+  const tallRowH = activeSlice.bodyUnits > 20 ? 22 : 28;
 
   const bidders = Array.isArray(formData.bidders) ? formData.bidders : [];
   const pageBidders = Array.from({ length: perPage }).map((_, i) => ({
@@ -492,7 +609,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
                 displayDesc = displayDesc.replace('....%', `${vatPctVal}%`);
               }
               return (
-              <tr key={item.id} style={{ height: item.tall ? '28px' : '18px' }}>
+              <tr key={item.id} style={{ height: `${item.tall ? tallRowH : compactRowH}px` }}>
                 {item.spansLeft ? (
                   <td colSpan={2} className={`px-1 py-0.5 align-middle text-left ${item.bold ? 'font-bold' : 'font-normal'}`} style={{ border: '1px solid #000' }}>
                     {item.underlinePrefix && displayDesc.startsWith(item.underlinePrefix) ? (
@@ -534,9 +651,9 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
               );
             })}
 
-            {showBidBond && (
+            {activeSlice.includeTail && showBidBond && (
               <>
-                <tr style={{ height: '18px' }}>
+                <tr style={{ height: `${compactRowH}px` }}>
                   <td rowSpan={3} className="px-1 py-0.5 align-top text-left" style={{ border: '1px solid #000' }}>Bid Bond</td>
                   <td className="px-1 py-0.5 align-bottom text-left" style={{ border: '1px solid #000' }}>Bank/PIV</td>
                   {pageBidders.map(({ bidder }, i) => (
@@ -553,7 +670,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
                     </td>
                   ))}
                 </tr>
-                <tr style={{ height: '18px' }}>
+                <tr style={{ height: `${compactRowH}px` }}>
                   <td className="px-1 py-0.5 align-bottom text-left" style={{ border: '1px solid #000' }}>Bond No.</td>
                   {pageBidders.map(({ bidder }, i) => (
                     <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
@@ -561,7 +678,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
                     </td>
                   ))}
                 </tr>
-                <tr style={{ height: '18px' }}>
+                <tr style={{ height: `${compactRowH}px` }}>
                   <td className="px-1 py-0.5 align-bottom text-left" style={{ border: '1px solid #000' }}>Expire On</td>
                   {pageBidders.map(({ bidder }, i) => (
                     <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
@@ -572,8 +689,8 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
               </>
             )}
 
-            {showDuplicate && (
-              <tr style={{ height: '18px' }}>
+            {activeSlice.includeTail && showDuplicate && (
+              <tr style={{ height: `${compactRowH}px` }}>
                 <td colSpan={2} className="px-1 py-0.5 align-bottom text-left" style={{ border: '1px solid #000' }}>Duplicate</td>
                 {pageBidders.map(({ bidder }, i) => (
                   <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
@@ -583,8 +700,8 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
               </tr>
             )}
 
-            {showRemarks && (
-              <tr style={{ height: remarksTall ? '38px' : '18px' }}>
+            {activeSlice.includeTail && showRemarks && (
+              <tr style={{ height: remarksTall ? '38px' : `${compactRowH}px` }}>
                 <td colSpan={2} className="px-1 py-0.5 align-bottom text-left" style={{ border: '1px solid #000' }}>Remarks</td>
                 {pageBidders.map(({ bidder }, i) => (
                   <td key={i} className="px-1 py-0.5 align-top text-center" style={{ border: '1px solid #000' }}>
@@ -598,27 +715,29 @@ export function CivilBoqPreviewPage({ formData, pageIdx }: CivilPreviewProps) {
       </div>
 
       {/* BOC Committee */}
-      <div data-sheet-footer className="shrink-0 mt-2 text-[10px]">
-        <div className="font-bold mb-1">BOC Committee</div>
-        <table className="border-collapse text-[9.5px]" style={{ width: '58%' }}>
-          <thead>
-            <tr>
-              <th className="text-left font-bold pb-0.5 w-[35%]">Name</th>
-              <th className="text-left font-bold pb-0.5 w-[28%]">Designation</th>
-              <th className="text-left font-bold pb-0.5 w-[37%]">Signature</th>
-            </tr>
-          </thead>
-          <tbody>
-            {committee.map((m: any, idx: number) => (
-              <tr key={idx}>
-                <td className="py-0.5 pr-2">{m.name}</td>
-                <td className="py-0.5 pr-2">{m.designation}</td>
-                <td className="py-0.5">........................................</td>
+      {activeSlice.includeCommittee && (
+        <div data-sheet-footer className="shrink-0 mt-2 text-[10px]">
+          <div className="font-bold mb-1">BOC Committee</div>
+          <table className="border-collapse text-[9.5px]" style={{ width: '58%' }}>
+            <thead>
+              <tr>
+                <th className="text-left font-bold pb-0.5 w-[35%]">Name</th>
+                <th className="text-left font-bold pb-0.5 w-[28%]">Designation</th>
+                <th className="text-left font-bold pb-0.5 w-[37%]">Signature</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {committee.map((m: any, idx: number) => (
+                <tr key={idx}>
+                  <td className="py-0.5 pr-2">{m.name}</td>
+                  <td className="py-0.5 pr-2">{m.designation}</td>
+                  <td className="py-0.5">........................................</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
