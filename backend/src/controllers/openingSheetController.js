@@ -14,6 +14,7 @@ const { formatPlCodeDisplay } = require('../utils/plCodeRule');
 const { generateOpeningSheetPdf, formatDotDate, formatSpacedTenderNumber, formatTenderNumberForSheet } = require('../utils/openingSheetPdfGenerator');
 const { generateOpeningSheetDocx } = require('../utils/openingSheetDocx');
 const { normalizeDuplicateValue, isStandardDuplicateValue } = require('../utils/duplicateValue');
+const { validateAndNormalizeCivilItems } = require('../utils/civilBoqCalc');
 
 const UPLOAD_ROOT = path.resolve(__dirname, '../../uploads/tender-documents');
 
@@ -173,7 +174,7 @@ async function getMergedOpeningSheetData(tenderId) {
           { name: 'Mrs.K.A.D.S.Gayani', designation: 'AA (Exp.)', order: 2 },
           { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Procurement Clerk 1', order: 3 }
         ];
-      } else if (sheetType === 'material_1' || sheetType === 'bolts_nuts' || sheetType === 'materials_supply') {
+      } else if (sheetType === 'material_1' || sheetType === 'circuit_breakers' || sheetType === 'bolts_nuts' || sheetType === 'materials_supply') {
         committee = [
           { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)', order: 1 },
           { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)', order: 2 },
@@ -426,9 +427,17 @@ async function getMergedOpeningSheetData(tenderId) {
     committee: committee,
     tecCommitteeFallback: tecCommitteeFallback,
     bidders: normalizedBidders,
-    civilBillItems: (saved?.civil_bill_items && saved.civil_bill_items.length > 0)
-      ? saved.civil_bill_items
-      : (templateConfig.defaultBillItems || []),
+    ...(() => {
+      const civilNorm = validateAndNormalizeCivilItems({
+        civilBillItems: saved?.civil_bill_items,
+        billItems: saved?.bill_items,
+        defaultItems: templateConfig.defaultBillItems || []
+      });
+      return {
+        civilBillItems: civilNorm.fullItems,
+        billItems: civilNorm.plainBillItems
+      };
+    })(),
     civilBiddersPerPage: saved?.civil_bidders_per_page || templateConfig.defaultBiddersPerPage || 6,
     civilFirstBidderNo: saved?.civil_first_bidder_no || templateConfig.defaultFirstBidderNo || 1,
     civilRemarksHeight: saved?.civil_remarks_height || templateConfig.defaultRemarksHeight || 'normal',
@@ -531,6 +540,7 @@ exports.saveOpeningSheet = async (req, res, next) => {
       bidders,
       overriddenFields,
       civilBillItems,
+      billItems,
       civilBiddersPerPage,
       civilFirstBidderNo,
       civilRemarksHeight,
@@ -571,7 +581,7 @@ exports.saveOpeningSheet = async (req, res, next) => {
       parsedRowCount = Math.max(minRows, Math.min(maxRows, bidders.length));
     }
     if (isNaN(parsedRowCount) || parsedRowCount < minRows || parsedRowCount > maxRows) {
-      const unit = ['security_services', 'janitorial_services', 'canteen_services', 'material_1', 'material_2', 'materials_supply', 'bolts_nuts', 'lot_wise_bids'].includes(validSheetType) ? 'blocks' : 'rows';
+      const unit = ['security_services', 'janitorial_services', 'canteen_services', 'material_1', 'material_2', 'materials_supply', 'circuit_breakers', 'bolts_nuts', 'lot_wise_bids'].includes(validSheetType) ? 'blocks' : 'rows';
       return res.status(400).json({
         message: `Number of bidder ${unit} must be between ${minRows} and ${maxRows}.`
       });
@@ -734,6 +744,26 @@ exports.saveOpeningSheet = async (req, res, next) => {
       }
     }
 
+    let normalizedCivilFull = null;
+    let normalizedCivilPlain = null;
+    if (
+      validSheetType === 'civil_boq_numbered' ||
+      validSheetType === 'civil_boq_named' ||
+      Array.isArray(civilBillItems) ||
+      Array.isArray(billItems)
+    ) {
+      const civilResult = validateAndNormalizeCivilItems({
+        civilBillItems,
+        billItems,
+        defaultItems: tplConfig.defaultBillItems || []
+      });
+      if (civilResult.error) {
+        return res.status(400).json({ message: civilResult.error });
+      }
+      normalizedCivilFull = civilResult.fullItems;
+      normalizedCivilPlain = civilResult.plainBillItems;
+    }
+
     const updateDoc = {
       tender_id: tender._id,
       tender_number: validTenderNumber,
@@ -757,7 +787,7 @@ exports.saveOpeningSheet = async (req, res, next) => {
       committee: cleanedCommittee,
       bidders: validatedBidders,
       overridden_fields: Array.isArray(overriddenFields) ? overriddenFields : [],
-      ...(Array.isArray(civilBillItems) ? { civil_bill_items: civilBillItems } : {}),
+      ...(normalizedCivilFull ? { civil_bill_items: normalizedCivilFull, bill_items: normalizedCivilPlain } : {}),
       ...(civilBiddersPerPage !== undefined ? { civil_bidders_per_page: Math.max(1, Math.min(8, parseInt(civilBiddersPerPage, 10) || (tplConfig.defaultBiddersPerPage || 6))) } : {}),
       ...(civilFirstBidderNo !== undefined ? { civil_first_bidder_no: Math.max(1, parseInt(civilFirstBidderNo, 10) || 1) } : {}),
       ...(civilRemarksHeight !== undefined ? { civil_remarks_height: civilRemarksHeight === 'tall' ? 'tall' : 'normal' } : {}),
@@ -892,9 +922,18 @@ function buildOpeningSheetDataFromInput(baseData, input = {}) {
           daysPerMonth: String(r.daysPerMonth || r.days_per_month || '26').trim()
         }))
       : (baseData.locationRows || []),
-    civilBillItems: Array.isArray(input.civilBillItems) && input.civilBillItems.length > 0
-      ? input.civilBillItems
-      : (baseData.civilBillItems || tplConfig.defaultBillItems || []),
+    civilBillItems: (() => {
+      const civilNorm = validateAndNormalizeCivilItems({
+        civilBillItems: Array.isArray(input.civilBillItems) && input.civilBillItems.length > 0
+          ? input.civilBillItems
+          : baseData.civilBillItems,
+        billItems: Array.isArray(input.billItems) && input.billItems.length > 0
+          ? input.billItems
+          : baseData.billItems,
+        defaultItems: tplConfig.defaultBillItems || []
+      });
+      return civilNorm.fullItems;
+    })(),
     civilBiddersPerPage: input.civilBiddersPerPage !== undefined
       ? Math.max(1, Math.min(8, parseInt(input.civilBiddersPerPage, 10) || (tplConfig.defaultBiddersPerPage || 6)))
       : (baseData.civilBiddersPerPage || tplConfig.defaultBiddersPerPage || 6),

@@ -132,4 +132,210 @@ function calcCivilBoqTotals(bidder, billItems, settings) {
   };
 }
 
-module.exports = { calcCivilBoqTotals, numberToSriLankaRupeesWords };
+function stripPlainText(val) {
+  return String(val ?? '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim();
+}
+
+function isCivilBillRow(item) {
+  if (!item || typeof item !== 'object') return false;
+  if (item.rowType === undefined) return true;
+  return item.rowType === 'bill' && !item.spansLeft;
+}
+
+function estimateCivilRowUnits(item) {
+  if (!item) return 1;
+  const desc = String(item.description || '');
+  const isWords =
+    item.rowType === 'in_words' ||
+    item.id === 'c1_words' ||
+    item.id === 'in_words' ||
+    desc.toLowerCase().includes('in words');
+  if (item.tall || isWords) return 1.7;
+  const charsPerLine = item.spansLeft ? 64 : 42;
+  const wrappedLines = Math.max(1, Math.ceil(desc.length / charsPerLine));
+  return wrappedLines > 1 ? 1 + (wrappedLines - 1) * 0.55 : 1;
+}
+
+/**
+ * Splits Civil BOQ rows into vertical pages.
+ * Shrinks rows down to min height on 1 page first; once exceeding 1 page,
+ * flows bill rows across pages with repeated table headers and keeps
+ * totals + Bid Bond + Duplicate + Remarks + BOC Committee together on the final slice.
+ */
+function paginateCivilBoqSlices(billItems, opts = {}) {
+  const showBidBond = opts.showBidBond !== false;
+  const showDuplicate = opts.showDuplicate !== false;
+  const showRemarks = opts.showRemarks !== false;
+  const remarksTall = Boolean(opts.remarksTall);
+  const maxUnitsWithFooter = opts.maxUnitsWithFooter || 28;
+  const maxUnitsCont = opts.maxUnitsCont || 36;
+
+  const list = Array.isArray(billItems) ? billItems.filter(Boolean) : [];
+  const bills = list.filter((it) => isCivilBillRow(it));
+  const summaries = list.filter((it) => !isCivilBillRow(it));
+
+  const summaryUnits = summaries.reduce((sum, it) => sum + estimateCivilRowUnits(it), 0);
+  const tailBlockUnits =
+    summaryUnits +
+    (showBidBond ? 3 : 0) +
+    (showDuplicate ? 1 : 0) +
+    (showRemarks ? (remarksTall ? 2.2 : 1) : 0);
+
+  const billUnitsList = bills.map((b) => estimateCivilRowUnits(b));
+  const totalBillUnits = billUnitsList.reduce((s, u) => s + u, 0);
+
+  if (totalBillUnits + tailBlockUnits <= maxUnitsWithFooter) {
+    return [
+      {
+        bills,
+        summaries,
+        includeTail: true,
+        includeCommittee: true,
+        bodyUnits: totalBillUnits + tailBlockUnits
+      }
+    ];
+  }
+
+  const slices = [];
+  let cursor = 0;
+
+  while (cursor < bills.length) {
+    let remUnits = 0;
+    for (let i = cursor; i < bills.length; i += 1) {
+      remUnits += billUnitsList[i];
+    }
+
+    if (remUnits + tailBlockUnits <= maxUnitsWithFooter) {
+      slices.push({
+        bills: bills.slice(cursor),
+        summaries,
+        includeTail: true,
+        includeCommittee: true,
+        bodyUnits: remUnits + tailBlockUnits
+      });
+      cursor = bills.length;
+      break;
+    }
+
+    // Fill current continuation page without exceeding maxUnitsCont,
+    // keeping a few bills with the final Totals/Bid Bond block when possible.
+    const finalBillBudget = Math.max(2, maxUnitsWithFooter - tailBlockUnits);
+    const desiredPageCap =
+      remUnits > maxUnitsCont && remUnits - maxUnitsCont < 2
+        ? Math.max(1, remUnits - 3)
+        : remUnits <= maxUnitsCont
+        ? Math.max(1, remUnits - Math.min(remUnits - 1, Math.max(3, Math.floor(finalBillBudget * 0.6))))
+        : maxUnitsCont;
+
+    let pageUnits = 0;
+    let end = cursor;
+    while (end < bills.length && pageUnits + billUnitsList[end] <= Math.min(maxUnitsCont, desiredPageCap)) {
+      pageUnits += billUnitsList[end];
+      end += 1;
+    }
+    if (end === cursor) {
+      pageUnits += billUnitsList[end];
+      end += 1;
+    }
+
+    // If all bills consumed now, check if tail still needs its own page
+    slices.push({
+      bills: bills.slice(cursor, end),
+      summaries: [],
+      includeTail: false,
+      includeCommittee: false,
+      bodyUnits: pageUnits
+    });
+    cursor = end;
+  }
+
+  if (slices.length === 0 || !slices[slices.length - 1].includeTail) {
+    slices.push({
+      bills: [],
+      summaries,
+      includeTail: true,
+      includeCommittee: true,
+      bodyUnits: tailBlockUnits
+    });
+  }
+
+  return slices;
+}
+
+function validateAndNormalizeCivilItems({ civilBillItems, billItems, defaultItems = [] }) {
+  const defaultSummary = (Array.isArray(defaultItems) ? defaultItems : []).filter((it) => !isCivilBillRow(it));
+  const defaultBills = (Array.isArray(defaultItems) ? defaultItems : []).filter((it) => isCivilBillRow(it));
+
+  const sourceList = Array.isArray(civilBillItems) && civilBillItems.length > 0
+    ? civilBillItems
+    : Array.isArray(billItems) && billItems.length > 0
+    ? [...billItems, ...defaultSummary]
+    : null;
+
+  if (!sourceList) {
+    return {
+      fullItems: [...defaultBills, ...defaultSummary],
+      plainBillItems: defaultBills.map((b) => ({ id: b.id, billNo: b.billNo || '', description: b.description || '' })),
+      error: null
+    };
+  }
+
+  const rawBills = sourceList.filter((it) => isCivilBillRow(it));
+  const rawSummaries = sourceList.filter((it) => !isCivilBillRow(it));
+
+  if (rawBills.length > 50) {
+    return { error: 'Maximum 50 bill items allowed.' };
+  }
+
+  const cleanBills = [];
+  for (let i = 0; i < rawBills.length; i += 1) {
+    const row = rawBills[i] || {};
+    const cleanBillNo = stripPlainText(row.billNo);
+    const cleanDesc = stripPlainText(row.description);
+    const suffix = cleanBillNo.replace(/^Bill No\.?\s*/i, '').trim();
+
+    if (suffix.length > 10 || cleanBillNo.length > 20) {
+      return { error: `Bill item #${i + 1}: Bill No. cannot exceed 10 characters.` };
+    }
+    if (cleanDesc.length > 200) {
+      return { error: `Bill item #${i + 1}: Description cannot exceed 200 characters.` };
+    }
+
+    const id = stripPlainText(row.id) || `bill_${i + 1}`;
+    const entry = {
+      id,
+      billNo: cleanBillNo,
+      description: cleanDesc,
+      bold: Boolean(row.bold),
+      spansLeft: false,
+      rowType: 'bill'
+    };
+    if (row.amounts && typeof row.amounts === 'object') {
+      entry.amounts = row.amounts;
+    }
+    cleanBills.push(entry);
+  }
+
+  const finalSummaries = rawSummaries.length > 0 ? rawSummaries : defaultSummary;
+  const fullItems = [...cleanBills, ...finalSummaries];
+  const plainBillItems = cleanBills.map((b) => ({
+    id: b.id,
+    billNo: b.billNo,
+    description: b.description,
+    ...(b.amounts ? { amounts: b.amounts } : {})
+  }));
+
+  return { fullItems, plainBillItems, error: null };
+}
+
+module.exports = {
+  calcCivilBoqTotals,
+  numberToSriLankaRupeesWords,
+  stripPlainText,
+  isCivilBillRow,
+  paginateCivilBoqSlices,
+  validateAndNormalizeCivilItems
+};

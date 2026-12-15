@@ -81,8 +81,10 @@ import {
   CIVIL_NUMBERED_DEFAULT_ITEMS,
   CIVIL_NAMED_DEFAULT_ITEMS,
   CivilBoqControls,
-  CivilBoqPreviewPage
+  CivilBoqPreviewPage,
+  filterCivilDisplayItems
 } from './CivilBoqSection';
+import { paginateCivilBoqSlices } from '../../utils/civilBoqCalc';
 import {
   CANTEEN_COL_PCT,
   CANTEEN_MASTER_ITEMS,
@@ -2493,8 +2495,35 @@ function OpeningSheetEditorInner({
     ? paginateCanteenItems(CANTEEN_MASTER_ITEMS, 658, 928, formData.prices, allCanteenBidderKeys)
     : [];
   const canteenApplicantSets = isCanteen ? Math.max(1, Math.ceil(Math.max((formData.bidders || []).length, 1) / 3)) : 1;
+
+  const civilRawBillItems: CivilBillItem[] = isCivil
+    ? (Array.isArray(formData.civilBillItems) && formData.civilBillItems.length > 0
+        ? formData.civilBillItems
+        : (isCivilNumbered ? CIVIL_NUMBERED_DEFAULT_ITEMS : CIVIL_NAMED_DEFAULT_ITEMS))
+    : [];
+  const civilFilteredItems = isCivil
+    ? filterCivilDisplayItems(civilRawBillItems, {
+        showDiscount: formData.civilShowDiscount !== false,
+        showProvisional: formData.civilShowProvisional !== false,
+        showVat: formData.civilShowVat !== false,
+      })
+    : [];
+  const civilVerticalSlices = isCivil
+    ? paginateCivilBoqSlices(civilFilteredItems, {
+        showBidBond: formData.civilShowBidBond !== false,
+        showDuplicate: formData.civilShowDuplicate !== false,
+        showRemarks: formData.civilShowRemarks !== false,
+        remarksTall: (formData.civilRemarksHeight || (isCivilNumbered ? 'normal' : 'tall')) === 'tall',
+        maxUnitsWithFooter: 27,
+        maxUnitsCont: 35,
+      })
+    : [];
+  const civilBidderPages = Math.max(1, Math.ceil(Math.max((formData.bidders || []).length, 1) / biddersPerPage));
+
   const totalPages = isCanteen
     ? canteenItemPages.length * canteenApplicantSets
+    : isCivil
+    ? civilBidderPages * Math.max(1, civilVerticalSlices.length)
     : Math.max(1, Math.ceil(Math.max((formData.bidders || []).length, 1) / biddersPerPage));
 
   // Hover row action buttons for live preview table (Insert row below / Delete row)
@@ -5046,7 +5075,16 @@ function OpeningSheetEditorInner({
     }
 
     if (isCivil) {
-      return <CivilBoqPreviewPage formData={formData} pageIdx={pageIdx} />;
+      const sliceCount = Math.max(1, civilVerticalSlices.length);
+      const bidderPageIdx = Math.floor(pageIdx / sliceCount);
+      const verticalIdx = pageIdx % sliceCount;
+      return (
+        <CivilBoqPreviewPage
+          formData={formData}
+          pageIdx={bidderPageIdx}
+          verticalSlice={civilVerticalSlices[verticalIdx]}
+        />
+      );
     }
     // Default: Building Rental
     return renderBuildingRentalPage(pageIdx, total);
@@ -6104,10 +6142,6 @@ function OpeningSheetEditorInner({
                 sheetType={formData.sheetType as 'civil_boq_numbered' | 'civil_boq_named'}
                 biddersPerPage={Number(formData.civilBiddersPerPage) || (isCivilNumbered ? 6 : 4)}
                 onBiddersPerPageChange={(val) => setFormData((prev) => (prev ? { ...prev, civilBiddersPerPage: val } : prev))}
-                firstBidderNo={Number(formData.civilFirstBidderNo) || 1}
-                onFirstBidderNoChange={(val) => setFormData((prev) => (prev ? { ...prev, civilFirstBidderNo: val } : prev))}
-                remarksHeight={(formData.civilRemarksHeight || (isCivilNumbered ? 'normal' : 'tall')) as 'normal' | 'tall'}
-                onRemarksHeightChange={(val) => setFormData((prev) => (prev ? { ...prev, civilRemarksHeight: val } : prev))}
                 showBidBond={formData.civilShowBidBond !== false}
                 onShowBidBondChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowBidBond: val } : prev))}
                 showDuplicate={formData.civilShowDuplicate !== false}
@@ -7958,6 +7992,7 @@ function OpeningSheetEditorInner({
                             (formData.boltsConfig?.columns || []).filter((c) => c.visible !== false).length,
                             (formData.bidders || []).map((b: any) => `${b?.nameAndAddress || b?.bidderNameAddress || b?.name || ''}|${b?.remarks || ''}`).join(';'),
                             (formData.items || []).map((it: any) => it?.description || '').join(';'),
+                            (formData.civilBillItems || []).map((it: any) => `${it?.billNo || ''}|${it?.description || ''}`).join(';'),
                             (formData.committee || []).map((c: any) => `${c?.name || ''}|${c?.designation || ''}`).join(';'),
                             securityConfig.columns.length,
                             securityConfig.rowTemplates.length,

@@ -23,7 +23,7 @@ describe('Clerk Sidebar unified Opening Sheets menu', () => {
     sessionStorage.clear();
   });
 
-  it('defines the unified 10 Opening Sheets items matching Section 2 dropdown template options 1-to-1', () => {
+  it('defines the unified 11 Opening Sheets items matching Section 2 dropdown template options 1-to-1', () => {
     const sidebarItems = getSidebarOpeningSheetItems();
     expect(sidebarItems.map((i) => i.menuLabel)).toEqual([
       'Building Rental',
@@ -32,7 +32,8 @@ describe('Clerk Sidebar unified Opening Sheets menu', () => {
       'Janitorial Services',
       'Canteen Services',
       'Civil Works',
-      'Material Supplies',
+      'Material 1',
+      'Material 2',
       'IT Equipment',
       'Poles Supply',
       'Unserviceable Items',
@@ -48,7 +49,7 @@ describe('Clerk Sidebar unified Opening Sheets menu', () => {
     expect(selectable.some((i) => i.templateKey === 'bolts_nuts')).toBe(true);
   });
 
-  it('renders all 10 unified Opening Sheets items in order in the Sidebar', () => {
+  it('renders all 11 unified Opening Sheets items in order in the Sidebar', () => {
     render(
       <MemoryRouter initialEntries={['/clerk/clerk1/dashboard']}>
         <Sidebar isOpen={true} setIsOpen={() => {}} />
@@ -62,7 +63,8 @@ describe('Clerk Sidebar unified Opening Sheets menu', () => {
       'Janitorial Services',
       'Canteen Services',
       'Civil Works',
-      'Material Supplies',
+      'Material 1',
+      'Material 2',
       'IT Equipment',
       'Poles Supply',
       'Unserviceable Items',
@@ -82,11 +84,13 @@ describe('Clerk Sidebar unified Opening Sheets menu', () => {
       { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=canteen_services', expectedActive: 'Canteen Services' },
       { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=Canteen', expectedActive: 'Canteen Services' },
       { url: '/clerk/clerk1/opening-sheets/canteen-services', expectedActive: 'Canteen Services' },
-      { url: '/clerk/clerk1/opening-sheets/material-1', expectedActive: 'Material Supplies' },
+      { url: '/clerk/clerk1/opening-sheets/material-1', expectedActive: 'Material 1' },
+      { url: '/clerk/clerk1/opening-sheets/material-2', expectedActive: 'Material 2' },
       { url: '/clerk/clerk1/opening-sheets/unserviceable-items', expectedActive: 'Unserviceable Items' },
       { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=civil', expectedActive: 'Civil Works' },
       { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=it_related_items', expectedActive: 'IT Equipment' },
-      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=circuit_breakers', expectedActive: null },
+      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=circuit_breakers', expectedActive: 'Material 1' },
+      { url: '/clerk/clerk1/tenders/t1/opening-sheet?template=bolts_nuts', expectedActive: 'Material 2' },
     ];
 
     for (const { url, expectedActive } of cases) {

@@ -137,16 +137,28 @@ export const OPENING_SHEET_REGISTRY: OpeningSheetRegistryEntry[] = [
     description: 'Civil Works (BOQ Columns & BOC Officials)'
   },
   {
-    key: 'material_1',
-    label: 'Materials',
-    sidebarLabel: 'Material Supplies',
+    key: 'circuit_breakers',
+    label: 'Material 1',
+    sidebarLabel: 'Material 1',
     routeSlug: 'material-1',
-    builder: 'material_1',
+    builder: 'circuit_breakers',
     hasTemplate: true,
     showInSidebar: true,
     showInPrimaryDropdown: true,
-    categoryNames: ['Materials', 'Material Supplies', 'Material 1', 'Materials 1', 'Goods', 'Supply'],
+    categoryNames: [
+      'Materials',
+      'Material Supplies',
+      'Material 1',
+      'Materials 1',
+      'Materials - Circuit Breakers',
+      'Circuit Breakers',
+      'Goods',
+      'Supply'
+    ],
     aliases: [
+      'circuit_breakers',
+      'circuit-breakers',
+      'circuit breakers',
       'material_1',
       'material-1',
       'material_supply',
@@ -156,9 +168,41 @@ export const OPENING_SHEET_REGISTRY: OpeningSheetRegistryEntry[] = [
       'materials',
       'material supplies',
       'material 1',
-      'materials 1'
+      'materials 1',
+      'materials - circuit breakers'
     ],
-    description: 'Material Supplies (13 Columns, Item Rows & BOC Officials)'
+    description: 'Material 1 - Circuit Breakers (13 Columns, 4 Bidder Rows, Bid Security Group & BOC Officials)'
+  },
+  {
+    key: 'bolts_nuts',
+    label: 'Material 2',
+    sidebarLabel: 'Material 2',
+    routeSlug: 'material-2',
+    builder: 'bolts_nuts',
+    hasTemplate: true,
+    showInSidebar: true,
+    showInPrimaryDropdown: true,
+    categoryNames: [
+      'Materials - Bolts & Nuts',
+      'Material 2',
+      'Materials 2',
+      'Bolts & Nuts',
+      'Nuts & Bolts',
+      'Materials 2 - Bolts & Nuts'
+    ],
+    aliases: [
+      'bolts_nuts',
+      'bolts-nuts',
+      'nuts & bolts',
+      'material_2',
+      'material-2',
+      'bolts & nuts',
+      'material 2',
+      'materials 2',
+      'materials - bolts & nuts',
+      'materials 2 - bolts & nuts'
+    ],
+    description: 'Material 2 - Bolts & Nuts (14 Columns, Item Rows, Bid Security Group & BOC Officials)'
   },
   {
     key: 'it_related_items',
@@ -223,47 +267,6 @@ export const OPENING_SHEET_REGISTRY: OpeningSheetRegistryEntry[] = [
     description: 'Unserviceable Items / Lot-wise Bids (12 Columns, Lot Rows & BOC Officials)'
   },
   {
-    key: 'circuit_breakers',
-    label: 'Circuit Breakers',
-    sidebarLabel: 'Circuit Breakers',
-    routeSlug: 'circuit-breakers',
-    builder: 'circuit_breakers',
-    hasTemplate: true,
-    showInSidebar: false,
-    showInPrimaryDropdown: false,
-    categoryNames: ['Materials - Circuit Breakers', 'Circuit Breakers'],
-    aliases: [
-      'circuit_breakers',
-      'circuit-breakers',
-      'circuit breakers',
-      'materials - circuit breakers'
-    ],
-    description: 'Circuit Breakers (13 Columns, 4 Bidder Rows, Bid Security Group & BOC Officials)'
-  },
-  {
-    key: 'bolts_nuts',
-    label: 'Bolts & Nuts',
-    sidebarLabel: 'Bolts & Nuts',
-    routeSlug: 'material-2',
-    builder: 'bolts_nuts',
-    hasTemplate: true,
-    showInSidebar: false,
-    showInPrimaryDropdown: false,
-    categoryNames: ['Materials - Bolts & Nuts', 'Material 2', 'Materials 2', 'Bolts & Nuts', 'Materials 2 - Bolts & Nuts'],
-    aliases: [
-      'bolts_nuts',
-      'bolts-nuts',
-      'material_2',
-      'material-2',
-      'bolts & nuts',
-      'material 2',
-      'materials 2',
-      'materials - bolts & nuts',
-      'materials 2 - bolts & nuts'
-    ],
-    description: 'Bolts & Nuts (14 Columns, Item Rows, Bid Security Group & BOC Officials)'
-  },
-  {
     key: 'civil_boq_named',
     label: 'Civil Works (Named BOQ)',
     sidebarLabel: 'Civil Works (Named BOQ)',
@@ -324,9 +327,10 @@ for (const entry of OPENING_SHEET_REGISTRY) {
 }
 
 // Legacy URL route slugs
-SLUG_TO_KEY['material-supply'] = 'material_1';
-SLUG_TO_KEY['materials-supply'] = 'material_1';
-SLUG_TO_KEY['materials'] = 'material_1';
+SLUG_TO_KEY['material-supply'] = 'circuit_breakers';
+SLUG_TO_KEY['materials-supply'] = 'circuit_breakers';
+SLUG_TO_KEY['materials'] = 'circuit_breakers';
+SLUG_TO_KEY['circuit-breakers'] = 'circuit_breakers';
 SLUG_TO_KEY['canteen'] = 'canteen_services';
 SLUG_TO_KEY['it-relevant-items'] = 'it_related_items';
 SLUG_TO_KEY['bolts-nuts'] = 'bolts_nuts';

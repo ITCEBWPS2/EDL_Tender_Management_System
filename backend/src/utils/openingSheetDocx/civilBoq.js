@@ -13,7 +13,7 @@ const {
     PageBreak
 } = require('docx');
 const openingConfig = require('../../config/openingSheetConfig');
-const { calcCivilBoqTotals } = require('../civilBoqCalc');
+const { calcCivilBoqTotals, paginateCivilBoqSlices } = require('../civilBoqCalc');
 const {
   PRINTABLE_WIDTH_DXA,
   allBorders,
@@ -193,35 +193,18 @@ function buildCivilBoqDocx(data = {}) {
             { name: 'Mrs. T.A.T.E. Premathilaka', designation: 'Pro.Clerk 1', order: 3 }
         ];
 
-    const totalBodyCount = billItems.length + (showBidBond ? 3 : 0) + (showDuplicate ? 1 : 0) + (showRemarks ? 1 : 0);
-    const baseRowH = totalBodyCount > 18 ? 220 : 260;
+    const verticalSlices = paginateCivilBoqSlices(billItems, {
+        showBidBond,
+        showDuplicate,
+        showRemarks,
+        remarksTall,
+        maxUnitsWithFooter: 27,
+        maxUnitsCont: 35
+    });
 
     const elements = [];
 
     for (let p = 0; p < totalPages; p += 1) {
-        if (p > 0) {
-            elements.push(new Paragraph({ children: [new PageBreak()] }));
-        }
-
-        // Header block
-        elements.push(
-            new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 0, after: 40 },
-                children: [makeRun(tenderDesc, { size: 18, bold: true })]
-            }),
-            new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 0, after: 40 },
-                children: [makeRun(`Tender No : ${tenderNo}`, { size: 17, bold: true })]
-            }),
-            new Paragraph({
-                alignment: AlignmentType.LEFT,
-                spacing: { before: 20, after: 50 },
-                children: [makeRun(dateTimeLine, { size: 16, bold: true })]
-            })
-        );
-
         const pageBidders = Array.from({ length: perPage }).map((_, i) => {
             const globalIdx = p * perPage + i;
             const bidder = bidders[globalIdx] || null;
@@ -238,116 +221,46 @@ function buildCivilBoqDocx(data = {}) {
             ...Array.from({ length: perPage }).map((_, i) => getBidderColW(i))
         ];
 
-        // Table Header Row
-        const headerRow = new TableRow({
-            tableHeader: true,
-            cantSplit: true,
-            height: { value: 920, rule: HeightRule.ATLEAST },
-            children: [
-                makeCell(
-                    [
-                        new Paragraph({
-                            alignment: AlignmentType.CENTER,
-                            spacing: { before: 0, after: 0 },
-                            children: [makeRun(isNumbered ? 'Bill No.' : 'Bill No', { size: 15, bold: true })]
-                        })
-                    ],
-                    billColW,
-                    { vAlign: VerticalAlign.CENTER }
-                ),
-                makeCell(
-                    [
-                        new Paragraph({
-                            alignment: AlignmentType.CENTER,
-                            spacing: { before: 0, after: 0 },
-                            children: [makeRun('Description', { size: 15, bold: true })]
-                        })
-                    ],
-                    descColW,
-                    { vAlign: VerticalAlign.CENTER }
-                ),
-                ...pageBidders.map(({ globalIdx, bidder }, i) => {
-                    const headerTitle = isNumbered
-                        ? `Bidder No. ${String(firstBidderNo + globalIdx).padStart(2, '0')}`
-                        : "Bidder's Name & Address";
-                    const nameAddr = getCivilBidderHeaderText(bidder);
+        for (let vIdx = 0; vIdx < verticalSlices.length; vIdx += 1) {
+            const slice = verticalSlices[vIdx];
+            const sliceItems = [...slice.bills, ...slice.summaries];
+            const baseRowH = slice.bodyUnits > 20 ? 200 : 260;
 
-                    const cellChildren = [
-                        new Paragraph({
-                            alignment: isNumbered ? AlignmentType.LEFT : AlignmentType.CENTER,
-                            spacing: { before: 0, after: 60 },
-                            children: [makeRun(headerTitle, { size: 15, bold: true })]
-                        })
-                    ];
+            if (p > 0 || vIdx > 0) {
+                elements.push(new Paragraph({ children: [new PageBreak()] }));
+            }
 
-                    if (nameAddr) {
-                        nameAddr.split('\n').forEach((line) => {
-                            cellChildren.push(
-                                new Paragraph({
-                                    alignment: AlignmentType.LEFT,
-                                    spacing: { before: 0, after: 20 },
-                                    children: [makeRun(line, { size: 14, bold: false })]
-                                })
-                            );
-                        });
-                    } else {
-                        cellChildren.push(
-                            new Paragraph({
-                                spacing: { before: 240, after: 0 },
-                                children: [makeRun('', { size: 14 })]
-                            })
-                        );
-                    }
-
-                    return makeCell(cellChildren, getBidderColW(i), {
-                        vAlign: VerticalAlign.TOP,
-                        padTop: 40,
-                        padBottom: 40
-                    });
+            // Header block
+            elements.push(
+                new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    spacing: { before: 0, after: 40 },
+                    children: [makeRun(tenderDesc, { size: 18, bold: true })]
+                }),
+                new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    spacing: { before: 0, after: 40 },
+                    children: [makeRun(`Tender No : ${tenderNo}`, { size: 17, bold: true })]
+                }),
+                new Paragraph({
+                    alignment: AlignmentType.LEFT,
+                    spacing: { before: 20, after: 50 },
+                    children: [makeRun(dateTimeLine, { size: 16, bold: true })]
                 })
-            ]
-        });
+            );
 
-        const rows = [headerRow];
-
-        // Bill items & calculated total rows
-        billItems.forEach((item) => {
-            const rowH = item.tall ? Math.round(baseRowH * 1.45) : baseRowH;
-            const descText = formatCivilItemDescription(item, vatPct, formOfBidPageNo);
-            const isWordsRow = item.rowType === 'in_words' || item.id === 'in_words' || descText.toLowerCase().includes('in words');
-
-            const makeDescRuns = () => {
-                if (item.underlinePrefix && descText.startsWith(item.underlinePrefix)) {
-                    const rest = descText.slice(item.underlinePrefix.length);
-                    return [
-                        makeRun(item.underlinePrefix, { size: 14, bold: Boolean(item.bold), underline: true }),
-                        makeRun(rest, { size: 14, bold: Boolean(item.bold) })
-                    ];
-                }
-                return [makeRun(descText, { size: 14, bold: Boolean(item.bold) })];
-            };
-
-            const leftCells = item.spansLeft
-                ? [
+            // Table Header Row (repeated on every vertical continuation page)
+            const headerRow = new TableRow({
+                tableHeader: true,
+                cantSplit: true,
+                height: { value: 920, rule: HeightRule.ATLEAST },
+                children: [
                     makeCell(
                         [
                             new Paragraph({
-                                alignment: AlignmentType.LEFT,
-                                spacing: { before: 0, after: 0, line: 210 },
-                                children: makeDescRuns()
-                            })
-                        ],
-                        leftTotalW,
-                        { columnSpan: 2, vAlign: VerticalAlign.CENTER }
-                    )
-                ]
-                : [
-                    makeCell(
-                        [
-                            new Paragraph({
-                                alignment: AlignmentType.LEFT,
+                                alignment: AlignmentType.CENTER,
                                 spacing: { before: 0, after: 0 },
-                                children: [makeRun(item.billNo || '', { size: 14, bold: false })]
+                                children: [makeRun(isNumbered ? 'Bill No.' : 'Bill No', { size: 15, bold: true })]
                             })
                         ],
                         billColW,
@@ -356,228 +269,331 @@ function buildCivilBoqDocx(data = {}) {
                     makeCell(
                         [
                             new Paragraph({
-                                alignment: AlignmentType.LEFT,
-                                spacing: { before: 0, after: 0, line: 210 },
-                                children: makeDescRuns()
+                                alignment: AlignmentType.CENTER,
+                                spacing: { before: 0, after: 0 },
+                                children: [makeRun('Description', { size: 15, bold: true })]
                             })
                         ],
                         descColW,
                         { vAlign: VerticalAlign.CENTER }
-                    )
-                ];
+                    ),
+                    ...pageBidders.map(({ globalIdx, bidder }, i) => {
+                        const headerTitle = isNumbered
+                            ? `Bidder No. ${String(firstBidderNo + globalIdx).padStart(2, '0')}`
+                            : "Bidder's Name & Address";
+                        const nameAddr = getCivilBidderHeaderText(bidder);
 
-            const bidderCells = pageBidders.map(({ bidder, totals }, i) => {
-                const val = resolveCivilCellValue(bidder, item, totals);
-                return makeCell(
-                    [
-                        new Paragraph({
-                            alignment: AlignmentType.CENTER,
-                            spacing: { before: 0, after: 0, line: isWordsRow ? 190 : 210 },
-                            children: [makeRun(val, { size: isWordsRow ? 12 : 14, bold: Boolean(item.bold) })]
-                        })
-                    ],
-                    getBidderColW(i),
-                    { vAlign: VerticalAlign.CENTER }
-                );
+                        const cellChildren = [
+                            new Paragraph({
+                                alignment: isNumbered ? AlignmentType.LEFT : AlignmentType.CENTER,
+                                spacing: { before: 0, after: 60 },
+                                children: [makeRun(headerTitle, { size: 15, bold: true })]
+                            })
+                        ];
+
+                        if (nameAddr) {
+                            nameAddr.split('\n').forEach((line) => {
+                                cellChildren.push(
+                                    new Paragraph({
+                                        alignment: AlignmentType.LEFT,
+                                        spacing: { before: 0, after: 20 },
+                                        children: [makeRun(line, { size: 14, bold: false })]
+                                    })
+                                );
+                            });
+                        } else {
+                            cellChildren.push(
+                                new Paragraph({
+                                    spacing: { before: 240, after: 0 },
+                                    children: [makeRun('', { size: 14 })]
+                                })
+                            );
+                        }
+
+                        return makeCell(cellChildren, getBidderColW(i), {
+                            vAlign: VerticalAlign.TOP,
+                            padTop: 40,
+                            padBottom: 40
+                        });
+                    })
+                ]
             });
 
-            rows.push(
-                new TableRow({
-                    cantSplit: true,
-                    height: { value: rowH, rule: HeightRule.ATLEAST },
-                    children: [...leftCells, ...bidderCells]
-                })
-            );
-        });
+            const rows = [headerRow];
 
-        // Bid Bond 3-row block
-        if (showBidBond) {
-            const bondRowsMeta = [
-                { label: 'Bank/PIV', getVal: (b) => b?.bidBondBank || b?.bankPiv || b?.values?.bidBondBank || '', first: true },
-                { label: 'Bond No.', getVal: (b) => b?.bidBondNo || b?.bondNo || b?.values?.bidBondNo || '', first: false },
-                { label: 'Expire On', getVal: (b) => b?.bidBondExpiry || b?.bidBondExpiredDate || b?.bidBondExpiredOn || b?.values?.bidBondExpiry || '', first: false }
-            ];
+            // Bill items & calculated total rows for this slice
+            sliceItems.forEach((item) => {
+                const rowH = item.tall ? Math.round(baseRowH * 1.45) : baseRowH;
+                const descText = formatCivilItemDescription(item, vatPct, formOfBidPageNo);
+                const isWordsRow = item.rowType === 'in_words' || item.id === 'in_words' || item.id === 'c1_words' || descText.toLowerCase().includes('in words');
 
-            bondRowsMeta.forEach((bm) => {
-                const rowCells = [];
-                if (bm.first) {
-                    rowCells.push(
+                const makeDescRuns = () => {
+                    if (item.underlinePrefix && descText.startsWith(item.underlinePrefix)) {
+                        const rest = descText.slice(item.underlinePrefix.length);
+                        return [
+                            makeRun(item.underlinePrefix, { size: 14, bold: Boolean(item.bold), underline: true }),
+                            makeRun(rest, { size: 14, bold: Boolean(item.bold) })
+                        ];
+                    }
+                    return [makeRun(descText, { size: 14, bold: Boolean(item.bold) })];
+                };
+
+                const leftCells = item.spansLeft
+                    ? [
+                        makeCell(
+                            [
+                                new Paragraph({
+                                    alignment: AlignmentType.LEFT,
+                                    spacing: { before: 0, after: 0, line: 210 },
+                                    children: makeDescRuns()
+                                })
+                            ],
+                            leftTotalW,
+                            { columnSpan: 2, vAlign: VerticalAlign.CENTER }
+                        )
+                    ]
+                    : [
                         makeCell(
                             [
                                 new Paragraph({
                                     alignment: AlignmentType.LEFT,
                                     spacing: { before: 0, after: 0 },
-                                    children: [makeRun('Bid Bond', { size: 14, bold: false })]
+                                    children: [makeRun(item.billNo || '', { size: 14, bold: false })]
                                 })
                             ],
                             billColW,
-                            { rowSpan: 3, vAlign: VerticalAlign.TOP }
+                            { vAlign: VerticalAlign.CENTER }
+                        ),
+                        makeCell(
+                            [
+                                new Paragraph({
+                                    alignment: AlignmentType.LEFT,
+                                    spacing: { before: 0, after: 0, line: 210 },
+                                    children: makeDescRuns()
+                                })
+                            ],
+                            descColW,
+                            { vAlign: VerticalAlign.CENTER }
                         )
-                    );
-                }
+                    ];
 
-                rowCells.push(
-                    makeCell(
+                const bidderCells = pageBidders.map(({ bidder, totals }, i) => {
+                    const val = resolveCivilCellValue(bidder, item, totals);
+                    return makeCell(
                         [
                             new Paragraph({
-                                alignment: AlignmentType.LEFT,
-                                spacing: { before: 0, after: 0 },
-                                children: [makeRun(bm.label, { size: 14, bold: false })]
+                                alignment: AlignmentType.CENTER,
+                                spacing: { before: 0, after: 0, line: isWordsRow ? 190 : 210 },
+                                children: [makeRun(val, { size: isWordsRow ? 12 : 14, bold: Boolean(item.bold) })]
                             })
                         ],
-                        descColW,
-                        { vAlign: VerticalAlign.BOTTOM }
-                    )
-                );
-
-        pageBidders.forEach(({ bidder }, i) => {
-          const val = bm.label === 'Bank/PIV'
-            ? (resolveBidderBankPivDisplay(bidder) || bm.getVal(bidder))
-            : bm.getVal(bidder);
-          rowCells.push(
-            makeCell(
-              [
-                new Paragraph({
-                  alignment: AlignmentType.CENTER,
-                  spacing: { before: 0, after: 0 },
-                  children: [makeRun(val, { size: 14 })]
-                })
-              ],
-              getBidderColW(i),
-              { vAlign: VerticalAlign.CENTER }
-            )
-          );
-        });
+                        getBidderColW(i),
+                        { vAlign: VerticalAlign.CENTER }
+                    );
+                });
 
                 rows.push(
                     new TableRow({
                         cantSplit: true,
-                        height: { value: baseRowH, rule: HeightRule.ATLEAST },
-                        children: rowCells
+                        height: { value: rowH, rule: HeightRule.ATLEAST },
+                        children: [...leftCells, ...bidderCells]
                     })
                 );
             });
-        }
 
-        // Duplicate row
-        if (showDuplicate) {
-            rows.push(
-                new TableRow({
-                    cantSplit: true,
-                    height: { value: baseRowH, rule: HeightRule.ATLEAST },
-                    children: [
-                        makeCell(
-                            [
-                                new Paragraph({
-                                    alignment: AlignmentType.LEFT,
-                                    spacing: { before: 0, after: 0 },
-                                    children: [makeRun('Duplicate', { size: 14, bold: false })]
-                                })
-                            ],
-                            leftTotalW,
-                            { columnSpan: 2, vAlign: VerticalAlign.BOTTOM }
-                        ),
-                        ...pageBidders.map(({ bidder }, i) =>
+            if (slice.includeTail) {
+                // Bid Bond 3-row block (kept together on final slice)
+                if (showBidBond) {
+                    const bondRowsMeta = [
+                        { label: 'Bank/PIV', getVal: (b) => b?.bidBondBank || b?.bankPiv || b?.values?.bidBondBank || '', first: true },
+                        { label: 'Bond No.', getVal: (b) => b?.bidBondNo || b?.bondNo || b?.values?.bidBondNo || '', first: false },
+                        { label: 'Expire On', getVal: (b) => b?.bidBondExpiry || b?.bidBondExpiredDate || b?.bidBondExpiredOn || b?.values?.bidBondExpiry || '', first: false }
+                    ];
+
+                    bondRowsMeta.forEach((bm) => {
+                        const rowCells = [];
+                        if (bm.first) {
+                            rowCells.push(
+                                makeCell(
+                                    [
+                                        new Paragraph({
+                                            alignment: AlignmentType.LEFT,
+                                            spacing: { before: 0, after: 0 },
+                                            children: [makeRun('Bid Bond', { size: 14, bold: false })]
+                                        })
+                                    ],
+                                    billColW,
+                                    { rowSpan: 3, vAlign: VerticalAlign.TOP }
+                                )
+                            );
+                        }
+
+                        rowCells.push(
                             makeCell(
                                 [
                                     new Paragraph({
-                                        alignment: AlignmentType.CENTER,
+                                        alignment: AlignmentType.LEFT,
                                         spacing: { before: 0, after: 0 },
-                                        children: [makeRun(bidder?.duplicate || bidder?.duplicateReceived || bidder?.values?.duplicate || '', { size: 14 })]
+                                        children: [makeRun(bm.label, { size: 14, bold: false })]
                                     })
                                 ],
-                                getBidderColW(i),
-                                { vAlign: VerticalAlign.CENTER }
+                                descColW,
+                                { vAlign: VerticalAlign.BOTTOM }
                             )
-                        )
-                    ]
+                        );
+
+                        pageBidders.forEach(({ bidder }, i) => {
+                            const val = bm.label === 'Bank/PIV'
+                                ? (resolveBidderBankPivDisplay(bidder) || bm.getVal(bidder))
+                                : bm.getVal(bidder);
+                            rowCells.push(
+                                makeCell(
+                                    [
+                                        new Paragraph({
+                                            alignment: AlignmentType.CENTER,
+                                            spacing: { before: 0, after: 0 },
+                                            children: [makeRun(val, { size: 14 })]
+                                        })
+                                    ],
+                                    getBidderColW(i),
+                                    { vAlign: VerticalAlign.CENTER }
+                                )
+                            );
+                        });
+
+                        rows.push(
+                            new TableRow({
+                                cantSplit: true,
+                                height: { value: baseRowH, rule: HeightRule.ATLEAST },
+                                children: rowCells
+                            })
+                        );
+                    });
+                }
+
+                // Duplicate row
+                if (showDuplicate) {
+                    rows.push(
+                        new TableRow({
+                            cantSplit: true,
+                            height: { value: baseRowH, rule: HeightRule.ATLEAST },
+                            children: [
+                                makeCell(
+                                    [
+                                        new Paragraph({
+                                            alignment: AlignmentType.LEFT,
+                                            spacing: { before: 0, after: 0 },
+                                            children: [makeRun('Duplicate', { size: 14, bold: false })]
+                                        })
+                                    ],
+                                    leftTotalW,
+                                    { columnSpan: 2, vAlign: VerticalAlign.BOTTOM }
+                                ),
+                                ...pageBidders.map(({ bidder }, i) =>
+                                    makeCell(
+                                        [
+                                            new Paragraph({
+                                                alignment: AlignmentType.CENTER,
+                                                spacing: { before: 0, after: 0 },
+                                                children: [makeRun(bidder?.duplicate || bidder?.duplicateReceived || bidder?.values?.duplicate || '', { size: 14 })]
+                                            })
+                                        ],
+                                        getBidderColW(i),
+                                        { vAlign: VerticalAlign.CENTER }
+                                    )
+                                )
+                            ]
+                        })
+                    );
+                }
+
+                // Remarks row
+                if (showRemarks) {
+                    rows.push(
+                        new TableRow({
+                            cantSplit: true,
+                            height: { value: remarksTall ? 680 : baseRowH, rule: HeightRule.ATLEAST },
+                            children: [
+                                makeCell(
+                                    [
+                                        new Paragraph({
+                                            alignment: AlignmentType.LEFT,
+                                            spacing: { before: 0, after: 0 },
+                                            children: [makeRun('Remarks', { size: 14, bold: false })]
+                                        })
+                                    ],
+                                    leftTotalW,
+                                    { columnSpan: 2, vAlign: VerticalAlign.BOTTOM }
+                                ),
+                                ...pageBidders.map(({ bidder }, i) =>
+                                    makeCell(
+                                        [
+                                            new Paragraph({
+                                                alignment: AlignmentType.CENTER,
+                                                spacing: { before: 0, after: 0 },
+                                                children: [makeRun(bidder?.remarks || bidder?.remaks || bidder?.values?.remarks || '', { size: 14 })]
+                                            })
+                                        ],
+                                        getBidderColW(i),
+                                        { vAlign: VerticalAlign.CENTER }
+                                    )
+                                )
+                            ]
+                        })
+                    );
+                }
+            }
+
+            elements.push(
+                new Table({
+                    width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA },
+                    layout: TableLayoutType.FIXED,
+                    columnWidths: colWidths,
+                    rows
                 })
             );
+
+            // BOC Committee block below the table on final slice
+            if (slice.includeCommittee) {
+                elements.push(
+                    new Paragraph({
+                        spacing: { before: 120, after: 40 },
+                        children: [makeRun('BOC Committee', { size: 15, bold: true })]
+                    })
+                );
+
+                const commColWidths = [3200, 2600, 3200];
+                const commRows = [
+                    new TableRow({
+                        cantSplit: true,
+                        children: [
+                            makeCell([new Paragraph({ spacing: { before: 0, after: 30 }, children: [makeRun('Name', { size: 15, bold: true })] })], commColWidths[0], { borders: noneBorders, padLeft: 0, padTop: 10, padBottom: 20 }),
+                            makeCell([new Paragraph({ spacing: { before: 0, after: 30 }, children: [makeRun('Designation', { size: 15, bold: true })] })], commColWidths[1], { borders: noneBorders, padTop: 10, padBottom: 20 }),
+                            makeCell([new Paragraph({ spacing: { before: 0, after: 30 }, children: [makeRun('Signature', { size: 15, bold: true })] })], commColWidths[2], { borders: noneBorders, padTop: 10, padBottom: 20 })
+                        ]
+                    }),
+                    ...committee.map((m) =>
+                        new TableRow({
+                            cantSplit: true,
+                            children: [
+                                makeCell([new Paragraph({ spacing: { before: 20, after: 20 }, children: [makeRun(m.name || '', { size: 15 })] })], commColWidths[0], { borders: noneBorders, padLeft: 0, padTop: 20, padBottom: 20 }),
+                                makeCell([new Paragraph({ spacing: { before: 20, after: 20 }, children: [makeRun(m.designation || '', { size: 15 })] })], commColWidths[1], { borders: noneBorders, padTop: 20, padBottom: 20 }),
+                                makeCell([new Paragraph({ spacing: { before: 20, after: 20 }, children: [makeRun('.............................................', { size: 15 })] })], commColWidths[2], { borders: noneBorders, padTop: 20, padBottom: 20 })
+                            ]
+                        })
+                    )
+                ];
+
+                elements.push(
+                    new Table({
+                        width: { size: commColWidths.reduce((a, b) => a + b, 0), type: WidthType.DXA },
+                        layout: TableLayoutType.FIXED,
+                        columnWidths: commColWidths,
+                        rows: commRows
+                    })
+                );
+            }
         }
-
-        // Remarks row
-        if (showRemarks) {
-            rows.push(
-                new TableRow({
-                    cantSplit: true,
-                    height: { value: remarksTall ? 680 : baseRowH, rule: HeightRule.ATLEAST },
-                    children: [
-                        makeCell(
-                            [
-                                new Paragraph({
-                                    alignment: AlignmentType.LEFT,
-                                    spacing: { before: 0, after: 0 },
-                                    children: [makeRun('Remarks', { size: 14, bold: false })]
-                                })
-                            ],
-                            leftTotalW,
-                            { columnSpan: 2, vAlign: VerticalAlign.BOTTOM }
-                        ),
-                        ...pageBidders.map(({ bidder }, i) =>
-                            makeCell(
-                                [
-                                    new Paragraph({
-                                        alignment: AlignmentType.CENTER,
-                                        spacing: { before: 0, after: 0 },
-                                        children: [makeRun(bidder?.remarks || bidder?.remaks || bidder?.values?.remarks || '', { size: 14 })]
-                                    })
-                                ],
-                                getBidderColW(i),
-                                { vAlign: VerticalAlign.CENTER }
-                            )
-                        )
-                    ]
-                })
-            );
-        }
-
-        elements.push(
-            new Table({
-                width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA },
-                layout: TableLayoutType.FIXED,
-                columnWidths: colWidths,
-                rows
-            })
-        );
-
-        // BOC Committee block below the table
-        elements.push(
-            new Paragraph({
-                spacing: { before: 120, after: 40 },
-                children: [makeRun('BOC Committee', { size: 15, bold: true })]
-            })
-        );
-
-        const commColWidths = [3200, 2600, 3200];
-        const commRows = [
-            new TableRow({
-                cantSplit: true,
-                children: [
-                    makeCell([new Paragraph({ spacing: { before: 0, after: 30 }, children: [makeRun('Name', { size: 15, bold: true })] })], commColWidths[0], { borders: noneBorders, padLeft: 0, padTop: 10, padBottom: 20 }),
-                    makeCell([new Paragraph({ spacing: { before: 0, after: 30 }, children: [makeRun('Designation', { size: 15, bold: true })] })], commColWidths[1], { borders: noneBorders, padTop: 10, padBottom: 20 }),
-                    makeCell([new Paragraph({ spacing: { before: 0, after: 30 }, children: [makeRun('Signature', { size: 15, bold: true })] })], commColWidths[2], { borders: noneBorders, padTop: 10, padBottom: 20 })
-                ]
-            }),
-            ...committee.map((m) =>
-                new TableRow({
-                    cantSplit: true,
-                    children: [
-                        makeCell([new Paragraph({ spacing: { before: 20, after: 20 }, children: [makeRun(m.name || '', { size: 15 })] })], commColWidths[0], { borders: noneBorders, padLeft: 0, padTop: 20, padBottom: 20 }),
-                        makeCell([new Paragraph({ spacing: { before: 20, after: 20 }, children: [makeRun(m.designation || '', { size: 15 })] })], commColWidths[1], { borders: noneBorders, padTop: 20, padBottom: 20 }),
-                        makeCell([new Paragraph({ spacing: { before: 20, after: 20 }, children: [makeRun('.............................................', { size: 15 })] })], commColWidths[2], { borders: noneBorders, padTop: 20, padBottom: 20 })
-                    ]
-                })
-            )
-        ];
-
-        elements.push(
-            new Table({
-                width: { size: commColWidths.reduce((a, b) => a + b, 0), type: WidthType.DXA },
-                layout: TableLayoutType.FIXED,
-                columnWidths: commColWidths,
-                rows: commRows
-            })
-        );
     }
 
     return elements;
