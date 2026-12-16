@@ -1,6 +1,12 @@
 // Validator for Tender records
 const Joi = require('joi');
-const { isPlCodeRequired, PL_CODE_REGEX, PL_CODE_HELP_TEXT, normalizePlCode } = require('../utils/plCodeRule');
+const {
+  isPlCodeRequired,
+  PL_CODE_REGEX,
+  PL_CODE_HELP_TEXT,
+  PL_CODE_ERROR_MESSAGE,
+  normalizePlCode
+} = require('../utils/plCodeRule');
 const openingConfig = require('../config/openingSheetConfig');
 const { normalizeTimeScheduleInput, normalizeIsoDate } = require('../config/timeScheduleConfig');
 
@@ -25,7 +31,7 @@ const openingSheetTypeValidator = Joi.string()
     return helpers.error('any.only', { valids: ALLOWED_OPENING_SHEET_TYPES.filter(Boolean) });
   });
 
-// PL Code format: one letter (A-Z) followed by 4 digits
+// PL Code format: one letter (A-Z) followed by 5 digits (e.g. A02122)
 const plCodeRegex = PL_CODE_REGEX;
 const clerk1TenderRegex = /^WPSII\/[TQ]\/\d{4}\/\d+$/i;
 
@@ -38,7 +44,7 @@ function parseDateValue(val) {
 
 /**
  * Validate PL Code according to business rules:
- * - Format check applies ONLY when a value is given (must be one letter + 4 digits).
+ * - Format check applies ONLY when a value is given (must be one letter + 5 digits).
  * - Required check applies only when category requires it (Materials, Goods, Stores, etc.).
  * - For other categories, PL Code is optional (can be empty / null / omitted).
  */
@@ -48,7 +54,7 @@ function validatePlCode(pl, category, isCreate, isClerk1) {
   // Format check applies ONLY when a non-empty value is provided
   if (plStr !== '') {
     if (!plCodeRegex.test(plStr)) {
-      return "PL Code must be one letter followed by 4 digits (for example A0012)";
+      return PL_CODE_ERROR_MESSAGE;
     }
   }
 
@@ -60,14 +66,44 @@ function validatePlCode(pl, category, isCreate, isClerk1) {
     }
   }
 
+  // Section 4: BEC Committee validation (enforced on submit to Clerk 2, NEVER blocking drafts)
+  const targetStage = body.workflowStage || body.workflow_stage;
+  if (!isDraft && targetStage === 'clerk2_pending') {
+    const chName = String(body.bec?.chairman?.name || body.tecChairman || body.tec_chairman || '').trim();
+    const m1Name = String(body.bec?.member1?.name || body.tecMember1 || body.tec_member1 || '').trim();
+    const m2Name = String(body.bec?.member2?.name || body.tecMember2 || body.tec_member2 || '').trim();
+    const missingBec = [];
+    if (!chName) missingBec.push('Chairman');
+    if (!m1Name) missingBec.push('Member 1');
+    if (!m2Name) missingBec.push('Member 2');
+    if (missingBec.length > 0) {
+      return `Please complete Section 4: BEC Committee before submitting (missing: ${missingBec.join(', ')})`;
+    }
+  }
+
   return null;
 }
 
 function validateRecordBusinessRules(body, userRole, isCreate = false) {
-  const pl = body.plCode !== undefined ? body.plCode : body.pl_code;
+  const rawPl = body.plCode !== undefined ? body.plCode : body.pl_code;
+  const firstItemPl = Array.isArray(body.items) && body.items.length > 0 ? body.items[0]?.plCode : undefined;
+  const pl = rawPl !== undefined && rawPl !== null && String(rawPl).trim() !== '' ? rawPl : firstItemPl;
   const tender = body.tenderNumber !== undefined ? body.tenderNumber : body.tender_number;
   const cleanRole = (userRole || '').toLowerCase().trim().replace(/\s+/g, '');
   const isClerk1 = cleanRole === 'clerk1';
+
+  // Validate any non-empty item PL codes (both draft and submitted)
+  if (Array.isArray(body.items)) {
+    for (const item of body.items) {
+      const rawItemPl = item?.plCode !== undefined ? item.plCode : item?.pl_code;
+      if (rawItemPl !== undefined && rawItemPl !== null && String(rawItemPl).trim() !== '') {
+        const normItemPl = normalizePlCode(rawItemPl);
+        if (!plCodeRegex.test(normItemPl)) {
+          return PL_CODE_ERROR_MESSAGE;
+        }
+      }
+    }
+  }
 
   // Check if draft mode requested
   const isDraft = body.isDraft === true || body.is_draft === true;
@@ -79,7 +115,7 @@ function validateRecordBusinessRules(body, userRole, isCreate = false) {
     if (pl !== undefined && pl !== null && String(pl).trim() !== '') {
       const plStr = normalizePlCode(pl);
       if (!plCodeRegex.test(plStr)) {
-        return "PL Code must be one letter followed by 4 digits (for example A0012)";
+        return PL_CODE_ERROR_MESSAGE;
       }
     }
   } else {
@@ -114,25 +150,27 @@ function validateRecordBusinessRules(body, userRole, isCreate = false) {
     }
   }
 
-  // Date ordering validation
-  const bidStart = parseDateValue(body.bidStartDate || body.bid_start_date);
-  const bidClosing = parseDateValue(body.bidClosingDate || body.bid_closing_date);
-  const bidOpen = parseDateValue(body.bidOpenDate || body.bid_open_date);
-  const fileSent = parseDateValue(body.fileSentToTecDate || body.file_sent_to_tec_date);
+  // Date ordering validation (relaxed when saving a draft)
+  if (!isDraft) {
+    const bidStart = parseDateValue(body.bidStartDate || body.bid_start_date);
+    const bidClosing = parseDateValue(body.bidClosingDate || body.bid_closing_date);
+    const bidOpen = parseDateValue(body.bidOpenDate || body.bid_open_date);
+    const fileSent = parseDateValue(body.fileSentToTecDate || body.file_sent_to_tec_date);
 
-  // If bidClosing is present (e.g. from older records or admin), check against start and open
-  if (bidStart && bidClosing && bidClosing < bidStart) {
-    return 'Bid Closing Date must be on or after Bid Start Date';
-  }
-  if (bidClosing && bidOpen && bidOpen < bidClosing) {
-    return 'Tender Open Date must be on or after Bid Closing Date';
-  }
-  // When bidClosingDate is omitted (Clerk 1), validate bidOpen against bidStart directly
-  if (!bidClosing && bidStart && bidOpen && bidOpen < bidStart) {
-    return 'Tender Open Date must be on or after Bid Start Date';
-  }
-  if (bidOpen && fileSent && fileSent < bidOpen) {
-    return 'File Sent to BEC Date must be on or after Tender Open Date';
+    // If bidClosing is present (e.g. from older records or admin), check against start and open
+    if (bidStart && bidClosing && bidClosing < bidStart) {
+      return 'Bid Closing Date must be on or after Bid Start Date';
+    }
+    if (bidClosing && bidOpen && bidOpen < bidClosing) {
+      return 'Tender Open Date must be on or after Bid Closing Date';
+    }
+    // When bidClosingDate is omitted (Clerk 1), validate bidOpen against bidStart directly
+    if (!bidClosing && bidStart && bidOpen && bidOpen < bidStart) {
+      return 'Tender Open Date must be on or after Bid Start Date';
+    }
+    if (bidOpen && fileSent && fileSent < bidOpen) {
+      return 'File Sent to BEC Date must be on or after Tender Open Date';
+    }
   }
 
   // Section 3: Time Schedule validation (12-activity schedule & Validity Periods)
@@ -162,6 +200,21 @@ function validateRecordBusinessRules(body, userRole, isCreate = false) {
       if (bsvFrom && bsvTo && bsvTo <= bsvFrom) {
         return 'Bid Security Validity Period "To" date must be after "From" date.';
       }
+    }
+  }
+
+  // Section 4: BEC Committee validation (enforced on submit to Clerk 2, NEVER blocking drafts)
+  const targetStage = body.workflowStage || body.workflow_stage;
+  if (!isDraft && targetStage === 'clerk2_pending') {
+    const chName = String(body.bec?.chairman?.name || body.tecChairman || body.tec_chairman || '').trim();
+    const m1Name = String(body.bec?.member1?.name || body.tecMember1 || body.tec_member1 || '').trim();
+    const m2Name = String(body.bec?.member2?.name || body.tecMember2 || body.tec_member2 || '').trim();
+    const missingBec = [];
+    if (!chName) missingBec.push('Chairman');
+    if (!m1Name) missingBec.push('Member 1');
+    if (!m2Name) missingBec.push('Member 2');
+    if (missingBec.length > 0) {
+      return `Please complete Section 4: BEC Committee before submitting (missing: ${missingBec.join(', ')})`;
     }
   }
 
@@ -234,6 +287,12 @@ const createRecordSchema = Joi.object({
   tecMember1: Joi.string().allow('', null),
   tecMember2: Joi.string().allow('', null),
   tecMember3: Joi.string().allow('', null),
+  bec: Joi.object({
+    chairman: Joi.object().unknown(true).allow(null),
+    member1: Joi.object().unknown(true).allow(null),
+    member2: Joi.object().unknown(true).allow(null),
+    member3: Joi.object().unknown(true).allow(null)
+  }).unknown(true).allow(null),
   awardedTo: Joi.string().allow('', null),
   awardedSupplier: Joi.any().allow(null, ''),
   awarded_supplier: Joi.any().allow(null, ''),
@@ -312,6 +371,12 @@ const updateRecordSchema = Joi.object({
   tecMember1: Joi.string().allow('', null),
   tecMember2: Joi.string().allow('', null),
   tecMember3: Joi.string().allow('', null),
+  bec: Joi.object({
+    chairman: Joi.object().unknown(true).allow(null),
+    member1: Joi.object().unknown(true).allow(null),
+    member2: Joi.object().unknown(true).allow(null),
+    member3: Joi.object().unknown(true).allow(null)
+  }).unknown(true).allow(null),
   awardedTo: Joi.string().allow('', null),
   awardedSupplier: Joi.any().allow(null, ''),
   awarded_supplier: Joi.any().allow(null, ''),

@@ -3872,10 +3872,11 @@ function renderPolesSupplyPdf(doc, data, metrics) {
   // Col 10: Bid Bond Expired on (5.5% ~ 42pt)
   // Col 11: No of Pages (4% ~ 30pt)
   // Col 12: Remarks (rest ~ 32.89pt or scaled up to ~68pt)
-  const colPcts = [0.045, 0.165, 0.05, 0.09, 0.09, 0.09, 0.09, 0.09, 0.045, 0.05, 0.055, 0.055, 0.04, 0.095];
+  // 12-column Poles Supply layout (Unit Price in words & Branch removed)
+  const colPcts = [0.045, 0.20, 0.05, 0.10, 0.10, 0.095, 0.10, 0.055, 0.055, 0.06, 0.045, 0.095];
   const colWidths = colPcts.map(p => Math.round(contentWidth * p));
   let wSum = colWidths.reduce((a, b) => a + b, 0);
-  colWidths[13] += (contentWidth - wSum); // adjust rounding on last column
+  colWidths[11] += (contentWidth - wSum); // adjust rounding on last column
 
   const colX = [];
   let currX = labelX;
@@ -3893,7 +3894,7 @@ function renderPolesSupplyPdf(doc, data, metrics) {
   const drawPolesHeader = (topY) => {
     doc.lineWidth(0.5).strokeColor('#000000');
 
-    // Spanned cols (0..7, 11, 12) across totalHeaderH
+    // Spanned cols (0..6, 10, 11) across totalHeaderH
     const drawSpannedCol = (colIdx, text) => {
       doc.rect(colX[colIdx], topY, colWidths[colIdx], totalHeaderH).stroke();
       doc.fontSize(7).font(fontBold);
@@ -3907,14 +3908,13 @@ function renderPolesSupplyPdf(doc, data, metrics) {
     drawSpannedCol(1, 'NAME & ADDRESS OF THE BIDDER');
     drawSpannedCol(2, 'Duplicate');
     drawSpannedCol(3, 'Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost)');
-    drawSpannedCol(4, 'Unit Price per Pole in words (with transport, loading & unloading cost)');
-    drawSpannedCol(5, 'Total Amount Without VAT Rs. (with transport, loading & unloading cost)');
-    drawSpannedCol(6, 'Total VAT Component Rs.');
-    drawSpannedCol(7, 'Total Amount with VAT Rs. (with transport, loading & unloading cost)');
+    drawSpannedCol(4, 'Total Amount Without VAT Rs. (with transport, loading & unloading cost)');
+    drawSpannedCol(5, 'Total VAT Component Rs.');
+    drawSpannedCol(6, 'Total Amount with VAT Rs. (with transport, loading & unloading cost)');
 
-    // Group header: Value of the Bid Security Rs.{bidSecurityAmount} (cols 8..11)
-    const grpX = colX[8];
-    const grpW = colWidths[8] + colWidths[9] + colWidths[10] + colWidths[11];
+    // Group header: Value of the Bid Security {bidSecurityAmount} (cols 7..9)
+    const grpX = colX[7];
+    const grpW = colWidths[7] + colWidths[8] + colWidths[9];
     doc.rect(grpX, topY, grpW, headerH1).stroke();
     doc.fontSize(7).font(fontBold);
     doc.text(`Value of the Bid Security ${bidSecurityAmt}`, grpX + 2, topY + 4, {
@@ -3924,10 +3924,9 @@ function renderPolesSupplyPdf(doc, data, metrics) {
 
     // Sub-columns for Bid Security (Row 2)
     const subCols = [
-      { colIdx: 8, label: 'Bank/PIV' },
-      { colIdx: 9, label: 'Branch' },
-      { colIdx: 10, label: 'Bond No.' },
-      { colIdx: 11, label: 'Bid Bond Expired on' }
+      { colIdx: 7, label: 'Bank/PIV' },
+      { colIdx: 8, label: 'Bond No.' },
+      { colIdx: 9, label: 'Bid Bond Expired on' }
     ];
     subCols.forEach(sc => {
       doc.rect(colX[sc.colIdx], topY + headerH1, colWidths[sc.colIdx], headerH2).stroke();
@@ -3938,8 +3937,8 @@ function renderPolesSupplyPdf(doc, data, metrics) {
       });
     });
 
-    drawSpannedCol(12, 'No of Pages');
-    drawSpannedCol(13, 'Remarks');
+    drawSpannedCol(10, 'No of Pages');
+    drawSpannedCol(11, 'Remarks');
   };
 
   drawPolesHeader(curY);
@@ -3958,8 +3957,8 @@ function renderPolesSupplyPdf(doc, data, metrics) {
     const bData = bidders[r] || null;
     const y = curY;
 
-    // Draw all 14 cells
-    for (let c = 0; c < 14; c++) {
+    // Draw all 12 cells
+    for (let c = 0; c < 12; c++) {
       doc.rect(colX[c], y, colWidths[c], rowHeight).stroke();
     }
 
@@ -3987,58 +3986,64 @@ function renderPolesSupplyPdf(doc, data, metrics) {
       });
     }
 
-    // Col 8: Bank/PIV
+    // Cols 3..6: Price / VAT amounts if entered
+    [
+      { colIdx: 3, val: bData?.unitPriceFigures },
+      { colIdx: 4, val: bData?.totalWithoutVat },
+      { colIdx: 5, val: bData?.totalVat },
+      { colIdx: 6, val: bData?.totalWithVat }
+    ].forEach(({ colIdx, val }) => {
+      if (val !== undefined && val !== null && val !== '') {
+        doc.fontSize(7.5).font(fontRegular);
+        doc.text(String(val), colX[colIdx] + 2, y + (rowHeight / 2) - 5, {
+          width: colWidths[colIdx] - 4,
+          align: 'center'
+        });
+      }
+    });
+
+    // Col 7: Bank/PIV
     const polesBankPiv = resolveBidderBankPivDisplay(bData, false);
     if (polesBankPiv) {
       doc.fontSize(7.5).font(fontRegular);
-      doc.text(polesBankPiv, colX[8], y + (rowHeight / 2) - 5, {
+      doc.text(polesBankPiv, colX[7], y + (rowHeight / 2) - 5, {
+        width: colWidths[7],
+        align: 'center'
+      });
+    }
+
+    // Col 8: Bond No.
+    if (bData && bData.bondNo) {
+      doc.fontSize(7.5).font(fontRegular);
+      doc.text(bData.bondNo, colX[8], y + (rowHeight / 2) - 5, {
         width: colWidths[8],
         align: 'center'
       });
     }
 
-    // Col 9: Branch
-    const polesBranch = isBidderPiv(bData) ? '' : (bData?.bidSecurity?.branch || bData?.branch || '');
-    if (polesBranch) {
+    // Col 9: Bid Bond Expired on
+    if (bData && (bData.bidBondExpiredDate || bData.bidBondExpiredOn)) {
       doc.fontSize(7.5).font(fontRegular);
-      doc.text(polesBranch, colX[9], y + (rowHeight / 2) - 5, {
+      doc.text(bData.bidBondExpiredDate || bData.bidBondExpiredOn, colX[9], y + (rowHeight / 2) - 5, {
         width: colWidths[9],
         align: 'center'
       });
     }
 
-    // Col 10: Bond No.
-    if (bData && bData.bondNo) {
-      doc.fontSize(7.5).font(fontRegular);
-      doc.text(bData.bondNo, colX[10], y + (rowHeight / 2) - 5, {
+    // Col 10: No of Pages
+    if (bData && bData.noOfPages !== undefined && bData.noOfPages !== null && bData.noOfPages !== '') {
+      doc.fontSize(8).font(fontRegular);
+      doc.text(String(bData.noOfPages), colX[10], y + (rowHeight / 2) - 5, {
         width: colWidths[10],
         align: 'center'
       });
     }
 
-    // Col 11: Bid Bond Expired on
-    if (bData && (bData.bidBondExpiredDate || bData.bidBondExpiredOn)) {
-      doc.fontSize(7.5).font(fontRegular);
-      doc.text(bData.bidBondExpiredDate || bData.bidBondExpiredOn, colX[11], y + (rowHeight / 2) - 5, {
-        width: colWidths[11],
-        align: 'center'
-      });
-    }
-
-    // Col 12: No of Pages
-    if (bData && bData.noOfPages !== undefined && bData.noOfPages !== null && bData.noOfPages !== '') {
-      doc.fontSize(8).font(fontRegular);
-      doc.text(String(bData.noOfPages), colX[12], y + (rowHeight / 2) - 5, {
-        width: colWidths[12],
-        align: 'center'
-      });
-    }
-
-    // Col 13: Remarks
+    // Col 11: Remarks
     if (bData && bData.remarks) {
       doc.fontSize(7.5).font(fontRegular);
-      doc.text(bData.remarks, colX[13] + 2, y + 4, {
-        width: colWidths[13] - 4
+      doc.text(bData.remarks, colX[11] + 2, y + 4, {
+        width: colWidths[11] - 4
       });
     }
 

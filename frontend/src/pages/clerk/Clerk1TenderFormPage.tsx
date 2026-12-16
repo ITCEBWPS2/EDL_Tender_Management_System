@@ -13,6 +13,7 @@ import {
   PL_CODE_PLACEHOLDER,
   PL_CODE_HELP_TEXT,
   PL_CODE_HELP_TEXT_OPTIONAL,
+  PL_CODE_ERROR_MESSAGE,
   normalizePlCode
 } from '../../config/plCodeRule';
 import { apiFetch } from '../../utils/api';
@@ -1155,7 +1156,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     // If plCode provided, check format
     const normalizedPl = normalizePlCode(plCode);
     if (normalizedPl && !PL_CODE_REGEX.test(normalizedPl)) {
-      draftErrors.plCode = 'PL Code must be one letter followed by 4 digits (for example A0012)';
+      draftErrors.plCode = PL_CODE_ERROR_MESSAGE;
     }
 
     // Committee emails validation (only if email provided)
@@ -1224,7 +1225,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
           if (!code) {
             nextRowErrors[idx] = { ...nextRowErrors[idx], plCode: 'PL Code is required' };
           } else if (!PL_CODE_REGEX.test(code)) {
-            nextRowErrors[idx] = { ...nextRowErrors[idx], plCode: 'Format: 1 letter + 5 digits (e.g. A02122)' };
+            nextRowErrors[idx] = { ...nextRowErrors[idx], plCode: PL_CODE_ERROR_MESSAGE };
           } else if (seenCodes.has(code)) {
             nextRowErrors[idx] = { ...nextRowErrors[idx], plCode: 'PL code already added' };
           } else {
@@ -2447,7 +2448,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
                       if (!currentPl) {
                         next.plCode = `PL Code is required for ${newCat.trim()} tenders`;
                       } else if (!PL_CODE_REGEX.test(currentPl)) {
-                        next.plCode = 'PL Code must be one letter followed by 4 digits (for example A0012)';
+                        next.plCode = PL_CODE_ERROR_MESSAGE;
                       } else {
                         delete next.plCode;
                       }
