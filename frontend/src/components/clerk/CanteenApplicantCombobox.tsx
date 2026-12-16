@@ -7,6 +7,8 @@ interface SupplierOption {
   id: string;
   name: string;
   address: string;
+  email?: string;
+  contact?: string;
 }
 
 export interface CanteenApplicantValue {
@@ -64,7 +66,9 @@ export const CanteenApplicantCombobox: React.FC<CanteenApplicantComboboxProps> =
           rows.map((r: any) => ({
             id: String(r._id || r.id),
             name: String(r.name || '').trim(),
-            address: String(r.address || '').trim()
+            address: String(r.address || '').trim(),
+            email: String(r.email || r.emails?.[0] || '').trim(),
+            contact: String(r.phone || r.contact || r.phones?.[0] || '').trim()
           }))
         );
       }
@@ -254,8 +258,13 @@ export const CanteenApplicantCombobox: React.FC<CanteenApplicantComboboxProps> =
             </span>
           )}
         </div>
+        {(sup.email || sup.contact) && (
+          <div className="text-[10.5px] text-slate-500 truncate mt-0.5">
+            {[sup.email, sup.contact].filter(Boolean).join(' • ')}
+          </div>
+        )}
         {sup.address && (
-          <div className="text-[10.5px] text-slate-500 truncate mt-0.5">{sup.address}</div>
+          <div className="text-[10px] text-slate-400 truncate mt-0.5">{sup.address}</div>
         )}
       </button>
     );

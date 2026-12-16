@@ -9,7 +9,9 @@ export interface DirectoryBidder {
   name: string;
   address: string;
   email?: string;
+  emails?: string[];
   phone?: string;
+  phones?: string[];
   contact?: string;
   isActive?: boolean;
   lastUsedAt?: string | null;
@@ -548,8 +550,15 @@ export const BidderSelect: React.FC<BidderSelectProps> = ({
                   >
                     <div className="min-w-0">
                       <div className="font-semibold text-slate-900 truncate">{b.name}</div>
+                      {(b.email || b.emails?.[0] || b.phone || b.contact || b.phones?.[0]) && (
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {[b.email || b.emails?.[0], b.phone || b.contact || b.phones?.[0]]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </div>
+                      )}
                       {b.address && (
-                        <div className="text-[11px] text-slate-500 truncate">{b.address}</div>
+                        <div className="text-[10.5px] text-slate-400 truncate">{b.address}</div>
                       )}
                     </div>
                     {alreadyAdded && (

@@ -10,20 +10,37 @@ const { validateCreateBidder, validateUpdateBidder } = require('../validators/bi
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }
+  limits: { fileSize: 20 * 1024 * 1024 }
 });
 
-const requireSuperAdmin = (req, res, next) => {
-  if (!req.user || req.user.role !== 'super_admin') {
-    return res.status(403).json({ message: 'Forbidden: Super Admin access required.' });
+const requireAdminOrSuperAdmin = (req, res, next) => {
+  const role = String(req.user?.role || '').toLowerCase();
+  if (!req.user || (role !== 'admin' && role !== 'super_admin')) {
+    return res.status(403).json({ message: 'Forbidden: Admin or Super Admin access required.' });
   }
   return next();
 };
 
-router.get('/import/template', protect, requireSuperAdmin, importCtrl.downloadTemplate);
-router.post('/import/preview', protect, requireSuperAdmin, upload.single('file'), importCtrl.previewImport);
-router.post('/import/confirm', protect, requireSuperAdmin, importCtrl.confirmImport);
-router.post('/import/undo', protect, requireSuperAdmin, importCtrl.undoImport);
+const handleUpload = (req, res, next) => {
+  upload.single('file')(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({ message: 'Uploaded file exceeds the 20 MB limit.' });
+      }
+      return res.status(400).json({ message: err.message || 'File upload failed.' });
+    }
+    return next();
+  });
+};
+
+router.get('/import/template', protect, requireAdminOrSuperAdmin, importCtrl.downloadTemplate);
+router.post('/import/preview', protect, requireAdminOrSuperAdmin, handleUpload, importCtrl.previewImport);
+router.post('/import/confirm', protect, requireAdminOrSuperAdmin, importCtrl.confirmImport);
+router.post('/import/undo', protect, requireAdminOrSuperAdmin, importCtrl.undoImport);
+
+router.get('/repair/preview', protect, requireAdminOrSuperAdmin, importCtrl.previewRepair);
+router.post('/repair/apply', protect, requireAdminOrSuperAdmin, importCtrl.applyRepair);
+router.post('/merge', protect, requireAdminOrSuperAdmin, ctrl.mergeDuplicates);
 
 router.get('/', protect, authorize('suppliers', 'view'), ctrl.list);
 router.post('/', protect, authorize('suppliers', 'add'), validateCreateBidder, ctrl.create);

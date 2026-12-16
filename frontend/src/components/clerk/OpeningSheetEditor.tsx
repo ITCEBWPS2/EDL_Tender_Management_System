@@ -190,6 +190,9 @@ interface OpeningSheetData {
   civilShowBidBond?: boolean;
   civilShowDuplicate?: boolean;
   civilShowRemarks?: boolean;
+  civilShowDiscount?: boolean;
+  civilShowProvisional?: boolean;
+  civilShowVat?: boolean;
   overriddenFields?: string[];
   lastSyncedValues?: {
     tenderNumber?: string;

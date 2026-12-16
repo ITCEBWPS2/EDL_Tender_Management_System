@@ -69,6 +69,59 @@ const bidderSchema = new mongoose.Schema(
       default: []
     },
 
+    normalizedName: {
+      type: String,
+      default: '',
+      trim: true,
+      index: true
+    },
+
+    phones: {
+      type: [String],
+      default: []
+    },
+
+    emails: {
+      type: [String],
+      default: []
+    },
+
+    registrationNo: {
+      type: String,
+      default: '',
+      trim: true
+    },
+
+    indexNo: {
+      type: String,
+      default: '',
+      trim: true
+    },
+
+    indexByCategory: {
+      type: [
+        {
+          categoryCode: { type: String, default: '' },
+          categoryName: { type: String, default: '' },
+          indexNo: { type: String, default: '' },
+          area: { type: String, default: '' }
+        }
+      ],
+      default: []
+    },
+
+    source: {
+      type: String,
+      enum: ['registration_book_2026', 'manual', 'excel', ''],
+      default: 'manual'
+    },
+
+    notes: {
+      type: String,
+      default: '',
+      trim: true
+    },
+
     searchKey: {
       type: String,
       default: '',
@@ -124,8 +177,34 @@ const bidderSchema = new mongoose.Schema(
 
 bidderSchema.pre('save', function (next) {
   this.searchKey = buildBidderSearchKey(this.name, this.address);
+  this.normalizedName = String(this.name || '')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/\(\s*pvt\s*\)/gi, '')
+    .replace(/\b(pvt|private|ltd|limited|plc|inc|co|company)\b/gi, '')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
   if (this.phone && !this.contact) this.contact = this.phone;
   if (this.contact && !this.phone) this.phone = this.contact;
+
+  const phoneSet = Array.from(
+    new Set([this.phone, this.contact, ...(this.phones || []), ...(this.additionalPhones || [])].map((p) => String(p || '').trim()).filter(Boolean))
+  );
+  this.phones = phoneSet;
+  if (!this.phone && phoneSet[0]) this.phone = phoneSet[0];
+  if (!this.contact && phoneSet[0]) this.contact = phoneSet[0];
+  if (phoneSet.length > 1) this.additionalPhones = phoneSet.slice(1);
+
+  const emailSet = Array.from(
+    new Set([this.email, ...(this.emails || []), ...(this.additionalEmails || [])].map((e) => String(e || '').trim().toLowerCase()).filter(Boolean))
+  );
+  this.emails = emailSet;
+  if (!this.email && emailSet[0]) this.email = emailSet[0];
+  if (emailSet.length > 1) this.additionalEmails = emailSet.slice(1);
+
   next();
 });
 
