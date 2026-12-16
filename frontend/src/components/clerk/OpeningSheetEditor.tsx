@@ -3393,7 +3393,8 @@ function OpeningSheetEditorInner({
                     if (!bidder) return '';
                     switch (colKey) {
                       case 'bank_piv':
-                        return getBidderFieldValue(bidder, 'bankPiv');
+                        return getBidderFieldValue(bidder, 'bankPiv')
+                            .replace(/^Bank\s*[-–—:]\s*/i, '');
                       case 'bond_no':
                         return getBidderFieldValue(bidder, 'bondNo');
                       case 'bid_bond_expired_on':
