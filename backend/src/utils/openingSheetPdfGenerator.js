@@ -647,6 +647,7 @@ function renderBoltsNutsPdf(doc, data, metrics) {
   const fontRegular = 'Times-Roman';
   const fontBold = 'Times-Bold';
 
+
   let curY = marginTopBottom;
 
   const headingText = data.companyHeading || 'Electricity Distribution Lanka (Private) Limited';
@@ -698,7 +699,9 @@ function renderBoltsNutsPdf(doc, data, metrics) {
     accX += colWidths[i];
   }
 
-  const bidSecurityAmt = data.bidSecurityAmount || 'Rs.95,000.00';
+  const bidSecurityAmt = (data.bidSecurityAmount && String(data.bidSecurityAmount).trim())
+      ? String(data.bidSecurityAmount).trim()
+      : 'Rs.95,000.00';
   const bidSecIndices = visibleCols
     .map((c, idx) => (c.group === 'bid_security' ? idx : -1))
     .filter((idx) => idx >= 0);
@@ -738,12 +741,22 @@ function renderBoltsNutsPdf(doc, data, metrics) {
     doc.save().lineWidth(lineW).rect(x, y, w, h).stroke('#000000').restore();
   };
 
-  const drawCellText = (text, x, y, w, h, fontSize = 7, bold = false, align = 'center', vAlign = 'middle') => {
+  const drawCellText = (text, x, y, w, h, fontSize = 7, bold = false, align = 'center', vAlign = 'middle', singleLine = false) => {
     const str = text ? String(text) : '';
     if (!str) return;
-    doc.fontSize(fontSize).font(bold ? fontBold : fontRegular).fillColor('#000000');
-    const padX = 2.5;
+    let fz = fontSize;
+    doc.font(bold ? fontBold : fontRegular).fontSize(fz).fillColor('#000000');
+    const padX = singleLine ? 1.5 : 2.5;
     const availW = Math.max(4, w - padX * 2);
+    if (singleLine) {
+      while (fz > 5.5 && doc.widthOfString(str) > availW) {
+        fz -= 0.3;
+        doc.fontSize(fz);
+      }
+      const textY = y + Math.max(1.5, (h - fz) / 2);
+      doc.text(str, x + padX, textY, { width: availW, align, lineBreak: false });
+      return;
+    }
     const textH = doc.heightOfString(str, { width: availW, lineGap: 0.6 });
     const textY = vAlign === 'top' ? y + 2.5 : y + Math.max(1.5, (h - textH) / 2);
     doc.text(str, x + padX, textY, {
@@ -773,38 +786,34 @@ function renderBoltsNutsPdf(doc, data, metrics) {
     }
   };
 
-  const tableTopY = curY;
-  visibleCols.forEach((col, idx) => {
-    if (col.group === 'bid_security') {
-      if (idx === firstBidSecIdx) {
-        let groupColsW = 0;
-        for (let gi = firstBidSecIdx; gi <= lastBidSecIdx; gi++) {
-          if (visibleCols[gi].group === 'bid_security') groupColsW += colWidths[gi];
+  let tableTopY = curY;
+  const drawTableHeader = () => {
+    tableTopY = curY;
+    visibleCols.forEach((col, idx) => {
+      const fz = col.widthPct <= 5 ? 6.6 : 7;
+      if (col.group === 'bid_security') {
+        if (idx === firstBidSecIdx) {
+          const groupW = bidSecIndices.reduce((s, i) => s + colWidths[i], 0);
+          drawCellBox(colXs[idx], curY, groupW, h1, 0.7);
+          drawCellText(`Value of the Bid Security ${bidSecurityAmt}`, colXs[idx], curY, groupW, h1, 7, true);
         }
-        drawCellBox(colXs[firstBidSecIdx], curY, groupColsW, h1, 0.7);
-        drawCellText(`Value of the Bid Security ${bidSecurityAmt}`, colXs[firstBidSecIdx], curY, groupColsW, h1, 7, true, 'center');
+        drawCellBox(colXs[idx], curY + h1, colWidths[idx], h2, 0.7);
+        drawCellText(col.label || '', colXs[idx], curY + h1, colWidths[idx], h2, fz, true);
+      } else {
+        drawCellBox(colXs[idx], curY, colWidths[idx], totalHeaderH, 0.7);
+        drawCellText(col.label || '', colXs[idx], curY, colWidths[idx], totalHeaderH, fz, true);
       }
-      const fz = col.widthPct <= 5 ? 6.6 : 7;
-      drawCellBox(colXs[idx], curY + h1, colWidths[idx], h2, 0.7);
-      drawCellText(col.label || '', colXs[idx], curY + h1, colWidths[idx], h2, fz, true, 'center');
-    } else {
-      const fz = col.widthPct <= 5 ? 6.6 : 7;
-      drawCellBox(colXs[idx], curY, colWidths[idx], totalHeaderH, 0.7);
-      drawCellText(col.label || '', colXs[idx], curY, colWidths[idx], totalHeaderH, fz, true, 'center');
-    }
-  });
-
-  curY += totalHeaderH;
+    });
+    curY += totalHeaderH;
+  };
+  drawTableHeader();
 
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
-  const totalBlocks = Math.max(1, Math.min(12, bidders.length > 0 ? bidders.length : (parseInt(data.rowCount, 10) || 3)));
+  const totalBlocks = Math.ceil(Math.max(3, bidders.length) / 3) * 3;
   const fallbackDesc = (data.tenderDescription || data.sheetDescription || 'Bolts & Nuts Item').trim();
   const rawItems = Array.isArray(data.items) && data.items.length > 0
     ? [...data.items]
     : [{ description: fallbackDesc, qty: '', unit: 'Nos' }];
-  while (rawItems.length < 3) {
-    rawItems.push({ description: '', qty: '', unit: 'Nos' });
-  }
   const itemsList = rawItems.map((it) => {
     const desc = (it?.description || '').trim();
     const codeDisp = it?.plCode ? (it.plCodeDisplay || formatPlCodeDisplay(it.plCode)) : (it?.plCodeDisplay || '');
@@ -827,22 +836,47 @@ function renderBoltsNutsPdf(doc, data, metrics) {
   const committeeRows = committee.slice(0, 5);
   const footerReserve = Math.max(82, 34 + committeeRows.length * 14);
   const availBodyH = Math.max(90, pageHeight - marginTopBottom - curY - footerReserve - 8);
+  const rowH = Math.max(12, Math.min(24, availBodyH / (3 * itemsPerBlock)));
+  const bodyFontSize = itemsPerBlock * 3 > 14 ? 6.8 : 7.3;
+
   const rawRowH = availBodyH / (totalBlocks * itemsPerBlock);
-  const rowH = Math.max(12, Math.min(34, rawRowH));
-  const bodyFontSize = itemsPerBlock * totalBlocks > 14 ? 6.8 : 7.3;
+
 
   for (let b = 0; b < totalBlocks; b++) {
+    if (b > 0 && b % 3 === 0) {
+      doc.save().lineWidth(1.2)
+          .rect(marginLeftRight, tableTopY, contentWidth, curY - tableTopY)
+          .stroke('#000000').restore();
+      doc.addPage();
+      curY = marginTopBottom;
+      drawTableHeader();
+    }
+
     const bData = bidders[b] || null;
-    const bidderName = bData?.nameAndAddress || bData?.name || '';
-    const offerNo = bData?.offerNo !== undefined && bData?.offerNo !== '' ? String(bData.offerNo) : `${b + 1}`;
+
+    let bidderName = String(bData?.nameAndAddress || bData?.bidderNameAddress || bData?.nameAddressText || '').trim();
+    if (!bidderName.includes('\n')) {
+      [bData?.name, bData?.address].forEach((part) => {
+        const p = String(part || '').trim();
+        if (p && !bidderName.includes(p)) bidderName = bidderName ? `${bidderName}\n${p}` : p;
+      });
+    }
+
     const itemValues = Array.isArray(bData?.itemValues) ? bData.itemValues : [];
+    const hasData = Boolean(
+        bidderName || bData?.bondNo || bData?.remarks || bData?.noOfPages ||
+        resolveBidderBankPivDisplay(bData, false) ||
+        itemValues.some((iv) => Object.values(iv || {}).some((v) => typeof v !== 'boolean' && String(v ?? '').trim()))
+    );
+    const offerNo = bData?.offerNo ? String(bData.offerNo) : (hasData ? `${b + 1}` : '');
     const blockH = rowH * itemsPerBlock;
     const blockStartY = curY;
 
     const getBidderLevelValue = (colKey) => {
       switch (colKey) {
         case 'bank_piv':
-          return resolveBidderBankPivDisplay(bData, false);
+          return String(resolveBidderBankPivDisplay(bData, false) || '')
+              .replace(/^Bank\s*[-–—:]\s*/i, '');
         case 'bond_no':
           return bData?.bondNo || '';
         case 'bid_bond_expired_on':
@@ -876,14 +910,16 @@ function renderBoltsNutsPdf(doc, data, metrics) {
         if (isBidderLevelMerged(col)) {
           drawCellBox(colXs[idx], blockStartY, colWidths[idx], blockH, 0.55);
           drawCellText(
-            getBidderLevelValue(col.key),
-            colXs[idx],
-            blockStartY,
-            colWidths[idx],
-            blockH,
-            bodyFontSize,
-            false,
-            col.key === 'remarks' ? 'left' : 'center'
+              getBidderLevelValue(col.key),
+              colXs[idx],
+              blockStartY,
+              colWidths[idx],
+              blockH,
+              bodyFontSize,
+              false,
+              col.key === 'remarks' ? 'left' : 'center',
+              'middle',
+              col.key === 'bid_bond_expired_on'
           );
         }
       }
@@ -928,11 +964,22 @@ function renderBoltsNutsPdf(doc, data, metrics) {
             break;
           default:
             if (isBidderLevelMerged(col)) return;
-            cellText = r === 0 ? getBidderLevelValue(col.key) : '';
+            cellText = getBidderLevelValue(col.key);
             break;
         }
         drawCellBox(colXs[idx], rY, colWidths[idx], rowH, 0.55);
-        drawCellText(cellText, colXs[idx], rY, colWidths[idx], rowH, bodyFontSize, isBoldCell, align);
+        drawCellText(
+            cellText,
+            colXs[idx],
+            rY,
+            colWidths[idx],
+            rowH,
+            bodyFontSize,
+            isBoldCell,
+            align,
+            'middle',
+            col.key === 'bid_bond_expired_on'
+        );
       });
     }
 
@@ -954,7 +1001,7 @@ function renderBoltsNutsPdf(doc, data, metrics) {
     .stroke('#000000')
     .restore();
 
-  curY += 10;
+  curY = Math.max(curY + 10, pageHeight - marginTopBottom - footerReserve);
   const officialsX = labelX;
   const officialsW = contentWidth * 0.54;
 

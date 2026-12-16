@@ -980,7 +980,7 @@ const OPENING_SHEET_REGISTRY = [
     hasTemplate: true,
     showInSidebar: true,
     showInPrimaryDropdown: true,
-    categoryNames: ['Poles', 'Poles Supply', 'Materials - Poles'],
+    categoryNames: ['Poles', 'Poles Supply', 'Poles'],
     aliases: [
       'poles_supply',
       'poles-supply',
