@@ -1,7 +1,7 @@
 /**
- * Dedicated PDF layout generator for "Material 2" (sheetType: "material_2").
- * Currently a full standalone copy of Material 1 (renderMaterialsSupplyPdf).
- * Customize this file once the official Material 2 opening sheet layout is finalized.
+ - Dedicated PDF layout generator for "Material 2" (sheetType: "material_2").
+ - Currently a full standalone copy of Material 1 (renderMaterialsSupplyPdf).
+ - Customize this file once the official Material 2 opening sheet layout is finalized.
  */
 
 const { HEADER_CONFIG, resolveOpeningDateTimeParts } = require('../../config/openingSheetConfig');
@@ -59,15 +59,15 @@ function drawCompactDescriptionPdfLocal(doc, text, x, y, width, {
 }
 
 function computeDynamicPdfRowHeightLocal({
-  pageHeight,
-  marginTopBottom,
-  curY,
-  footerHeight,
-  rowCount,
-  minRowH,
-  maxRowH,
-  gapPt = 10
-}) {
+                                           pageHeight,
+                                           marginTopBottom,
+                                           curY,
+                                           footerHeight,
+                                           rowCount,
+                                           minRowH,
+                                           maxRowH,
+                                           gapPt = 10
+                                         }) {
   const avail = pageHeight - marginTopBottom - curY - footerHeight - gapPt;
   const raw = avail / Math.max(1, rowCount);
   if (avail >= minRowH * Math.max(1, rowCount)) {
@@ -84,8 +84,8 @@ function renderMaterial2Pdf(doc, data, metrics) {
   let curY = marginTopBottom + 2;
 
   const headingText = (data.companyHeading && data.companyHeading.trim())
-    ? data.companyHeading.trim()
-    : 'Electricity Distribution Lanka (Private) Limited';
+      ? data.companyHeading.trim()
+      : 'Electricity Distribution Lanka (Private) Limited';
 
   doc.fontSize(13).font(fontBold);
   doc.text(headingText, marginLeftRight, curY, {
@@ -142,13 +142,16 @@ function renderMaterial2Pdf(doc, data, metrics) {
   const headerR2H = 22;
   const totalHeaderH = headerR1H + headerR2H;
 
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  const requestedRows = parseInt(data.rowCount, 10) || 2;
   const totalBlocks = Math.max(
-    1,
-    Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 2))
+      1,
+      Math.min(12, Math.max(bidders.length, requestedRows))
   );
+
   const rawItems = Array.isArray(data.items) && data.items.length > 0
-    ? data.items
-    : [{ description: 'Material 2 Supply Item', qty: '10', unit: 'Nos' }];
+      ? data.items
+      : [{ description: 'Material 2 Supply Item', qty: '10', unit: 'Nos' }];
 
   const itemsList = rawItems.map(it => ({
     description: it.description || '',
@@ -157,8 +160,8 @@ function renderMaterial2Pdf(doc, data, metrics) {
 
   const itemsPerBlock = Math.max(1, itemsList.length);
   const committee = Array.isArray(data.committee) && data.committee.length > 0
-    ? data.committee
-    : [
+      ? data.committee
+      : [
         { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
         { name: 'Mrs.K.A.D.S.Gayani', designation: 'Acc. Assist.(Exp.)' },
         { name: 'Mrs.T.A.T.E.Premathilaka', designation: 'Pro. Clerk 1' }
@@ -178,7 +181,9 @@ function renderMaterial2Pdf(doc, data, metrics) {
   });
   const blockHeight = itemRowH * itemsPerBlock;
 
-  const bidSecurityAmt = data.bidSecurityAmount || '20,000/-';
+  const bidSecurityAmt = (data.bidSecurityAmount && String(data.bidSecurityAmount).trim())
+      ? String(data.bidSecurityAmount).trim()
+      : '20,000/-';
 
   function drawTableHeader(y) {
     doc.lineWidth(1).strokeColor('#000000');
@@ -222,12 +227,29 @@ function renderMaterial2Pdf(doc, data, metrics) {
     doc.lineWidth(1).strokeColor('#000000');
     let x = labelX;
 
-    const drawMergedBlockCell = (colIdx, val, align = 'center') => {
+    const drawMergedBlockCell = (colIdx, val, align = 'center', singleLine = false) => {
       const w = colWidths[colIdx];
       doc.rect(x, y, w, blockHeight).stroke();
       if (val) {
-        doc.fontSize(8.5).font(fontRegular);
-        doc.text(String(val), x + 2, y + (blockHeight / 2) - 5, { width: w - 4, align });
+        const str = String(val).trim();
+        let fz = 8.5;
+        doc.font(fontRegular).fontSize(fz);
+        const padX = singleLine ? 1.5 : 2;
+        const availW = Math.max(4, w - padX * 2);
+
+        if (singleLine) {
+          while (fz > 6 && doc.widthOfString(str) > availW) {
+            fz -= 0.3;
+            doc.fontSize(fz);
+          }
+          doc.text(str, x + padX, y + (blockHeight / 2) - (fz * 0.55), {
+            width: availW,
+            align,
+            lineBreak: false
+          });
+        } else {
+          doc.text(str, x + padX, y + (blockHeight / 2) - 5, { width: availW, align });
+        }
       }
       x += w;
     };
@@ -286,14 +308,18 @@ function renderMaterial2Pdf(doc, data, metrics) {
     drawMergedBlockCell(8, resolveBidderBankPivDisplay(bidderData, false), 'center');
     drawMergedBlockCell(9, matBranch, 'center');
     drawMergedBlockCell(10, bidderData?.bondNo || '', 'center');
-    drawMergedBlockCell(11, bidderData?.bidBondExpiredDate || bidderData?.bidBondExpiredOn || bidderData?.bidBondExpieredOn || '', 'center');
+    drawMergedBlockCell(
+        11,
+        bidderData?.bidBondExpiredDate || bidderData?.bidBondExpiredOn || bidderData?.bidBondExpieredOn || '',
+        'center',
+        true
+    );
     drawMergedBlockCell(12, bidderData?.remarks || bidderData?.remaks || '', 'left');
   }
 
   drawTableHeader(curY);
   curY += totalHeaderH;
 
-  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
   for (let b = 0; b < totalBlocks; b++) {
     const isLastBlock = b === totalBlocks - 1;
     const bottomNeeded = isLastBlock ? footerReserve : 12;
