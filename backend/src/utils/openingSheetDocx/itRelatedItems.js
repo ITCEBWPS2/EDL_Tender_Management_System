@@ -277,8 +277,11 @@ function buildItRelatedItemsDocx(data) {
       const totalVat = formatItMoney(bData?.totalVat || bData?.values?.totalVat || '');
       const totalIncl = formatItMoney(bData?.totalPriceWithVat || bData?.values?.totalPriceWithVat || '');
       const remarks = bData?.remarks || bData?.remaks || bData?.values?.remarks || '';
+      const hasBidder = Boolean(
+        nameAddr.trim() || makeModel || unitPrice || totalExcl || totalVat || totalIncl || remarks
+      );
 
-      const vals = [nameAddr, itemDesc, itemQty, makeModel, unitPrice, totalExcl, totalVat, totalIncl, remarks];
+      const vals = [nameAddr, hasBidder ? itemDesc : '', hasBidder ? itemQty : '', makeModel, unitPrice, totalExcl, totalVat, totalIncl, remarks];
       tableRows.push(
         new TableRow({
           cantSplit: true,

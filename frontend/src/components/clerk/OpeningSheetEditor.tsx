@@ -4011,6 +4011,7 @@ function OpeningSheetEditorInner({
                   const totalVat = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalVat')) : '';
                   const totalIncl = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalPriceWithVat')) : '';
                   const remarks = bidder ? getBidderFieldValue(bidder, 'remarks') : '';
+                  const hasBidder = Boolean(bidder && bidderHasData(bidder));
 
                   return (
                     <tr key={rIdx} className="group relative" style={{ height: 'var(--sheet-row-h, 74px)' }}>
@@ -4033,10 +4034,10 @@ function OpeningSheetEditorInner({
                         {bidder && renderRowHoverActions(globalIdx)}
                       </td>
                       <td className="it-align-left" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px 5px', fontSize: '8pt', textAlign: 'left' }}>
-                        {itemDesc}
+                        {hasBidder ? itemDesc : ''}
                       </td>
                       <td style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px 2px', fontSize: '8pt', textAlign: 'center' }}>
-                        {itemQty}
+                        {hasBidder ? itemQty : ''}
                       </td>
                       <td style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt' }}>
                         {makeModel}

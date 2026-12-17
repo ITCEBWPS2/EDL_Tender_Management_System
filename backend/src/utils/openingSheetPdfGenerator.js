@@ -558,8 +558,11 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
       const totalVat = formatItPdfMoney(bData?.totalVat || bData?.values?.totalVat || '');
       const totalIncl = formatItPdfMoney(bData?.totalPriceWithVat || bData?.values?.totalPriceWithVat || '');
       const remarks = bData?.remarks || bData?.remaks || bData?.values?.remarks || '';
+      const hasBidder = Boolean(
+        nameAddr.trim() || makeModel || unitPrice || totalExcl || totalVat || totalIncl || remarks
+      );
 
-      const vals = [nameAddr, itemDesc, itemQty, makeModel, unitPrice, totalExcl, totalVat, totalIncl, remarks];
+      const vals = [nameAddr, hasBidder ? itemDesc : '', hasBidder ? itemQty : '', makeModel, unitPrice, totalExcl, totalVat, totalIncl, remarks];
       const rY = curY + r * rowH;
 
       vals.forEach((val, cIdx) => {
