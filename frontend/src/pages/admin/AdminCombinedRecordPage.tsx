@@ -15,7 +15,7 @@ import { FormStatusRemarkSection, FormActionBar } from '../../components/shared/
 import { Department, CategoryItem, BidOpeningCommittee, Supplier, BidBondItem, Record as TmsRecord } from '../../utils/types';
 import { BidBondTabs } from '../../components/clerk/BidBondTabs';
 import { apiFetch } from '../../utils/api';
-import { isPlCodeRequired, PL_CODE_REGEX, normalizePlCode } from '../../config/plCodeRule';
+import { isPlCodeRequired, PL_CODE_REGEX, PL_CODE_ERROR_MESSAGE, normalizePlCode } from '../../config/plCodeRule';
 import { useCan } from '../../hooks/useCan';
 import { getPartCompletion, RecordCompletion, PartStatus } from '../../utils/partCompletion';
 import { WorkflowStepper, WorkflowHistoryTimeline } from '../../components/shared/WorkflowStepper';
@@ -568,11 +568,11 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
         if (!normPl) {
           newErrors.plCode = `PL Code is required for ${category.trim()} tenders`;
         } else if (!PL_CODE_REGEX.test(normPl)) {
-          newErrors.plCode = 'PL Code must be one letter followed by 4 digits (for example A0012)';
+          newErrors.plCode = PL_CODE_ERROR_MESSAGE;
         }
       } else {
         if (normPl && !PL_CODE_REGEX.test(normPl)) {
-          newErrors.plCode = 'PL Code must be one letter followed by 4 digits (for example A0012)';
+          newErrors.plCode = PL_CODE_ERROR_MESSAGE;
         }
       }
       if (!relevantTo.trim()) newErrors.relevantTo = 'Relevant unit is required';
@@ -586,7 +586,7 @@ export function AdminCombinedRecordPage({ initialMode }: AdminCombinedRecordPage
     } else {
       // In draft save, check format only if plCode supplied
       if (normPl && !PL_CODE_REGEX.test(normPl)) {
-        newErrors.plCode = 'PL Code must be one letter followed by 4 digits (for example A0012)';
+        newErrors.plCode = PL_CODE_ERROR_MESSAGE;
         setErrors(newErrors);
         throw new Error('PL Code format is invalid.');
       }

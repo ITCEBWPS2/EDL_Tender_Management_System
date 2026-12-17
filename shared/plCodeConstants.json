@@ -1,0 +1,7 @@
+{
+  "pattern": "^[A-Z]\\d{5}$",
+  "placeholder": "A02122",
+  "helpText": "One letter followed by 5 digits, e.g. A02122",
+  "helpTextOptional": "One letter followed by 5 digits (optional), e.g. A02122",
+  "errorMessage": "PL Code must be one letter followed by 5 digits (for example A02122)"
+}

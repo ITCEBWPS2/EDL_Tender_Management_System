@@ -243,7 +243,7 @@ export const OPENING_SHEET_REGISTRY: OpeningSheetRegistryEntry[] = [
       'poles supply',
       'materials - poles'
     ],
-    description: 'Poles Supply (14 Columns, Bidder Rows & BOC Officials)'
+    description: 'Poles Supply (12 Columns, Bidder Rows & BOC Officials)'
   },
   {
     key: 'lot_wise_bids',

@@ -1,5 +1,10 @@
 const mongoose = require('mongoose');
-const { isPlCodeRequired } = require('../utils/plCodeRule');
+const {
+  isPlCodeRequired,
+  PL_CODE_REGEX,
+  PL_CODE_ERROR_MESSAGE,
+  normalizePlCode
+} = require('../utils/plCodeRule');
 
 const becMemberSubSchema = new mongoose.Schema(
   {
@@ -289,18 +294,31 @@ const recordSchema = new mongoose.Schema(
 
 // Conditionally validate pl_code:
 // - If category requires PL code (Materials, Goods, Stores, etc.), pl_code is required (unless it is a draft).
-// - If a pl_code value is given, it must follow format: one letter (A-Z) followed by 4 digits.
+// - If a pl_code value is given, it must follow format: one letter (A-Z) followed by 5 digits (e.g. A02122).
+// - Spaces and lowercase are normalized before validation and saving.
 // - For other categories, pl_code is optional and may be empty.
 // - Existing unchanged legacy values are preserved without blocking updates.
 recordSchema.pre('validate', function(next) {
+  if (Array.isArray(this.items) && this.items.length > 0 && (!this.isModified || this.isModified('items'))) {
+    for (let i = 0; i < this.items.length; i++) {
+      const normItemPl = normalizePlCode(this.items[i]?.plCode);
+      if (this.items[i] && this.items[i].plCode !== undefined) {
+        this.items[i].plCode = normItemPl;
+      }
+      if (normItemPl && !PL_CODE_REGEX.test(normItemPl)) {
+        this.invalidate(`items.${i}.plCode`, PL_CODE_ERROR_MESSAGE);
+      }
+    }
+  }
+
   if (this.is_draft) {
-    // If it's a draft and pl_code is given, check format only
-    const val = this.pl_code ? String(this.pl_code).trim().toUpperCase() : '';
-    if (this.pl_code) {
+    // If it's a draft and pl_code is given, normalize & check format only
+    const val = normalizePlCode(this.pl_code);
+    if (this.pl_code !== undefined && this.pl_code !== null) {
       this.pl_code = val;
     }
-    if (val && !/^[A-Z]\d{4}$/.test(val)) {
-      this.invalidate('pl_code', "PL Code must be one letter followed by 4 digits (for example A0012)");
+    if (val && !PL_CODE_REGEX.test(val)) {
+      this.invalidate('pl_code', PL_CODE_ERROR_MESSAGE);
     }
     return next();
   }
@@ -308,8 +326,8 @@ recordSchema.pre('validate', function(next) {
   if (!this.isNew && this.isModified && !this.isModified('pl_code') && !this.isModified('category')) {
     return next();
   }
-  const val = this.pl_code ? String(this.pl_code).trim().toUpperCase() : '';
-  if (this.pl_code) {
+  const val = normalizePlCode(this.pl_code);
+  if (this.pl_code !== undefined && this.pl_code !== null) {
     this.pl_code = val;
   }
   if (!val) {
@@ -321,8 +339,8 @@ recordSchema.pre('validate', function(next) {
     if (!this.isNew && this.isModified && !this.isModified('pl_code')) {
       return next();
     }
-    if (!/^[A-Z]\d{4}$/.test(val)) {
-      this.invalidate('pl_code', "PL Code must be one letter followed by 4 digits (for example A0012)");
+    if (!PL_CODE_REGEX.test(val)) {
+      this.invalidate('pl_code', PL_CODE_ERROR_MESSAGE);
     }
   }
   next();

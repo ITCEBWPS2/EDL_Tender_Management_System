@@ -309,7 +309,7 @@ function SearchableSupplierCombobox({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Type to filter suppliers by name, reg no, or email..."
+              placeholder="Type to filter suppliers by name, email, phone, or reg no..."
               className="w-full bg-transparent text-xs text-slate-800 placeholder-slate-500 focus:outline-none"
             />
             {searchQuery && (
@@ -483,30 +483,92 @@ export function BidderDetailsSection({
 
   const effectiveDateError = externalDateRangeError || internalDateError;
 
-  // Load suppliers list
+  // Load suppliers list (combines /api/suppliers with /api/bidders so imported Registration Book suppliers also appear)
   const loadSuppliers = async () => {
     try {
-      const res = await apiFetch('/api/suppliers');
-      if (res.ok) {
-        const data = await res.json();
+      const [supRes, bidRes] = await Promise.all([
+        apiFetch('/api/suppliers'),
+        apiFetch('/api/bidders').catch(() => null)
+      ]);
+      const merged: SupplierOption[] = [];
+      const seenNames = new Set<string>();
+
+      if (supRes.ok) {
+        const data = await supRes.json();
         const activeOnly = (Array.isArray(data) ? data : []).filter(
           (s: any) => !s.status || s.status === 'Active'
         );
-        setSuppliers(
-          activeOnly.map((s: any) => ({
+        for (const s of activeOnly) {
+          const name = String(s.name || 'Unnamed Supplier').trim();
+          seenNames.add(name.toLowerCase());
+          merged.push({
             id: s.id || s._id,
-            name: s.name || 'Unnamed Supplier',
-            label: s.name ? `${s.name}${s.registrationNo ? ` (${s.registrationNo})` : ''}` : 'Unnamed Supplier',
+            name,
+            label: `${name}${s.registrationNo ? ` (${s.registrationNo})` : ''}`,
             registrationNo: s.registrationNo || '',
             contact: s.contact || '',
             email: s.email || '',
             address: s.address || ''
-          }))
-        );
+          });
+        }
       }
+
+      if (bidRes && bidRes.ok) {
+        const bData = await bidRes.json();
+        const rows = Array.isArray(bData) ? bData : [];
+        for (const b of rows) {
+          const name = String(b.name || '').trim();
+          if (!name || seenNames.has(name.toLowerCase())) continue;
+          seenNames.add(name.toLowerCase());
+          merged.push({
+            id: `bidder:${b.id || b._id}`,
+            name,
+            label: `${name}${b.registrationNo ? ` (${b.registrationNo})` : ''}`,
+            registrationNo: b.registrationNo || '',
+            contact: b.contact || b.phone || b.phones?.[0] || '',
+            email: b.email || b.emails?.[0] || '',
+            address: b.address || ''
+          });
+        }
+      }
+
+      setSuppliers(merged);
     } catch (err) {
       console.error('Failed to fetch suppliers in BidderDetailsSection:', err);
     }
+  };
+
+  const handleSupplierPick = async (pickedId: string) => {
+    if (!onSelectedSupplierIdChange) return;
+    if (!pickedId || !pickedId.startsWith('bidder:')) {
+      onSelectedSupplierIdChange(pickedId);
+      return;
+    }
+    const chosen = suppliers.find((s) => s.id === pickedId);
+    if (!chosen) return;
+    try {
+      const res = await apiFetch('/api/suppliers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: chosen.name,
+          address: chosen.address || '',
+          contact: chosen.contact || '',
+          email: chosen.email || '',
+          registrationNo: chosen.registrationNo || ''
+        })
+      });
+      if (res.ok) {
+        const created = await res.json();
+        const realId = created.id || created._id;
+        await loadSuppliers();
+        onSelectedSupplierIdChange(realId);
+        return;
+      }
+    } catch {
+      // Fallback below if create fails
+    }
+    onSelectedSupplierIdChange(pickedId.replace(/^bidder:/, ''));
   };
 
   useEffect(() => {
@@ -672,7 +734,7 @@ export function BidderDetailsSection({
               {/* Awarded To: Searchable Combobox */}
               <SearchableSupplierCombobox
                 value={selectedSupplierId}
-                onChange={(id) => onSelectedSupplierIdChange && onSelectedSupplierIdChange(id)}
+                onChange={handleSupplierPick}
                 suppliers={suppliers}
                 disabled={disabled}
                 readOnly={readOnly}
@@ -728,7 +790,7 @@ export function BidderDetailsSection({
               {/* Awarded To: Searchable Combobox */}
               <SearchableSupplierCombobox
                 value={selectedSupplierId}
-                onChange={(id) => onSelectedSupplierIdChange && onSelectedSupplierIdChange(id)}
+                onChange={handleSupplierPick}
                 suppliers={suppliers}
                 disabled={disabled}
                 readOnly={readOnly}

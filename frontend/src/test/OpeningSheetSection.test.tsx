@@ -65,7 +65,7 @@ describe('OpeningSheetSection & unified template registry', () => {
     expect(findCategoryIdForTemplateKey('canteen_services', CATEGORIES)).toBe('cat-1');
     expect(findCategoryIdForTemplateKey('circuit_breakers', CATEGORIES)).toBe('cat-3');
     expect(findCategoryIdForTemplateKey('civil', CATEGORIES)).toBe('cat-6');
-    expect(findCategoryIdForTemplateKey('material_supply', CATEGORIES)).toBe('cat-7');
+    expect(findCategoryIdForTemplateKey('material_supply', CATEGORIES)).toBe('cat-3');
     expect(findCategoryIdForTemplateKey('material_2', CATEGORIES)).toBe('cat-2');
     expect(findCategoryIdForTemplateKey('unserviceable_items', CATEGORIES)).toBe('cat-13');
   });

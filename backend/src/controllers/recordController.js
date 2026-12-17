@@ -13,7 +13,12 @@ const {
   handleRecordTransitions
 } = require('../utils/recordNotificationTriggers');
 const { getPartCompletion } = require('../utils/partCompletionHelper');
-const { isPlCodeRequired } = require('../utils/plCodeRule');
+const {
+  isPlCodeRequired,
+  PL_CODE_REGEX,
+  PL_CODE_ERROR_MESSAGE,
+  normalizePlCode
+} = require('../utils/plCodeRule');
 const { sendBecCommitteeEmails } = require('../utils/becEmailService');
 const Committee = require('../models/Committee');
 const TenderOpeningSheet = require('../models/TenderOpeningSheet');
@@ -616,12 +621,12 @@ const mapRecordInput = (body) => {
     body.plCode !== undefined
   ) {
     result.pl_code =
-      body.plCode ? String(body.plCode).trim().toUpperCase() : '';
+      body.plCode ? normalizePlCode(body.plCode) : '';
   } else if (
     body.pl_code !== undefined
   ) {
     result.pl_code =
-      body.pl_code ? String(body.pl_code).trim().toUpperCase() : '';
+      body.pl_code ? normalizePlCode(body.pl_code) : '';
   }
 
   if (Array.isArray(body.items)) {
@@ -2590,11 +2595,11 @@ exports.previewExcel = async (
             field: 'PL Code',
             message: `PL Code is required for ${excelCat || 'Materials'} tenders`
           });
-        } else if (excelPl && !/^[A-Z]\d{4}$/.test(excelPl.toUpperCase())) {
+        } else if (excelPl && !PL_CODE_REGEX.test(normalizePlCode(excelPl))) {
           warnings.push({
             row: excelRowNumber,
             field: 'PL Code',
-            message: "PL Code must be one letter followed by 4 digits (for example A0012)"
+            message: PL_CODE_ERROR_MESSAGE
           });
         }
       }

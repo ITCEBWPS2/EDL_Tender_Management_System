@@ -3,18 +3,22 @@
  * Materials / Goods / Stores / Supplies / Equipment / Poles / Cables / Hardware categories require a PL Code.
  * Other categories (Services, Works, Consultancy, Hiring Vehicle, Janitorial, Security, Renting Building, Civil, Other) make PL Code optional.
  *
- * PL Code format: one letter (A-Z) followed by exactly 4 digits, e.g. A0012, B3801.
- * Regex: /^[A-Z]\d{4}$/
+ * PL Code format: one letter (A-Z) followed by exactly 5 digits, e.g. A02122, A02112.
+ * Regex: /^[A-Z]\d{5}$/
  */
+const sharedPlCodeConstants = require('../../../shared/plCodeConstants.json');
 
 /** Regex for the PL Code format: one uppercase letter + exactly 5 digits. */
-const PL_CODE_REGEX = /^[A-Z]\d{5}$/;
+const PL_CODE_REGEX = new RegExp(sharedPlCodeConstants.pattern);
 
 /** Placeholder text shown in PL Code input fields. */
-const PL_CODE_PLACEHOLDER = 'A02122';
+const PL_CODE_PLACEHOLDER = sharedPlCodeConstants.placeholder;
 
 /** Help text shown below PL Code input fields. */
-const PL_CODE_HELP_TEXT = 'One letter followed by 5 digits, e.g. A02122';
+const PL_CODE_HELP_TEXT = sharedPlCodeConstants.helpText;
+
+/** Canonical validation error message shown across frontend and backend. */
+const PL_CODE_ERROR_MESSAGE = sharedPlCodeConstants.errorMessage;
 
 function formatPlCodeDisplay(value) {
   const norm = normalizePlCode(value);
@@ -78,11 +82,18 @@ function isPlCodeRequired(category, categoryDoc) {
   );
 }
 
+function isValidPlCode(value) {
+  const norm = normalizePlCode(value);
+  return norm !== '' && PL_CODE_REGEX.test(norm);
+}
+
 module.exports = {
   PL_CODE_REGEX,
   PL_CODE_PLACEHOLDER,
   PL_CODE_HELP_TEXT,
+  PL_CODE_ERROR_MESSAGE,
   normalizePlCode,
+  isValidPlCode,
   formatPlCodeDisplay,
   PL_CODE_REQUIRED_CATEGORIES,
   isPlCodeRequired,

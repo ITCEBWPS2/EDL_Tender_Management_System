@@ -2,7 +2,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React, { useState } from 'react';
 import { TenderItemsTable, TenderItemRow } from '../components/clerk/TenderItemsTable';
-import { PL_CODE_REGEX, formatPlCodeDisplay, normalizePlCode } from '../config/plCodeRule';
+import { PL_CODE_REGEX, PL_CODE_ERROR_MESSAGE, formatPlCodeDisplay, normalizePlCode, isValidPlCode } from '../config/plCodeRule';
 import * as apiModule from '../utils/api';
 
 function Harness({ initial }: { initial: TenderItemRow[] }) {
@@ -19,10 +19,17 @@ describe('TenderItemsTable & PL Code Catalogue Combobox', () => {
     vi.useRealTimers();
   });
 
-  it('normalizes and formats 1-letter + 5-digit PL codes as "A 02 12 2"', () => {
+  it('normalizes and formats 1-letter + 5-digit PL codes as "A 02 12 2" and rejects 4-digit codes', () => {
     expect(normalizePlCode('a 02 12 2')).toBe('A02122');
+    expect(isValidPlCode('a 02 11 2')).toBe(true);
     expect(PL_CODE_REGEX.test('A02122')).toBe(true);
+    expect(PL_CODE_REGEX.test('A02112')).toBe(true);
+    expect(isValidPlCode('A0211')).toBe(false);
+    expect(isValidPlCode('AA02112')).toBe(false);
+    expect(isValidPlCode('0211A')).toBe(false);
+    expect(isValidPlCode('')).toBe(false);
     expect(PL_CODE_REGEX.test('A0012')).toBe(false);
+    expect(PL_CODE_ERROR_MESSAGE).toBe('PL Code must be one letter followed by 5 digits (for example A02122)');
     expect(formatPlCodeDisplay('A02122')).toBe('A 02 12 2');
   });
 

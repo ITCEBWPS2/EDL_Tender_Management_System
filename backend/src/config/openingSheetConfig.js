@@ -460,20 +460,18 @@ const TEMPLATES = {
     hasFooterText: true,
     columns: [
       { key: 'offer_no', label: 'Offer No', widthPct: 4.5, rowSpan: 2 },
-      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 16.5, rowSpan: 2 },
+      { key: 'bidder_name_address', label: 'NAME & ADDRESS OF THE BIDDER', widthPct: 20.0, rowSpan: 2 },
       { key: 'duplicate', label: 'Duplicate', widthPct: 5.0, rowSpan: 2 },
-      { key: 'unit_price_figures', label: 'Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost)', widthPct: 9.0, rowSpan: 2 },
-      { key: 'unit_price_words', label: 'Unit Price per Pole in words (with transport, loading & unloading cost)', widthPct: 9.0, rowSpan: 2, inForm: false },
-      { key: 'total_amount_without_vat', label: 'Total Amount Without VAT Rs. (with transport, loading & unloading cost)', widthPct: 9.0, rowSpan: 2 },
-      { key: 'total_vat_component', label: 'Total VAT Component Rs.', widthPct: 9.0, rowSpan: 2 },
-      { key: 'total_amount_with_vat', label: 'Total Amount with VAT Rs. (with transport, loading & unloading cost)', widthPct: 9.0, rowSpan: 2 },
-      // Group: Value of the Bid Security Rs.{bidSecurityAmount} (cols 9, 10, 11, 12)
-      { key: 'bank_piv', group: 'Value of the Bid Security', label: 'Bank/PIV', widthPct: 4.5, rowSpan: 1 },
-      { key: 'branch', group: 'Value of the Bid Security', label: 'Branch', widthPct: 5.0, rowSpan: 1 },
+      { key: 'unit_price_figures', label: 'Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost)', widthPct: 10.0, rowSpan: 2 },
+      { key: 'total_amount_without_vat', label: 'Total Amount Without VAT Rs. (with transport, loading & unloading cost)', widthPct: 10.0, rowSpan: 2 },
+      { key: 'total_vat_component', label: 'Total VAT Component Rs.', widthPct: 9.5, rowSpan: 2 },
+      { key: 'total_amount_with_vat', label: 'Total Amount with VAT Rs. (with transport, loading & unloading cost)', widthPct: 10.0, rowSpan: 2 },
+      // Group: Value of the Bid Security {bidSecurityAmount} (cols 8, 9, 10)
+      { key: 'bank_piv', group: 'Value of the Bid Security', label: 'Bank/PIV', widthPct: 5.5, rowSpan: 1 },
       { key: 'bond_no', group: 'Value of the Bid Security', label: 'Bond No.', widthPct: 5.5, rowSpan: 1 },
-      { key: 'bid_bond_expired_on', group: 'Value of the Bid Security', label: 'Bid Bond Expired on', widthPct: 5.5, rowSpan: 1 },
-      { key: 'no_of_pages', label: 'No of Pages', widthPct: 4.0, rowSpan: 2, inForm: false },
-      { key: 'remarks', label: 'Remarks', widthPct: 9.0, rowSpan: 2 }
+      { key: 'bid_bond_expired_on', group: 'Value of the Bid Security', label: 'Bid Bond Expired on', widthPct: 6.0, rowSpan: 1 },
+      { key: 'no_of_pages', label: 'No of Pages', widthPct: 4.5, rowSpan: 2, inForm: false },
+      { key: 'remarks', label: 'Remarks', widthPct: 9.5, rowSpan: 2 }
     ]
   },
   civil_boq_numbered: {

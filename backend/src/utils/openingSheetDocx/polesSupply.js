@@ -3,7 +3,6 @@ const {
   thinBorder,
   textCell,
   resolveBidderBankPivDisplay,
-  isBidderPiv,
   buildTopBlock,
   buildOfficialsAndReceipt,
   buildFooter,
@@ -17,20 +16,19 @@ const {
 } = require('./shared');
 
 /**
- * Builds Poles Supply DOCX elements (A4 Landscape, matching sheet 8.jpg)
- * Two-level header with 13 columns:
- * 1. Offer No (spans 2 rows, ~4.5%)
- * 2. NAME & ADDRESS OF THE BIDDER (spans 2 rows, ~19%)
- * 3. Duplicate (spans 2 rows, ~5%)
- * 4. Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost) (spans 2 rows, ~9.5%)
- * 5. Unit Price per Pole in words (with transport, loading & unloading cost) (spans 2 rows, ~9.5%)
- * 6. Total Amount Without VAT Rs. (with transport, loading & unloading cost) (spans 2 rows, ~9.5%)
- * 7. Total VAT Component Rs. (spans 2 rows, ~9%)
- * 8. Total Amount with VAT Rs. (with transport, loading & unloading cost) (spans 2 rows, ~9.5%)
- * 9-11. Group "Value of the Bid Security Rs.{bidSecurityAmount}" with sub-columns:
- *       Bank/PIV (~5%) | Bond No. (~5.5%) | Bid Bond Expired on (~5.5%)
- * 12. No of Pages (spans 2 rows, ~4%)
- * 13. Remarks (spans 2 rows, ~9%)
+ * Builds Poles Supply DOCX elements (A4 Landscape)
+ * Two-level header with 12 columns:
+ * 1. Offer No (spans 2 rows, 4.5%)
+ * 2. NAME & ADDRESS OF THE BIDDER (spans 2 rows, 20.0%)
+ * 3. Duplicate (spans 2 rows, 5.0%)
+ * 4. Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost) (spans 2 rows, 10.0%)
+ * 5. Total Amount Without VAT Rs. (with transport, loading & unloading cost) (spans 2 rows, 10.0%)
+ * 6. Total VAT Component Rs. (spans 2 rows, 9.5%)
+ * 7. Total Amount with VAT Rs. (with transport, loading & unloading cost) (spans 2 rows, 10.0%)
+ * 8-10. Group "Value of the Bid Security {bidSecurityAmount}" with 3 sub-columns:
+ *       Bank/PIV (5.5%) | Bond No. (5.5%) | Bid Bond Expired on (6.0%)
+ * 11. No of Pages (spans 2 rows, 4.5%)
+ * 12. Remarks (spans 2 rows, 9.5%)
  */
 function buildPolesSupplyDocx(data) {
   const fontName = 'Times New Roman';
@@ -69,9 +67,9 @@ function buildPolesSupplyDocx(data) {
 
   paragraphs.push(new Paragraph({ spacing: { before: 60, after: 60 } }));
 
-  // 3. 14-Column Table Setup (Total = 15138 DXA)
+  // 3. 12-Column Table Setup (Total = 15138 DXA)
   const colDxa = [
-    680, 2498, 755, 1365, 1365, 1365, 1360, 1365, 680, 755, 835, 835, 605, 1475
+    681, 3028, 757, 1514, 1514, 1438, 1514, 833, 833, 908, 681, 1437
   ];
 
   const bidSecurityAmt = data.bidSecurityAmount || 'Rs.815,000.00';
@@ -94,28 +92,26 @@ function buildPolesSupplyDocx(data) {
     makeSpannedHeader(1, 'NAME & ADDRESS OF THE BIDDER'),
     makeSpannedHeader(2, 'Duplicate'),
     makeSpannedHeader(3, 'Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost)'),
-    makeSpannedHeader(4, 'Unit Price per Pole in words (with transport, loading & unloading cost)'),
-    makeSpannedHeader(5, 'Total Amount Without VAT Rs. (with transport, loading & unloading cost)'),
-    makeSpannedHeader(6, 'Total VAT Component Rs.'),
-    makeSpannedHeader(7, 'Total Amount with VAT Rs. (with transport, loading & unloading cost)'),
+    makeSpannedHeader(4, 'Total Amount Without VAT Rs. (with transport, loading & unloading cost)'),
+    makeSpannedHeader(5, 'Total VAT Component Rs.'),
+    makeSpannedHeader(6, 'Total Amount with VAT Rs. (with transport, loading & unloading cost)'),
     textCell(`Value of the Bid Security ${bidSecurityAmt}`, {
-      width: colDxa[8] + colDxa[9] + colDxa[10] + colDxa[11],
-      columnSpan: 4,
+      width: colDxa[7] + colDxa[8] + colDxa[9],
+      columnSpan: 3,
       bold: true,
       font: fontName,
       size: headerSize,
       alignment: AlignmentType.CENTER,
       spacing: { before: 30, after: 30 }
     }),
-    makeSpannedHeader(12, 'No of Pages'),
-    makeSpannedHeader(13, 'Remarks')
+    makeSpannedHeader(10, 'No of Pages'),
+    makeSpannedHeader(11, 'Remarks')
   ];
 
   const headerRow2 = [
-    textCell('Bank/PIV', { width: colDxa[8], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }),
-    textCell('Branch', { width: colDxa[9], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }),
-    textCell('Bond No.', { width: colDxa[10], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }),
-    textCell('Bid Bond Expired on', { width: colDxa[11], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } })
+    textCell('Bank/PIV', { width: colDxa[7], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }),
+    textCell('Bond No.', { width: colDxa[8], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }),
+    textCell('Bid Bond Expired on', { width: colDxa[9], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } })
   ];
 
   const tableRows = [
@@ -160,48 +156,40 @@ function buildPolesSupplyDocx(data) {
         alignment: AlignmentType.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
-      textCell('', { width: colDxa[3], spacing: { before: rowPad, after: rowPad } }),
-      textCell('', { width: colDxa[4], spacing: { before: rowPad, after: rowPad } }),
-      textCell('', { width: colDxa[5], spacing: { before: rowPad, after: rowPad } }),
-      textCell('', { width: colDxa[6], spacing: { before: rowPad, after: rowPad } }),
-      textCell('', { width: colDxa[7], spacing: { before: rowPad, after: rowPad } }),
+      textCell(bData?.unitPriceFigures ? String(bData.unitPriceFigures) : '', { width: colDxa[3], font: fontName, size: 14, alignment: AlignmentType.CENTER, spacing: { before: rowPad, after: rowPad } }),
+      textCell(bData?.totalWithoutVat ? String(bData.totalWithoutVat) : '', { width: colDxa[4], font: fontName, size: 14, alignment: AlignmentType.CENTER, spacing: { before: rowPad, after: rowPad } }),
+      textCell(bData?.totalVat ? String(bData.totalVat) : '', { width: colDxa[5], font: fontName, size: 14, alignment: AlignmentType.CENTER, spacing: { before: rowPad, after: rowPad } }),
+      textCell(bData?.totalWithVat ? String(bData.totalWithVat) : '', { width: colDxa[6], font: fontName, size: 14, alignment: AlignmentType.CENTER, spacing: { before: rowPad, after: rowPad } }),
       textCell(resolveBidderBankPivDisplay(bData, false), {
-        width: colDxa[8],
-        font: fontName,
-        size: 14,
-        alignment: AlignmentType.CENTER,
-        spacing: { before: rowPad, after: rowPad }
-      }),
-      textCell(isBidderPiv(bData) ? '' : (bData?.bidSecurity?.branch || bData?.branch || ''), {
-        width: colDxa[9],
+        width: colDxa[7],
         font: fontName,
         size: 14,
         alignment: AlignmentType.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
       textCell(bData?.bondNo || '', {
-        width: colDxa[10],
+        width: colDxa[8],
         font: fontName,
         size: 14,
         alignment: AlignmentType.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
       textCell(bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || '', {
-        width: colDxa[11],
+        width: colDxa[9],
         font: fontName,
         size: 14,
         alignment: AlignmentType.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
-      textCell(bData?.noOfPages !== undefined ? String(bData.noOfPages) : '', {
-        width: colDxa[12],
+      textCell(bData?.noOfPages !== undefined && bData?.noOfPages !== null && bData?.noOfPages !== '' ? String(bData.noOfPages) : '', {
+        width: colDxa[10],
         font: fontName,
         size: 14,
         alignment: AlignmentType.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
       textCell(bData?.remarks || '', {
-        width: colDxa[13],
+        width: colDxa[11],
         font: fontName,
         size: 14,
         spacing: { before: rowPad, after: rowPad }

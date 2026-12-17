@@ -244,10 +244,22 @@ export type TecStaff = Staff;
 
 export interface Bidder {
   id: string;
+  _id?: string;
   name: string;
   email: string;
+  emails?: string[];
+  additionalEmails?: string[];
   address: string;
   contact: string;
+  phone?: string;
+  phones?: string[];
+  additionalPhones?: string[];
+  fax?: string;
+  categories?: { code: string; name: string }[];
+  areas?: string[];
+  registrationNo?: string;
+  notes?: string;
+  source?: string;
 }
 export interface CategoryItem {
   id: string;

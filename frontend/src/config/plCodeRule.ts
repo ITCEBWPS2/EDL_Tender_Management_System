@@ -1,9 +1,16 @@
 /* Shared helper for conditional PL Code requirement (frontend) */
+import sharedPlCodeConstants from '../../../shared/plCodeConstants.json';
 
-export const PL_CODE_REGEX = /^[A-Z]\d{5}$/;
-export const PL_CODE_PLACEHOLDER = 'A02122';
-export const PL_CODE_HELP_TEXT = 'One letter followed by 5 digits, e.g. A02122';
-export const PL_CODE_HELP_TEXT_OPTIONAL = 'One letter followed by 5 digits (optional), e.g. A02122';
+export const PL_CODE_REGEX = new RegExp(sharedPlCodeConstants.pattern);
+export const PL_CODE_PLACEHOLDER = sharedPlCodeConstants.placeholder;
+export const PL_CODE_HELP_TEXT = sharedPlCodeConstants.helpText;
+export const PL_CODE_HELP_TEXT_OPTIONAL = sharedPlCodeConstants.helpTextOptional;
+export const PL_CODE_ERROR_MESSAGE = sharedPlCodeConstants.errorMessage;
+
+export function isValidPlCode(value: any): boolean {
+  const norm = normalizePlCode(value);
+  return norm !== '' && PL_CODE_REGEX.test(norm);
+}
 
 export function formatPlCodeDisplay(value: any): string {
   const norm = normalizePlCode(value);

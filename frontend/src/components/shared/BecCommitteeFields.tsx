@@ -298,13 +298,15 @@ export function BecCommitteeFields({
                   )}
                 </div>
                 <input
+                  id={`bec-${slotCfg.key}-name`}
                   type="text"
                   disabled={disabled}
                   value={nameVal}
                   onChange={e => onFieldChange(slotCfg.key, 'name', e.target.value)}
                   placeholder={slotCfg.key === 'member3' ? 'Leave empty if none' : 'Enter name'}
-                  className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none disabled:bg-slate-100 disabled:cursor-not-allowed"
-                  required={isRequired}
+                  className={`w-full px-2.5 py-1.5 bg-white border rounded-md text-xs focus:ring-2 focus:ring-[#8B0A2B] focus:outline-none disabled:bg-slate-100 disabled:cursor-not-allowed ${
+                    slotError && !nameVal.trim() ? 'border-red-400 bg-red-50/40' : 'border-slate-300'
+                  }`}
                 />
               </div>
 
