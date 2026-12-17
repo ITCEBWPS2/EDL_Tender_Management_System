@@ -77,31 +77,31 @@ function resolveCivilCellValue(bidder, item, totals) {
     const rowType = String(item.rowType || '');
     const desc = String(item.description || '').toLowerCase();
 
-    if (rowType === 'sub_total_1' || id === 'sub_total_1' || id === 'sub_total_01' || desc.startsWith('sub total 01')) {
+    if (rowType === 'sub_total_1' || id === 'sub_total_1' || id === 'sub_total_01' || id === 'c1_st1' || id === 'c2_st1' || desc.startsWith('sub total 01') || desc.startsWith('sub total . 01')) {
         return totals.subTotal01;
     }
-    if (rowType === 'discount' || id === 'discount' || desc.includes('discount')) {
+    if (rowType === 'discount' || id === 'discount' || id === 'c1_disc' || id === 'c2_disc' || desc.includes('discount')) {
         return totals.discountAmount;
     }
-    if (rowType === 'sub_total_2' || id === 'sub_total_2' || id === 'sub_total_02' || desc.startsWith('sub total 02')) {
+    if (rowType === 'sub_total_2' || id === 'sub_total_2' || id === 'sub_total_02' || id === 'c1_st2' || id === 'c2_st2' || desc.startsWith('sub total 02') || (desc.includes('sub total') && desc.endsWith('2'))) {
         return totals.subTotal02;
     }
-    if (rowType === 'provisional' || rowType === 'provisional_sum' || id === 'provisional_sum' || desc.includes('provisional sum')) {
+    if (rowType === 'provisional' || rowType === 'provisional_sum' || id === 'provisional_sum' || id === 'c1_prov' || id === 'c2_cont' || desc.includes('provisional sum') || desc.includes('contingencies')) {
         return totals.provisionalSum;
     }
-    if (rowType === 'sub_total_3' || id === 'sub_total_3' || id === 'sub_total_03' || desc.startsWith('sub total 03')) {
+    if (rowType === 'sub_total_3' || id === 'sub_total_3' || id === 'sub_total_03' || id === 'c1_st3' || id === 'c2_st3' || desc.startsWith('sub total 03') || (desc.includes('sub total') && desc.endsWith('3'))) {
         return totals.subTotal03;
     }
-    if (rowType === 'total_excl_vat' || id === 'total_excl_vat' || desc.includes('excluding value added tax')) {
+    if (rowType === 'total_excl_vat' || id === 'total_excl_vat' || id === 'c1_tot_ex' || desc.includes('excluding value added tax')) {
         return totals.totalInclNbtExclVat;
     }
-    if (rowType === 'vat' || id === 'vat' || desc.startsWith('add: value added tax')) {
+    if (rowType === 'vat' || id === 'vat' || id === 'c1_vat' || id === 'c2_vat' || desc.startsWith('add: value added tax') || desc.startsWith('add vat')) {
         return totals.vatAmount;
     }
-    if (rowType === 'total_incl_vat' || id === 'total_incl_vat' || desc.includes('including value added tax')) {
+    if (rowType === 'total_incl_vat' || id === 'total_incl_vat' || id === 'c1_tot_in' || id === 'c2_tot' || desc.includes('including value added tax') || desc.includes('total bid amount with vat')) {
         return totals.totalInclVat;
     }
-    if (rowType === 'in_words' || id === 'in_words' || desc.includes('in words')) {
+    if (rowType === 'in_words' || id === 'in_words' || id === 'c1_words' || desc.includes('in words')) {
         return totals.inWords;
     }
 

@@ -60,6 +60,8 @@ const fmtNum = (n: number): string => {
   return rounded.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
+const SINGLE_TOTAL_BILL_ID = 'single_total_01';
+
 export interface CivilBoqTotals {
   hasAnyAmount: boolean;
   subTotal01: string;
@@ -75,8 +77,8 @@ export interface CivilBoqTotals {
 
 export function calcCivilBoqTotals(
   bidder: any,
-  billItems: Array<{ id: string; rowType?: string; spansLeft?: boolean }>,
-  settings?: { vatPct?: number | string }
+  billItems: Array<{ id: string; rowType?: string; spansLeft?: boolean; description?: string }>,
+  settings?: { vatPct?: number | string; showProvisional?: boolean }
 ): CivilBoqTotals {
   if (!bidder || typeof bidder !== 'object') {
     return {
@@ -93,9 +95,8 @@ export function calcCivilBoqTotals(
     };
   }
 
-  const billOnly = (Array.isArray(billItems) ? billItems : []).filter(
-    (item) => item && item.rowType === 'bill' && !item.spansLeft
-  );
+  const itemsArr = Array.isArray(billItems) ? billItems : [];
+  const billOnly = itemsArr.filter(isCivilBillRow);
 
   let hasAny = false;
   let sumBills = 0;
@@ -127,7 +128,23 @@ export function calcCivilBoqTotals(
   const discPct = parseNum(bidder.civilDiscountPct) ?? 0;
   const discountAmount = Math.round(subTotal01 * (discPct / 100) * 100) / 100;
   const subTotal02 = Math.round((subTotal01 - discountAmount) * 100) / 100;
-  const provSum = parseNum(bidder.civilProvisionalSum) ?? 0;
+  const hasContingenciesRow = itemsArr.some(
+    (it) =>
+      it &&
+      (it.id === 'c2_cont' ||
+        it.id === 'add_contingencies_10' ||
+        /contingenc/i.test(String(it.description || '')))
+  );
+  const rawProv = bidder.civilProvisionalSum;
+  const hasExplicitProv = rawProv !== undefined && rawProv !== null && String(rawProv).trim() !== '';
+  const provSum =
+    settings?.showProvisional === false
+      ? 0
+      : hasExplicitProv
+      ? parseNum(rawProv) ?? 0
+      : hasContingenciesRow
+      ? Math.round(subTotal02 * 0.1 * 100) / 100
+      : 0;
   const subTotal03 = Math.round((subTotal02 + provSum) * 100) / 100;
   const totalInclNbtExclVat = subTotal03;
   const vatPct = parseNum(settings?.vatPct) ?? 18;
@@ -153,6 +170,7 @@ export function calcCivilBoqTotals(
 
 export function isCivilBillRow(item: any): boolean {
   if (!item || typeof item !== 'object') return false;
+  if (item.id === SINGLE_TOTAL_BILL_ID) return true;
   if (item.rowType === undefined) return true;
   return item.rowType === 'bill' && !item.spansLeft;
 }
