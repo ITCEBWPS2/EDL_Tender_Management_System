@@ -255,6 +255,7 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [validationToast, setValidationToast] = useState<string | null>(null);
   const [emailToast, setEmailToast] = useState<{ message: string; recordId: string } | null>(null);
   const [isDraftRecord, setIsDraftRecord] = useState<boolean>(false);
   const [isDirty, setIsDirty] = useState<boolean>(false);
@@ -1174,11 +1175,94 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     }
 
     setErrors(draftErrors);
-    return Object.keys(draftErrors).length === 0;
+    return draftErrors;
+  };
+
+  const buildValidationSummary = (errMap: Record<string, string>): string => {
+    const keys = Object.keys(errMap);
+    const hasSec1 = keys.some((k) =>
+      ['tenderType', 'tenderSeq', 'tenderYear', 'plCode', 'relevantTo', 'category', 'description'].includes(k)
+    );
+    const hasSec3 = keys.some((k) =>
+      [
+        'timeScheduleStep1',
+        'timeScheduleStep5',
+        'timeScheduleStep6',
+        'timeScheduleOrder',
+        'bidValidityPeriod',
+        'bidSecurityValidityPeriod'
+      ].includes(k)
+    );
+    const hasSec4 = keys.some((k) => ['chairman', 'member1', 'member2', 'member3'].includes(k));
+    const hasSec5 = keys.some((k) => k.startsWith('bidBonds['));
+
+    if (hasSec4 && !hasSec1 && !hasSec3 && !hasSec5) {
+      return 'Please complete Section 4: BEC Committee before submitting';
+    }
+
+    const sections: string[] = [];
+    if (hasSec1) sections.push('Section 1: Tender Information');
+    if (hasSec3) sections.push('Section 3: Time Schedule');
+    if (hasSec4) sections.push('Section 4: BEC Committee');
+    if (hasSec5) sections.push('Section 5: Bid Bond');
+
+    if (sections.length === 1) {
+      return `Please complete ${sections[0]} before submitting`;
+    }
+    if (sections.length > 1) {
+      return `Please complete required fields in ${sections.join(', ')} before submitting`;
+    }
+    return 'Please complete all required fields before submitting';
+  };
+
+  const focusFirstInvalidField = (errMap: Record<string, string>) => {
+    setTimeout(() => {
+      const selectors: Array<{ match: boolean; selector: string }> = [
+        { match: Boolean(errMap.tenderType || errMap.tenderSeq || errMap.tenderYear), selector: '#tender-seq-input' },
+        { match: Boolean(errMap.plCode), selector: 'input[placeholder*="A02122"], [data-pl-input]' },
+        { match: Boolean(errMap.relevantTo), selector: 'select[name="relevantTo"]' },
+        { match: Boolean(errMap.category), selector: 'select[name="category"]' },
+        { match: Boolean(errMap.description), selector: 'textarea[name="description"]' },
+        {
+          match: Boolean(
+            errMap.timeScheduleStep1 ||
+              errMap.timeScheduleStep5 ||
+              errMap.timeScheduleStep6 ||
+              errMap.timeScheduleOrder ||
+              errMap.bidValidityPeriod ||
+              errMap.bidSecurityValidityPeriod
+          ),
+          selector: '#section-important-dates'
+        },
+        { match: Boolean(errMap.chairman), selector: '#bec-chairman-name' },
+        { match: Boolean(errMap.member1), selector: '#bec-member1-name' },
+        { match: Boolean(errMap.member2), selector: '#bec-member2-name' },
+        { match: Boolean(errMap.member3), selector: '#bec-member3-name' },
+        {
+          match: Object.keys(errMap).some((k) => k.startsWith('bidBonds[')),
+          selector: '#section-bid-bond'
+        }
+      ];
+
+      for (const entry of selectors) {
+        if (!entry.match) continue;
+        const targetEl = document.querySelector(entry.selector) as HTMLElement | null;
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (typeof targetEl.focus === 'function' && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(targetEl.tagName)) {
+            targetEl.focus({ preventScroll: true });
+          } else {
+            const innerInput = targetEl.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled])') as HTMLElement | null;
+            innerInput?.focus?.({ preventScroll: true });
+          }
+          break;
+        }
+      }
+    }, 30);
   };
 
   // Form Validation (Full check for Submit)
-  const validateForm = () => {
+  const validateFormWithDetails = (): { valid: boolean; errors: Record<string, string> } => {
     const newErrors: Record<string, string> = {};
 
     // 1. Tender Number validation
@@ -1382,8 +1466,10 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
     }
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return { valid: Object.keys(newErrors).length === 0, errors: newErrors };
   };
+
+  const validateForm = () => validateFormWithDetails().valid;
 
   // Save Record Internal helper
   const saveRecordInternal = async (opts: { isDraft?: boolean; isAutoSave?: boolean; overrideOpeningSheetType?: string; explicitTenderNumber?: string; skipEditNavigation?: boolean } = {}): Promise<any> => {
@@ -1470,12 +1556,23 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
       tecMember1: member1.name || '',
       tecMember2: member2.name || '',
       tecMember3: member3.name || '',
-      bec: {
-        chairman: { ...chairman, unit: chairman.unit || '' },
-        member1: { ...member1, unit: member1.unit || '' },
-        member2: { ...member2, unit: member2.unit || '' },
-        member3: { ...member3, unit: member3.unit || '' }
-      },
+      bec: (() => {
+        const toBecSlotPayload = (slot: MemberSlot) => {
+          const hasAny =
+            Boolean(slot.staffId?.trim()) ||
+            Boolean(slot.name?.trim()) ||
+            Boolean(slot.designation?.trim()) ||
+            Boolean(slot.unit?.trim()) ||
+            Boolean(slot.email?.trim());
+          return hasAny ? { ...slot, unit: slot.unit || '' } : null;
+        };
+        return {
+          chairman: toBecSlotPayload(chairman),
+          member1: toBecSlotPayload(member1),
+          member2: toBecSlotPayload(member2),
+          member3: toBecSlotPayload(member3)
+        };
+      })(),
       bidBonds: bidBonds.map(({ branch: _omitBranch, ...rest }) => {
         const normType = rest.bondType || '';
         return {
@@ -1581,6 +1678,15 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
 
   const handleSaveDraft = async (e: React.FormEvent) => {
     e.preventDefault();
+    const draftErrors = validateDraft();
+    if (Object.keys(draftErrors).length > 0) {
+      const msg = Object.values(draftErrors)[0] || 'Please fix the invalid field format before saving draft.';
+      setValidationToast(msg);
+      setServerError(msg);
+      focusFirstInvalidField(draftErrors);
+      return;
+    }
+    setValidationToast(null);
     await saveRecordInternal({ isDraft: true });
   };
 
@@ -1965,7 +2071,14 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setServerError(data.message || 'Failed to submit tender to Clerk 2.');
+        if (data.errors && typeof data.errors === 'object') {
+          setErrors(prev => ({ ...prev, ...data.errors }));
+          focusFirstInvalidField(data.errors);
+        }
+        const errMsg = data.message || 'Failed to submit tender to Clerk 2.';
+        setValidationToast(errMsg);
+        setServerError(errMsg);
+        setIsSubmitModalOpen(false);
         return;
       }
 
@@ -2202,7 +2315,25 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
         </div>
       )}
 
-      <form onSubmit={handleSaveDraft} className={`space-y-4 ${isReadOnlyStage ? 'opacity-70 pointer-events-none select-none' : ''}`}>
+      {validationToast && (
+        <div
+          role="alert"
+          className="fixed top-5 right-5 z-50 max-w-md bg-red-50 border border-red-300 text-red-800 px-4 py-3 rounded-xl shadow-lg flex items-start gap-2.5 animate-in fade-in slide-in-from-top-2 duration-150"
+        >
+          <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+          <div className="text-xs font-semibold leading-relaxed flex-1">{validationToast}</div>
+          <button
+            type="button"
+            onClick={() => setValidationToast(null)}
+            className="text-red-500 hover:text-red-700 p-0.5 rounded"
+            aria-label="Dismiss validation error"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      <form noValidate onSubmit={handleSaveDraft} className={`space-y-4 ${isReadOnlyStage ? 'opacity-70 pointer-events-none select-none' : ''}`}>
         {/* SECTION 1: Tender Information */}
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 md:p-5 space-y-4">
           <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
@@ -2715,9 +2846,20 @@ export function Clerk1TenderFormPage({ embeddedInAdmin = false }: { embeddedInAd
             isDirty={isDirty}
             workflowSubmitLabel="Submit to Clerk 2"
             onWorkflowSubmit={() => {
-              if (validateForm() && tenderType) {
-                setIsSubmitModalOpen(true);
+              const result = validateFormWithDetails();
+              if (!result.valid || !tenderType) {
+                const errMap = !tenderType && !result.errors.tenderType
+                  ? { ...result.errors, tenderType: 'Please select T (Tender) or Q (Quotation)' }
+                  : result.errors;
+                setErrors(errMap);
+                const summary = buildValidationSummary(errMap);
+                setValidationToast(summary);
+                setServerError(summary);
+                focusFirstInvalidField(errMap);
+                return;
               }
+              setValidationToast(null);
+              setIsSubmitModalOpen(true);
             }}
             isWorkflowSubmitting={isSubmittingWorkflow}
           />

@@ -3,6 +3,8 @@ const Record = require('../models/Record');
 const AuditLog = require('../models/AuditLog');
 const { sendNotification } = require('../utils/notificationHelper');
 const { normalizeRole } = require('../config/roles');
+const { isPlCodeRequired, PL_CODE_REGEX, PL_CODE_ERROR_MESSAGE, normalizePlCode } = require('../utils/plCodeRule');
+const { normalizeTimeScheduleInput, normalizeIsoDate } = require('../config/timeScheduleConfig');
 
 /**
  * Stage mapping and ordering:
@@ -50,16 +52,151 @@ exports.submitStage = async (req, res, next) => {
         return res.status(403).json({ message: 'This record is not at your stage yet.' });
       }
 
-      // Validate Clerk 1 required fields
-      const errors = [];
-      if (!record.tender_number || !record.tender_number.trim()) errors.push('Tender Number');
-      if (!record.category || !record.category.trim()) errors.push('Category');
-      if (!record.relevant_to || !record.relevant_to.trim()) errors.push('Relevant to (Unit)');
-      if (!record.description || !record.description.trim()) errors.push('Description');
+      // Validate Clerk 1 required fields across Sections 1, 3 and 4 before advancing to Clerk 2
+      const fieldErrors = {};
+      const section1Missing = [];
+      const section3Missing = [];
+      const section4Missing = [];
 
-      if (errors.length > 0) {
+      // Section 1: Tender Information
+      const trimmedTenderNo = String(record.tender_number || '').trim();
+      if (!trimmedTenderNo || trimmedTenderNo.startsWith('DRAFT-')) {
+        fieldErrors.tenderSeq = 'Tender Number is required';
+        section1Missing.push('Tender Number');
+      }
+      if (!record.relevant_to || !String(record.relevant_to).trim()) {
+        fieldErrors.relevantTo = 'Relevant to (Unit) is required';
+        section1Missing.push('Relevant to (Unit)');
+      }
+      if (!record.category || !String(record.category).trim()) {
+        fieldErrors.category = 'Category is required';
+        section1Missing.push('Category');
+      }
+      if (!record.description || !String(record.description).trim()) {
+        fieldErrors.description = 'Description is required';
+        section1Missing.push('Description');
+      }
+
+      if (isPlCodeRequired(record.category)) {
+        const items = Array.isArray(record.items) ? record.items : [];
+        if (items.length > 0) {
+          const invalidItem = items.find((it) => !PL_CODE_REGEX.test(normalizePlCode(it?.pl_code)));
+          if (invalidItem) {
+            fieldErrors.plCode = PL_CODE_ERROR_MESSAGE;
+            section1Missing.push('PL Code');
+          }
+        } else if (!PL_CODE_REGEX.test(normalizePlCode(record.pl_code))) {
+          fieldErrors.plCode = `PL Code is required for ${String(record.category).trim()} tenders`;
+          section1Missing.push('PL Code');
+        }
+      }
+
+      // Section 3: Time Schedule (Activities 1, 5, 6 and Validity Periods)
+      const normSched = normalizeTimeScheduleInput(record.time_schedule || {});
+      const schedById = new Map((normSched.activities || []).map((a) => [a.id, a]));
+      const s1 = schedById.get(1)?.date || null;
+      const s5 = schedById.get(5)?.date || null;
+      const s6 = schedById.get(6)?.date || null;
+      const bvFrom = normalizeIsoDate(normSched.bidValidity?.from ?? record.bid_validity_from);
+      const bvTo = normalizeIsoDate(normSched.bidValidity?.to ?? record.bid_validity_to);
+      const bsvFrom = normalizeIsoDate(normSched.bidSecurityValidity?.from ?? record.bid_security_validity_from);
+      const bsvTo = normalizeIsoDate(normSched.bidSecurityValidity?.to ?? record.bid_security_validity_to);
+
+      if (!s1) {
+        fieldErrors.timeScheduleStep1 = 'Initiation of Bid date (Activity 1) is required';
+        section3Missing.push('Initiation of Bid');
+      }
+      if (!s5) {
+        fieldErrors.timeScheduleStep5 = 'Publishing of Bid date (Activity 5) is required';
+        section3Missing.push('Publishing of Bid');
+      }
+      if (!s6) {
+        fieldErrors.timeScheduleStep6 = 'Closing of Bid date (Activity 6) is required';
+        section3Missing.push('Closing of Bid');
+      }
+      if (!bvFrom || !bvTo) {
+        fieldErrors.bidValidityPeriod = 'Bid Validity Period (From and To) is required';
+        section3Missing.push('Bid Validity Period');
+      } else if (bvTo <= bvFrom) {
+        fieldErrors.bidValidityPeriod = 'Bid Validity Period "To" date must be after "From" date.';
+        section3Missing.push('Bid Validity Period');
+      }
+      if (!bsvFrom || !bsvTo) {
+        fieldErrors.bidSecurityValidityPeriod = 'Bid Security Validity Period (From and To) is required';
+        section3Missing.push('Bid Security Validity Period');
+      } else if (bsvTo <= bsvFrom) {
+        fieldErrors.bidSecurityValidityPeriod = 'Bid Security Validity Period "To" date must be after "From" date.';
+        section3Missing.push('Bid Security Validity Period');
+      }
+      if (s1 && s5 && s5 < s1) {
+        fieldErrors.timeScheduleOrder = 'Publishing of Bid date cannot be earlier than Initiation of Bid date.';
+        section3Missing.push('Time Schedule order');
+      } else if (s5 && s6 && s6 <= s5) {
+        fieldErrors.timeScheduleOrder = 'Closing of Bid date must be after Publishing of Bid date.';
+        section3Missing.push('Time Schedule order');
+      }
+
+      // Section 4: BEC Committee (Chairman, Member 1, Member 2 required; Member 3 optional)
+      const chName = String(record.bec?.chairman?.name || record.tec_chairman || '').trim();
+      const m1Name = String(record.bec?.member1?.name || record.tec_member1 || '').trim();
+      const m2Name = String(record.bec?.member2?.name || record.tec_member2 || '').trim();
+      const m3Name = String(record.bec?.member3?.name || record.tec_member3 || '').trim();
+
+      if (!chName) {
+        fieldErrors.chairman = 'Chairman is required';
+        section4Missing.push('Chairman');
+      }
+      if (!m1Name) {
+        fieldErrors.member1 = 'Member 1 is required';
+        section4Missing.push('Member 1');
+      }
+      if (!m2Name) {
+        fieldErrors.member2 = 'Member 2 is required';
+        section4Missing.push('Member 2');
+      }
+
+      const memberEntries = [
+        { key: 'chairman', role: 'Chairman', name: chName, staffId: String(record.bec?.chairman?.staffId || '').trim() },
+        { key: 'member1', role: 'Member 1', name: m1Name, staffId: String(record.bec?.member1?.staffId || '').trim() },
+        { key: 'member2', role: 'Member 2', name: m2Name, staffId: String(record.bec?.member2?.staffId || '').trim() },
+        ...(m3Name ? [{ key: 'member3', role: 'Member 3', name: m3Name, staffId: String(record.bec?.member3?.staffId || '').trim() }] : [])
+      ];
+      const seenStaffIds = new Set();
+      const seenMemberNames = new Set();
+      for (const entry of memberEntries) {
+        const lowerName = entry.name.toLowerCase();
+        if (entry.staffId && seenStaffIds.has(entry.staffId)) {
+          fieldErrors[entry.key] = `${entry.role} cannot be the same person as another committee member`;
+          if (!section4Missing.includes(entry.role)) section4Missing.push(entry.role);
+        } else if (lowerName && seenMemberNames.has(lowerName)) {
+          fieldErrors[entry.key] = `${entry.role} cannot be the same person as another committee member`;
+          if (!section4Missing.includes(entry.role)) section4Missing.push(entry.role);
+        }
+        if (entry.staffId) seenStaffIds.add(entry.staffId);
+        if (lowerName) seenMemberNames.add(lowerName);
+      }
+
+      if (Object.keys(fieldErrors).length > 0) {
+        const missingSections = [];
+        if (section1Missing.length > 0) {
+          missingSections.push(`Section 1: Tender Information (${section1Missing.join(', ')})`);
+        }
+        if (section3Missing.length > 0) {
+          missingSections.push(`Section 3: Time Schedule (${section3Missing.join(', ')})`);
+        }
+        if (section4Missing.length > 0) {
+          missingSections.push(`Section 4: BEC Committee (${section4Missing.join(', ')})`);
+        }
+
+        const summaryMessage =
+          section4Missing.length > 0 && section1Missing.length === 0 && section3Missing.length === 0
+            ? `Please complete Section 4: BEC Committee before submitting (missing: ${section4Missing.join(', ')}).`
+            : `Cannot submit to Clerk 2. Please complete ${missingSections.join('; ')}.`;
+
         return res.status(400).json({
-          message: `Cannot submit to Clerk 2. Required fields missing: ${errors.join(', ')}`
+          message: summaryMessage,
+          errors: fieldErrors,
+          missingSections
         });
       }
 
@@ -145,6 +282,9 @@ exports.submitStage = async (req, res, next) => {
 
     // Update workflow stage
     record.workflow_stage = nextStage;
+    if (nextStage !== 'clerk1_pending') {
+      record.is_draft = false;
+    }
     if (!record.workflow_history) record.workflow_history = [];
 
     const actionType = nextStage === 'completed' ? 'completed' : 'submitted';

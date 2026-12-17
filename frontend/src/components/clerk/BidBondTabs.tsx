@@ -160,7 +160,7 @@ export function BidBondTabs({
   const totalCount = bidBonds.length;
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8 space-y-6">
+    <div id="section-bid-bond" className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8 space-y-6">
       {/* Header */}
       <div className="border-b border-slate-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
