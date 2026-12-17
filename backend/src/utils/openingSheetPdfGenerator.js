@@ -1352,33 +1352,29 @@ function renderVehicleHiringPdf(doc, data, metrics) {
   });
   curY += 18;
 
-  // 3. Bidders Table (15 columns, 2-level header with merged groups)
-  // 17-Column Table (Branch and NO OF PAGES removed)
+  // 3. Bidders Table (14 columns, 2-level header with merged groups, Branch removed)
   const colWidths = [
-    26,   // 0. OFFER NO
-    92,   // 1. NAME & ADDRESS OF THE BIDDER
-    44,   // 2. DUPLICATE RECEIVED
-    84,   // 3. Description
-    39,   // 4. Price Per 12 hr (with commission)(b)
-    39,   // 5. Price Per 12 hr (c)
-    34,   // 6. EPF (Paid to employee)(d)
-    34,   // 7. ETF (Paid to employee)(e)
-    34,   // 8. EPF (Paid from shift)(f)
-    39,   // 9. Price Per 12 hr (Including EPF)(c-f)
-    43,   // 10. Commission for 12 hrs
-    39,   // 11. Total Cost excluding VAT
-    36,   // 12. VAT Component
-    42,   // 13. Bank / PIV
-    40,   // 14. Bond No:
-    46,   // 15. Bid Bond Expired On
-    contentWidth - (26 + 92 + 44 + 84 + 39 + 39 + 34 + 34 + 34 + 39 + 43 + 39 + 36 + 42 + 40 + 46) // 16. Remaks
+    32,   // 0. OFFER NO
+    118,  // 1. NAME & ADDRESS OF THE BIDDER
+    48,   // 2. DUPLICATE RECEIVED
+    48,   // 3. CAPITAL COST (CC)
+    48,   // 4. RUNNING COST (RC)
+    48,   // 5. FUEL ECONOMY (e)
+    56,   // 6. BID PRICES PER.(2000KM)
+    48,   // 7. VEHICLE NO
+    48,   // 8. YEAR OF REGISTRA.
+    48,   // 9. VEHICLE TYPE
+    60,   // 10. BANK / PIV
+    46,   // 11. BOND NO:
+    58,   // 12. BID BOND EXPIERD ON
+    contentWidth - (32 + 118 + 48 + 48 + 48 + 48 + 56 + 48 + 48 + 48 + 60 + 46 + 58) // 13. NO OF PAGES
   ];
 
   const headerR1H = 15;
   const headerR2H = 22;
   const totalHeaderH = headerR1H + headerR2H;
 
-  const totalRows = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
+  const totalRows = Math.max(4, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
   let rowHeight = 62;
   if (totalRows === 4) rowHeight = 48;
   else if (totalRows === 5) rowHeight = 38;
@@ -1428,7 +1424,7 @@ function renderVehicleHiringPdf(doc, data, metrics) {
     x += grp1W;
 
     // Group 2: VALUE OF THE BID SECURITY
-    const grp2W = colWidths[10] + colWidths[11] + colWidths[12] + colWidths[13];
+    const grp2W = colWidths[10] + colWidths[11] + colWidths[12];
     doc.rect(x, y, grp2W, headerR1H).stroke();
     doc.fontSize(7.5).font(fontBold);
     doc.text(`VALUE OF THE BID SECURITY ${bidSecurityAmt}`, x, y + 3.5, { width: grp2W, align: 'center' });
@@ -1436,9 +1432,8 @@ function renderVehicleHiringPdf(doc, data, metrics) {
     subX = x;
     const grp2Subs = [
       { col: 10, text: 'BANK /\nPIV' },
-      { col: 11, text: 'Branch' },
-      { col: 12, text: 'BOND\nNO:' },
-      { col: 13, text: 'BID BOND\nEXPIERD ON' }
+      { col: 11, text: 'BOND\nNO:' },
+      { col: 12, text: 'BID BOND\nEXPIERD ON' }
     ];
     grp2Subs.forEach(s => {
       const w = colWidths[s.col];
@@ -1449,14 +1444,14 @@ function renderVehicleHiringPdf(doc, data, metrics) {
     });
     x += grp2W;
 
-    drawSpanningHeader(14, 'NO OF\nPAGES');
+    drawSpanningHeader(13, 'NO OF\nPAGES');
   }
 
   function drawVehicleRow(y, rowIndex, rowData) {
     doc.lineWidth(1).strokeColor('#000000');
     let x = labelX;
 
-    for (let c = 0; c < 15; c++) {
+    for (let c = 0; c < 14; c++) {
       const w = colWidths[c];
       doc.rect(x, y, w, rowHeight).stroke();
 
@@ -1469,13 +1464,11 @@ function renderVehicleHiringPdf(doc, data, metrics) {
         } else if (typeof rowData === 'object') {
           if (c === 10) {
             cellVal = resolveBidderBankPivDisplay(rowData, false);
-          } else if (c === 11) {
-            cellVal = isBidderPiv(rowData) ? '' : (rowData.bidSecurity?.branch || rowData.branch || '');
           } else {
             const keys = [
               'offerNo', 'bidderNameAddress', 'duplicateReceived', 'capitalCost',
               'runningCost', 'fuelEconomy', 'bidPrices2000km', 'vehicleNo',
-              'yearOfRegistra', 'vehicleType', 'bankPiv', 'branch', 'bondNo',
+              'yearOfRegistra', 'vehicleType', 'bankPiv', 'bondNo',
               'bidBondExpierdOn', 'noOfPages'
             ];
             cellVal = rowData[keys[c]] || '';
@@ -3995,7 +3988,7 @@ function renderPolesSupplyPdf(doc, data, metrics) {
   curY += totalHeaderH;
 
   // Body rows (one row per bidder, default 4, tall row ~48-52pt for hand writing)
-  const totalRows = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
+  const totalRows = Math.max(4, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
 
   let rowHeight = 52;

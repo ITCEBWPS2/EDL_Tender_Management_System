@@ -38,10 +38,10 @@ function buildVehicleHiringDocx(data) {
   paragraphs.push(buildTopBlock(data, { boldValues: true }));
   paragraphs.push(new Paragraph({ spacing: { before: 100, after: 80 } }));
 
-  // 15-Column Bidders Table
+  // 14-Column Bidders Table (Branch removed)
   const colDxa = [
     640,  // 0. OFFER NO
-    2038, // 1. NAME & ADDRESS OF THE BIDDER
+    2438, // 1. NAME & ADDRESS OF THE BIDDER
     1000, // 2. DUPLICATE RECEIVED
     960,  // 3. CAPITAL COST (CC)
     960,  // 4. RUNNING COST (RC)
@@ -50,11 +50,10 @@ function buildVehicleHiringDocx(data) {
     940,  // 7. VEHICLE NO
     940,  // 8. YEAR OF REGISTRA.
     940,  // 9. VEHICLE TYPE
-    800,  // 10. BANK / PIV
-    800,  // 11. Branch
-    840,  // 12. BOND NO:
-    1120, // 13. BID BOND EXPIERD ON
-    880   // 14. NO OF PAGES
+    1200, // 10. BANK / PIV
+    840,  // 11. BOND NO:
+    1120, // 12. BID BOND EXPIERD ON
+    880   // 13. NO OF PAGES
   ]; // Sum = 15138
 
   const bidSecurityAmt = data.bidSecurityAmount || '5,000/-';
@@ -89,15 +88,15 @@ function buildVehicleHiringDocx(data) {
       spacing: { before: 60, after: 60 }
     }),
     textCell(`VALUE OF THE BID SECURITY ${bidSecurityAmt}`, {
-      width: colDxa[10] + colDxa[11] + colDxa[12] + colDxa[13],
-      columnSpan: 4,
+      width: colDxa[10] + colDxa[11] + colDxa[12],
+      columnSpan: 3,
       bold: true,
       font: fontName,
       size: 15,
       alignment: AlignmentType.CENTER,
       spacing: { before: 40, after: 40 }
     }),
-    makeSpannedHeader(14, 'NO OF\nPAGES')
+    makeSpannedHeader(13, 'NO OF\nPAGES')
   ];
 
   const headerRow2 = [
@@ -105,9 +104,8 @@ function buildVehicleHiringDocx(data) {
     textCell('YEAR OF\nREGISTRA.', { width: colDxa[8], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER }),
     textCell('VEHICLE\nTYPE', { width: colDxa[9], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER }),
     textCell('BANK /\nPIV', { width: colDxa[10], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER }),
-    textCell('Branch', { width: colDxa[11], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER }),
-    textCell('BOND\nNO:', { width: colDxa[12], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER }),
-    textCell('BID BOND\nEXPIERD ON', { width: colDxa[13], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER })
+    textCell('BOND\nNO:', { width: colDxa[11], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER }),
+    textCell('BID BOND\nEXPIERD ON', { width: colDxa[12], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER })
   ];
 
   const tableRows = [
@@ -115,8 +113,8 @@ function buildVehicleHiringDocx(data) {
     new TableRow({ tableHeader: true, children: headerRow2 })
   ];
 
-  const totalRows = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  const totalRows = Math.max(4, Math.min(12, bidders.length > 0 ? bidders.length : (parseInt(data.rowCount, 10) || 4)));
 
   for (let r = 0; r < totalRows; r++) {
     const bData = bidders[r] || null;
@@ -132,10 +130,9 @@ function buildVehicleHiringDocx(data) {
       textCell(bData?.yearOfRegistration || '', { width: colDxa[8], font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
       textCell(bData?.vehicleType || '', { width: colDxa[9], font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
       textCell(resolveBidderBankPivDisplay(bData, false), { width: colDxa[10], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
-      textCell(isBidderPiv(bData) ? '' : (bData?.bidSecurity?.branch || bData?.branch || ''), { width: colDxa[11], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
-      textCell(bData?.bondNo || '', { width: colDxa[12], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
-      textCell(bData?.bidBondExpiredDate || bData?.bidBondExpieredOn || '', { width: colDxa[13], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
-      textCell(bData?.noOfPages !== undefined ? String(bData.noOfPages) : '', { width: colDxa[14], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } })
+      textCell(bData?.bondNo || '', { width: colDxa[11], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
+      textCell(bData?.bidBondExpiredDate || bData?.bidBondExpieredOn || '', { width: colDxa[12], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
+      textCell(bData?.noOfPages !== undefined ? String(bData.noOfPages) : '', { width: colDxa[13], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } })
     ];
     tableRows.push(new TableRow({ children: rowCells }));
   }
