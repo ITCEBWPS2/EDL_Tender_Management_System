@@ -1,3 +1,4 @@
+const { VerticalAlign } = require('docx');
 const {
   PRINTABLE_WIDTH_DXA,
   thinBorder,
@@ -118,21 +119,29 @@ function buildVehicleHiringDocx(data) {
 
   for (let r = 0; r < totalRows; r++) {
     const bData = bidders[r] || null;
+    const cellOpts = (colIdx, align = AlignmentType.CENTER) => ({
+      width: colDxa[colIdx],
+      alignment: align,
+      verticalAlign: VerticalAlign.CENTER,
+      font: fontName,
+      size: 16,
+      spacing: { before: 180, after: 180 }
+    });
     const rowCells = [
-      textCell(bData ? `${r + 1}` : '', { width: colDxa[0], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
-      textCell(bData?.nameAndAddress || bData?.name || '', { width: colDxa[1], font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
-      textCell(bData?.duplicateReceived || '', { width: colDxa[2], font: fontName, size: 16 }),
-      textCell('', { width: colDxa[3] }),
-      textCell('', { width: colDxa[4] }),
-      textCell('', { width: colDxa[5] }),
-      textCell('', { width: colDxa[6] }),
-      textCell(bData?.vehicleNo || '', { width: colDxa[7], font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
-      textCell(bData?.yearOfRegistration || '', { width: colDxa[8], font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
-      textCell(bData?.vehicleType || '', { width: colDxa[9], font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
-      textCell(resolveBidderBankPivDisplay(bData, false), { width: colDxa[10], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
-      textCell(bData?.bondNo || '', { width: colDxa[11], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
-      textCell(bData?.bidBondExpiredDate || bData?.bidBondExpieredOn || '', { width: colDxa[12], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } }),
-      textCell(bData?.noOfPages !== undefined ? String(bData.noOfPages) : '', { width: colDxa[13], alignment: AlignmentType.CENTER, font: fontName, size: 16, spacing: { before: 200, after: 200 } })
+      textCell(bData ? (bData.offerNo || `${r + 1}`) : '', cellOpts(0)),
+      textCell(bData?.nameAndAddress || bData?.bidderNameAddress || bData?.name || '', cellOpts(1, AlignmentType.LEFT)),
+      textCell(bData?.duplicateReceived || '', cellOpts(2)),
+      textCell(bData?.capitalCost !== undefined && bData?.capitalCost !== '' ? String(bData.capitalCost) : '', cellOpts(3)),
+      textCell(bData?.runningCost !== undefined && bData?.runningCost !== '' ? String(bData.runningCost) : '', cellOpts(4)),
+      textCell(bData?.fuelEconomy !== undefined && bData?.fuelEconomy !== '' ? String(bData.fuelEconomy) : '', cellOpts(5)),
+      textCell(bData?.bidPrices2000km !== undefined && bData?.bidPrices2000km !== '' ? String(bData.bidPrices2000km) : '', cellOpts(6)),
+      textCell(bData?.vehicleNo || '', cellOpts(7)),
+      textCell(bData?.yearOfRegistra || bData?.yearOfRegistration || '', cellOpts(8)),
+      textCell(bData?.vehicleType || '', cellOpts(9)),
+      textCell(resolveBidderBankPivDisplay(bData, false), cellOpts(10)),
+      textCell(bData?.bondNo || '', cellOpts(11)),
+      textCell(bData?.bidBondExpiredDate || bData?.bidBondExpierdOn || '', cellOpts(12)),
+      textCell(bData?.noOfPages !== undefined ? String(bData.noOfPages) : '', cellOpts(13))
     ];
     tableRows.push(new TableRow({ children: rowCells }));
   }
