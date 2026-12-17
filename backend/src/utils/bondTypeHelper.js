@@ -127,7 +127,10 @@ function formatBondTypeDisplay(rawBondType, rawBank) {
   if (bondType === 'piv') {
     return BOND_TYPE_LABELS.piv;
   }
-  if (bondType === 'bank' || bondType === 'cheque') {
+  if (bondType === 'bank') {
+    return bank || BOND_TYPE_LABELS.bank;
+  }
+  if (bondType === 'cheque') {
     const label = BOND_TYPE_LABELS[bondType];
     if (!bank) return label;
     return `${label} - ${bank}`;

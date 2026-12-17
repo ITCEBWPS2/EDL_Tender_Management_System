@@ -3178,7 +3178,7 @@ function OpeningSheetEditorInner({
                   </tr>
                 </thead>
                 <tbody>
-                  {Array.from({ length: displayCount }).map((_, rIdx) => {
+                  {Array.from({ length: Math.max(4, displayCount) }).map((_, rIdx) => {
                     const bidder = pageBidders[rIdx];
                     const bidderName = bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || '';
                     const dupStr = bidder?.duplicate || bidder?.duplicateReceived || '';
@@ -4011,6 +4011,7 @@ function OpeningSheetEditorInner({
                   const totalVat = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalVat')) : '';
                   const totalIncl = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalPriceWithVat')) : '';
                   const remarks = bidder ? getBidderFieldValue(bidder, 'remarks') : '';
+                  const hasBidder = Boolean(bidder && bidderHasData(bidder));
 
                   return (
                     <tr key={rIdx} className="group relative" style={{ height: 'var(--sheet-row-h, 74px)' }}>
@@ -4033,10 +4034,10 @@ function OpeningSheetEditorInner({
                         {bidder && renderRowHoverActions(globalIdx)}
                       </td>
                       <td className="it-align-left" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px 5px', fontSize: '8pt', textAlign: 'left' }}>
-                        {itemDesc}
+                        {hasBidder ? itemDesc : ''}
                       </td>
                       <td style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px 2px', fontSize: '8pt', textAlign: 'center' }}>
-                        {itemQty}
+                        {hasBidder ? itemQty : ''}
                       </td>
                       <td style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt' }}>
                         {makeModel}
@@ -5356,7 +5357,7 @@ function OpeningSheetEditorInner({
                     <th rowSpan={2} style={{ width: '6.0%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">FUEL<br />ECONOMY<br />( e )</th>
                     <th rowSpan={2} style={{ width: '7.0%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BID PRICES<br />PER.(2000KM)</th>
                     <th colSpan={3} style={{ width: '19.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase bg-slate-50/50">DETAILS OF THE VEHICLE</th>
-                    <th colSpan={4} style={{ width: '26.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase bg-slate-50/50">VALUE OF THE BID SECURITY {formatAmount(formData.bidSecurityAmount || '5,000/-')}</th>
+                    <th colSpan={3} style={{ width: '26.5%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase bg-slate-50/50">VALUE OF THE BID SECURITY {formatAmount(formData.bidSecurityAmount || '5,000/-')}</th>
                     <th rowSpan={2} style={{ width: '5.3%', border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">NO OF<br />PAGES</th>
                   </tr>
                   <tr style={{ height: '24px' }}>
@@ -5364,13 +5365,12 @@ function OpeningSheetEditorInner({
                     <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">YEAR OF<br />REGISTRA.</th>
                     <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">VEHICLE<br />TYPE</th>
                     <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BANK /<br />PIV</th>
-                    <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">Branch</th>
                     <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BOND<br />NO:</th>
                     <th style={{ border: '1px solid #000' }} className="p-1 text-center font-bold uppercase">BID BOND<br />EXPIERD ON</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {Array.from({ length: displayCount }).map((_, rIdx) => {
+                  {Array.from({ length: Math.max(4, displayCount) }).map((_, rIdx) => {
                     const bidder = pageBidders[rIdx];
                     const serialNum = (pageIdx * 4) + rIdx + 1;
                     const globalRowIdx = (pageIdx * 4) + rIdx;
@@ -5392,7 +5392,6 @@ function OpeningSheetEditorInner({
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'yearOfRegistra') : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'vehicleType') : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpierdOn'), formData.sheetType) : ''}</td>
                         <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'noOfPages') : ''}</td>
