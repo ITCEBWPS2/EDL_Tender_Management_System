@@ -99,7 +99,109 @@ import {
   paginateCanteenItems
 } from '../../config/canteenItemsData';
 import { CanteenPriceEntryGrid } from './CanteenPriceEntryGrid';
+
+
 import { CanteenApplicantCombobox } from './CanteenApplicantCombobox';
+
+// ==========================================
+// Civil BOQ single-total mode helpers
+// ==========================================
+
+const DEFAULT_CIVIL_SINGLE_TOTAL_LABEL =
+    'Total Amount for proposed crack sealing work at division 3 building, Ethulkotte (Sub Total . 01)';
+const SINGLE_TOTAL_BILL_ID = 'single_total_01';
+
+const desc = (i: CivilBillItem) => String(i.description || '');
+
+const isSubTotal2 = (i: CivilBillItem) => /sub\s*total\s*\.?\s*0?2\b/i.test(desc(i));
+const isSubTotal3 = (i: CivilBillItem) => /sub\s*total\s*\.?\s*0?3\b/i.test(desc(i));
+const isDiscountRow = (i: CivilBillItem) => /discount/i.test(desc(i));
+const isContingenciesRow = (i: CivilBillItem) => /contingenc/i.test(desc(i));
+// "Add: VAT 18%" only. It must not match "Total Bid Amount ... (VAT)"
+const isVatAddRow = (i: CivilBillItem) => /^\s*add\b.*(\bvat\b|value\s*added)/i.test(desc(i));
+
+// Anything that is NOT one of the real bills (Preliminaries / Demolition / Construction)
+const isSummaryLikeRow = (i: CivilBillItem) =>
+    /discount|contingenc|\bvat\b|value\s*added|provisional|sub\s*total|total|in\s*words/i.test(desc(i));
+
+const isReplaceableBillRow = (i: CivilBillItem) =>
+    i.rowType === 'bill' && i.id !== SINGLE_TOTAL_BILL_ID && !isSummaryLikeRow(i);
+
+// Hide a separate "Sub Total 01" row so it isn't duplicated
+const isDuplicateSubTotal1Row = (i: CivilBillItem) =>
+    i.id !== SINGLE_TOTAL_BILL_ID && /sub\s*total\s*\.?\s*0?1\b/i.test(desc(i));
+
+const buildSingleTotalItems = (label: string): CivilBillItem[] => [
+  { id: SINGLE_TOTAL_BILL_ID, rowType: 'bill', billNo: '', description: label, bold: true, spansLeft: true },
+  { id: 'c2_disc', rowType: 'bill', billNo: '', description: 'Less: Discount if any', bold: true, spansLeft: true },
+  { id: 'c2_st2', rowType: 'subtotal', billNo: '', description: 'Sub Total ...................2', bold: true, spansLeft: true },
+  { id: 'c2_cont', rowType: 'bill', billNo: '', description: 'Add 10% contingencies', bold: true, spansLeft: true },
+  { id: 'c2_st3', rowType: 'subtotal', billNo: '', description: 'Sub Total ...................3', bold: true, spansLeft: true },
+  { id: 'c2_vat', rowType: 'bill', billNo: '', description: 'Add VAT 18%', bold: true, spansLeft: true },
+  { id: 'c2_tot', rowType: 'summary', billNo: '', description: 'Total Bid Amount with VAT', bold: true, spansLeft: true },
+];
+
+const stripSingleRows = (items: CivilBillItem[]): CivilBillItem[] =>
+    items.filter((i) => i.id !== SINGLE_TOTAL_BILL_ID);
+
+const getCivilDefaultItems = (sheetType: string): CivilBillItem[] =>
+    sheetType === 'civil_boq_numbered' ? CIVIL_NUMBERED_DEFAULT_ITEMS : CIVIL_NAMED_DEFAULT_ITEMS;
+
+// Guarantees: Less: Discount (before ST2), Add: 10% Contingencies (between ST2 and ST3),
+// Add: VAT 18% (after ST3)
+const ensureCivilSummaryRows = (items: CivilBillItem[], defaults: CivilBillItem[]): CivilBillItem[] => {
+  const rows = items.map((i) => ({ ...i }));
+  const st2 = rows.find(isSubTotal2) || defaults.find(isSubTotal2);
+  const rowType: CivilBillItem['rowType'] = st2?.rowType ?? 'bill';
+
+  const make = (m: (i: CivilBillItem) => boolean, id: string, text: string): CivilBillItem => {
+    const tpl = defaults.find(m);
+    return tpl
+        ? { ...tpl, spansLeft: true }
+        : { id, rowType, billNo: '', description: text, spansLeft: true };
+  };
+
+  if (!rows.some(isDiscountRow)) {
+    const idx = rows.findIndex(isSubTotal2);
+    rows.splice(idx >= 0 ? idx : rows.length, 0,
+        make(isDiscountRow, 'less_discount', 'Less: Discount if any'));
+  }
+  if (!rows.some(isContingenciesRow)) {
+    const st3 = rows.findIndex(isSubTotal3);
+    const s2 = rows.findIndex(isSubTotal2);
+    const at = st3 >= 0 ? st3 : s2 >= 0 ? s2 + 1 : rows.length;
+    rows.splice(at, 0, make(isContingenciesRow, 'add_contingencies_10', 'Add: 10% Contingencies'));
+  }
+  if (!rows.some(isVatAddRow)) {
+    const st3 = rows.findIndex(isSubTotal3);
+    const incl = rows.findIndex((i) => /including\s*vat/i.test(desc(i)));
+    const at = st3 >= 0 ? st3 + 1 : incl >= 0 ? incl : rows.length;
+    rows.splice(at, 0, make(isVatAddRow, 'add_vat_18', 'Add: VAT 18%'));
+  }
+  return rows;
+};
+
+const getActiveCivilBillItems = (data: OpeningSheetData): CivilBillItem[] => {
+  const defaults = getCivilDefaultItems(data.sheetType);
+  const baseItems = stripSingleRows(
+      Array.isArray(data.civilBillItems) && data.civilBillItems.length > 0
+          ? data.civilBillItems
+          : defaults
+  );
+
+  if (data.civilStructureMode !== 'single_total') return baseItems;
+
+  const label = data.civilSingleTotalLabel || DEFAULT_CIVIL_SINGLE_TOTAL_LABEL;
+  return buildSingleTotalItems(label);
+};
+
+// Existing interfaces continue below
+interface CommitteeMember {
+  name: string;
+  designation: string;
+  order: number;
+}
+
 
 interface CommitteeMember {
   name: string;
@@ -193,6 +295,13 @@ interface OpeningSheetData {
   civilShowDiscount?: boolean;
   civilShowProvisional?: boolean;
   civilShowVat?: boolean;
+
+  // Civil BOQ display mode
+  civilStructureMode?: 'multi_bill' | 'single_total';
+  civilSingleTotalLabel?: string;
+  civilSavedMultiBillItems?: CivilBillItem[];
+
+  overriddenFields?: string[];
   overriddenFields?: string[];
   lastSyncedValues?: {
     tenderNumber?: string;
@@ -561,6 +670,7 @@ function OpeningSheetEditorInner({
             : {})
         };
       });
+
       data.rowCount = data.bidders.length;
 
       const originalSavedSheetType = normalizeRegistryKey(data.sheetType || '');
@@ -568,11 +678,13 @@ function OpeningSheetEditorInner({
 
       if (effectiveSheetType === 'bolts_nuts') {
         data.sheetType = 'bolts_nuts';
+
         const isSwitchingFromOtherSavedTemplate =
             !data.isSaved || originalSavedSheetType !== 'bolts_nuts';
 
         while (data.bidders.length < 3) {
           const uniqueId = `b_${Date.now()}_${data.bidders.length}_${Math.random().toString(36).substring(2, 6)}`;
+
           data.bidders.push({
             id: uniqueId,
             bidderId: uniqueId,
@@ -582,6 +694,7 @@ function OpeningSheetEditorInner({
             values: {}
           });
         }
+
         data.rowCount = data.bidders.length;
 
         // Always start with the 4 default items (Washer + 3 Bolts & Nuts)
@@ -592,6 +705,7 @@ function OpeningSheetEditorInner({
 
         // Replace bid security values left over from other templates
         const secAmt = String(data.bidSecurityAmount || '').trim();
+
         if (!secAmt || secAmt === '5,000/-' || secAmt === '20,000/-') {
           data.bidSecurityAmount = 'Rs.95,000.00';
         }
@@ -600,13 +714,44 @@ function OpeningSheetEditorInner({
           if (!data.companyHeading || data.companyHeading.toUpperCase() === 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED') {
             data.companyHeading = 'Electricity Distribution Lanka (Private) Limited';
           }
+
           if (!data.committee || data.committee.length === 0 || data.committee[0]?.name === 'Ms.(Eng.)G.C.Chandrasekara') {
             data.committee = DEFAULT_BOLTS_COMMITTEE.map((m) => ({ ...m }));
           }
         }
       }
 
+// Restore Civil BOQ structure mode when loading a saved sheet
+      if (
+          effectiveSheetType === 'civil_boq_numbered' ||
+          effectiveSheetType === 'civil_boq_named'
+      ) {
+        data.sheetType = effectiveSheetType;
+
+        const savedSingleRow = Array.isArray(data.civilBillItems)
+            ? data.civilBillItems.find((item) => item.id === SINGLE_TOTAL_BILL_ID)
+            : undefined;
+
+        data.civilStructureMode =
+            data.civilStructureMode || (savedSingleRow ? 'single_total' : 'multi_bill');
+
+        data.civilSingleTotalLabel =
+            data.civilSingleTotalLabel ||
+            savedSingleRow?.description ||
+            DEFAULT_CIVIL_SINGLE_TOTAL_LABEL;
+
+        if (data.civilStructureMode === 'multi_bill' && Array.isArray(data.civilBillItems)) {
+          data.civilBillItems = stripSingleRows(data.civilBillItems);
+        }
+        if (Array.isArray(data.civilSavedMultiBillItems)) {
+          data.civilSavedMultiBillItems = stripSingleRows(data.civilSavedMultiBillItems);
+        }
+
+
+      }
+
       setFormData(data);
+
       setCanteenTenderNoEditing(
           data.canteen?.tenderNoSource === 'manual' ||
           (Array.isArray(data.overriddenFields) && data.overriddenFields.includes('tender_number'))
@@ -620,6 +765,7 @@ function OpeningSheetEditorInner({
         openingTime: data.openingTime || '',
         bidSecurityAmount: data.bidSecurityAmount || '',
         rowCount: data.rowCount,
+        lotCount: data.lotCount || 6,
         tableColumns: data.tableColumns || [],
         committee: data.committee || [],
         items: data.items || [],
@@ -627,6 +773,18 @@ function OpeningSheetEditorInner({
         totalRowLabel: data.totalRowLabel || '',
         descriptionRowA: data.descriptionRowA || '',
         descriptionRowB: data.descriptionRowB || '',
+
+        // Civil BOQ structure mode and settings
+        civilBillItems: data.civilBillItems || [],
+        civilBiddersPerPage: data.civilBiddersPerPage ?? null,
+        civilFirstBidderNo: data.civilFirstBidderNo ?? 1,
+        civilRemarksHeight: data.civilRemarksHeight || 'normal',
+        civilShowBidBond: data.civilShowBidBond !== undefined ? data.civilShowBidBond : true,
+        civilShowDuplicate: data.civilShowDuplicate !== undefined ? data.civilShowDuplicate : true,
+        civilShowRemarks: data.civilShowRemarks !== undefined ? data.civilShowRemarks : true,
+        civilStructureMode: data.civilStructureMode || 'multi_bill',
+        civilSingleTotalLabel: data.civilSingleTotalLabel || DEFAULT_CIVIL_SINGLE_TOTAL_LABEL,
+
         canteenShowApplicantNamesInHeader: Boolean(data.canteenShowApplicantNamesInHeader),
         canteenShowTotalRow: Boolean(data.canteenShowTotalRow),
         showPlCode: Boolean(data.showPlCode),
@@ -904,11 +1062,20 @@ function OpeningSheetEditorInner({
           civilBiddersPerPage: isNumbered ? 6 : 4,
           civilFirstBidderNo: prev.civilFirstBidderNo || 1,
           civilRemarksHeight: isNumbered ? 'normal' : 'tall',
+
           civilShowBidBond: prev.civilShowBidBond !== undefined ? prev.civilShowBidBond : true,
           civilShowDuplicate: prev.civilShowDuplicate !== undefined ? prev.civilShowDuplicate : true,
           civilShowRemarks: prev.civilShowRemarks !== undefined ? prev.civilShowRemarks : true,
+
+// Civil BOQ structure mode
+          civilStructureMode: isSwitchingBetweenCivil
+              ? (prev.civilStructureMode || 'multi_bill')
+              : 'multi_bill',
+          civilSingleTotalLabel: prev.civilSingleTotalLabel || DEFAULT_CIVIL_SINGLE_TOTAL_LABEL,
+
           rowCount: Math.max(prev.rowCount || (isNumbered ? 6 : 4), 1),
           committee: civilCommittee
+
         };
       } else if (newType === 'bolts_nuts') {
         const boltsCommittee = (prev.committee && prev.committee.length > 0 && prev.isSaved)
@@ -1063,6 +1230,73 @@ function OpeningSheetEditorInner({
       }
     });
   };
+
+
+
+  const handleCivilStructureModeChange = (nextMode: 'multi_bill' | 'single_total') => {
+    setFormData((prev) => {
+      if (!prev) return prev;
+      if ((prev.civilStructureMode || 'multi_bill') === nextMode) return prev;
+
+      const defaults = getCivilDefaultItems(prev.sheetType);
+
+      if (nextMode === 'single_total') {
+        const rawDesc = (prev.tenderDetails?.description || prev.tenderDescription || '')
+          .replace(/^opening\s+schedule\s+for\s+/i, '')
+          .trim();
+        const autoLabel = rawDesc
+          ? `Total Amount for ${rawDesc} (Sub Total . 01)`
+          : DEFAULT_CIVIL_SINGLE_TOTAL_LABEL;
+        const label = prev.civilSingleTotalLabel || autoLabel;
+        const current = stripSingleRows(
+            Array.isArray(prev.civilBillItems) && prev.civilBillItems.length > 0
+                ? prev.civilBillItems
+                : defaults
+        );
+
+        return {
+          ...prev,
+          civilStructureMode: 'single_total',
+          civilSingleTotalLabel: label,
+          civilSavedMultiBillItems: current.map((i) => ({ ...i })),
+          civilBillItems: buildSingleTotalItems(label),
+        };
+      }
+
+      const saved = stripSingleRows(prev.civilSavedMultiBillItems || []);
+      return {
+        ...prev,
+        civilStructureMode: 'multi_bill',
+        civilBillItems: (saved.length > 0 ? saved : defaults).map((i) => ({ ...i })),
+      };
+    });
+  };
+
+  const handleCivilSingleTotalLabelChange = (nextLabel: string) => {
+    setFormData((prev) => {
+      if (!prev) return prev;
+
+      const baseItems = getActiveCivilBillItems({
+        ...prev,
+        civilStructureMode: 'single_total',
+        civilSingleTotalLabel: nextLabel,
+      });
+
+      const updatedItems = baseItems.map((item) =>
+          item.id === SINGLE_TOTAL_BILL_ID
+              ? { ...item, description: nextLabel }
+              : item
+      );
+
+      return {
+        ...prev,
+        civilSingleTotalLabel: nextLabel,
+        civilBillItems: updatedItems,
+      };
+    });
+  };
+
+
 
   // Handlers for Form inputs
   const handleDateChange = (val: string) => {
@@ -2046,13 +2280,21 @@ function OpeningSheetEditorInner({
         rowCount: formData.rowCount,
         lotCount: formData.lotCount || 6,
         committee: formData.committee,
-        civilBillItems: formData.civilBillItems,
+        civilBillItems: formData.sheetType.startsWith('civil_boq')
+            ? getActiveCivilBillItems(formData)
+            : formData.civilBillItems,
+        civilSavedMultiBillItems: formData.civilSavedMultiBillItems,
         civilBiddersPerPage: formData.civilBiddersPerPage,
+
         civilFirstBidderNo: formData.civilFirstBidderNo,
         civilRemarksHeight: formData.civilRemarksHeight,
         civilShowBidBond: formData.civilShowBidBond,
         civilShowDuplicate: formData.civilShowDuplicate,
         civilShowRemarks: formData.civilShowRemarks,
+
+        civilStructureMode: formData.civilStructureMode || 'multi_bill',
+        civilSingleTotalLabel: formData.civilSingleTotalLabel || DEFAULT_CIVIL_SINGLE_TOTAL_LABEL,
+
         mergeSecurityColumns: Boolean(formData.mergeSecurityColumns),
         showPlCode: Boolean(formData.showPlCode),
         boltsConfig: formData.boltsConfig || createDefaultBoltsConfig(),
@@ -2117,6 +2359,10 @@ function OpeningSheetEditorInner({
           civilShowBidBond: resData.data.civilShowBidBond !== undefined ? resData.data.civilShowBidBond : true,
           civilShowDuplicate: resData.data.civilShowDuplicate !== undefined ? resData.data.civilShowDuplicate : true,
           civilShowRemarks: resData.data.civilShowRemarks !== undefined ? resData.data.civilShowRemarks : true,
+
+          civilStructureMode: resData.data.civilStructureMode || 'multi_bill',
+          civilSingleTotalLabel: resData.data.civilSingleTotalLabel || DEFAULT_CIVIL_SINGLE_TOTAL_LABEL,
+
           canteenShowApplicantNamesInHeader: Boolean(resData.data.canteenShowApplicantNamesInHeader),
           canteenShowTotalRow: Boolean(resData.data.canteenShowTotalRow),
           showPlCode: Boolean(resData.data.showPlCode),
@@ -2164,13 +2410,19 @@ function OpeningSheetEditorInner({
         totalRowLabel: formData.totalRowLabel,
         descriptionRowA: formData.descriptionRowA,
         descriptionRowB: formData.descriptionRowB,
-        civilBillItems: formData.civilBillItems,
+        civilBillItems: formData.sheetType.startsWith('civil_boq')
+            ? getActiveCivilBillItems(formData)
+            : formData.civilBillItems,
         civilBiddersPerPage: formData.civilBiddersPerPage,
         civilFirstBidderNo: formData.civilFirstBidderNo,
         civilRemarksHeight: formData.civilRemarksHeight,
         civilShowBidBond: formData.civilShowBidBond,
         civilShowDuplicate: formData.civilShowDuplicate,
         civilShowRemarks: formData.civilShowRemarks,
+
+        civilStructureMode: formData.civilStructureMode || 'multi_bill',
+        civilSingleTotalLabel: formData.civilSingleTotalLabel || DEFAULT_CIVIL_SINGLE_TOTAL_LABEL,
+
         security_config: securityConfig,
         mergeSecurityColumns: Boolean(formData.mergeSecurityColumns),
         showPlCode: Boolean(formData.showPlCode),
@@ -2556,6 +2808,10 @@ function OpeningSheetEditorInner({
     civilShowBidBond: formData.civilShowBidBond !== undefined ? formData.civilShowBidBond : true,
     civilShowDuplicate: formData.civilShowDuplicate !== undefined ? formData.civilShowDuplicate : true,
     civilShowRemarks: formData.civilShowRemarks !== undefined ? formData.civilShowRemarks : true,
+
+    civilStructureMode: formData.civilStructureMode || 'multi_bill',
+    civilSingleTotalLabel: formData.civilSingleTotalLabel || DEFAULT_CIVIL_SINGLE_TOTAL_LABEL,
+
     canteenShowApplicantNamesInHeader: Boolean(formData.canteenShowApplicantNamesInHeader),
     canteenShowTotalRow: Boolean(formData.canteenShowTotalRow),
     showPlCode: Boolean(formData.showPlCode),
@@ -2592,10 +2848,9 @@ function OpeningSheetEditorInner({
   const canteenApplicantSets = isCanteen ? Math.max(1, Math.ceil(Math.max((formData.bidders || []).length, 1) / 3)) : 1;
 
   const civilRawBillItems: CivilBillItem[] = isCivil
-    ? (Array.isArray(formData.civilBillItems) && formData.civilBillItems.length > 0
-        ? formData.civilBillItems
-        : (isCivilNumbered ? CIVIL_NUMBERED_DEFAULT_ITEMS : CIVIL_NAMED_DEFAULT_ITEMS))
-    : [];
+      ? getActiveCivilBillItems(formData)
+      : [];
+
   const civilFilteredItems = isCivil
     ? filterCivilDisplayItems(civilRawBillItems, {
         showDiscount: formData.civilShowDiscount !== false,
@@ -5201,11 +5456,15 @@ function OpeningSheetEditorInner({
       const bidderPageIdx = Math.floor(pageIdx / sliceCount);
       const verticalIdx = pageIdx % sliceCount;
       return (
-        <CivilBoqPreviewPage
-          formData={formData}
-          pageIdx={bidderPageIdx}
-          verticalSlice={civilVerticalSlices[verticalIdx]}
-        />
+          <CivilBoqPreviewPage
+              formData={{
+                ...formData,
+                civilBillItems: civilRawBillItems,
+                civilStructureMode: formData.civilStructureMode || 'multi_bill',
+              }}
+              pageIdx={bidderPageIdx}
+              verticalSlice={civilVerticalSlices[verticalIdx]}
+          />
       );
     }
     // Default: Building Rental
@@ -6255,31 +6514,134 @@ function OpeningSheetEditorInner({
               </div>
             )}
 
-            {/* Civil BOQ Specific Fields */}
             {isCivil && (
-              <CivilBoqControls
-                sheetType={formData.sheetType as 'civil_boq_numbered' | 'civil_boq_named'}
-                biddersPerPage={Number(formData.civilBiddersPerPage) || (isCivilNumbered ? 6 : 4)}
-                onBiddersPerPageChange={(val) => setFormData((prev) => (prev ? { ...prev, civilBiddersPerPage: val } : prev))}
-                showBidBond={formData.civilShowBidBond !== false}
-                onShowBidBondChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowBidBond: val } : prev))}
-                showDuplicate={formData.civilShowDuplicate !== false}
-                onShowDuplicateChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowDuplicate: val } : prev))}
-                showRemarks={formData.civilShowRemarks !== false}
-                onShowRemarksChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowRemarks: val } : prev))}
-                formOfBidPageNo={String((formData as any).civilFormOfBidPageNo || '')}
-                onFormOfBidPageNoChange={(val) => setFormData((prev) => (prev ? { ...prev, civilFormOfBidPageNo: val } as any : prev))}
-                vatPct={(formData as any).civilVatPct ?? 18}
-                onVatPctChange={(val) => setFormData((prev) => (prev ? { ...prev, civilVatPct: val } as any : prev))}
-                showDiscount={(formData as any).civilShowDiscount !== false}
-                onShowDiscountChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowDiscount: val } as any : prev))}
-                showProvisional={(formData as any).civilShowProvisional !== false}
-                onShowProvisionalChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowProvisional: val } as any : prev))}
-                showVat={(formData as any).civilShowVat !== false}
-                onShowVatChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowVat: val } as any : prev))}
-                billItems={Array.isArray(formData.civilBillItems) ? formData.civilBillItems : []}
-                onBillItemsChange={(items) => setFormData((prev) => (prev ? { ...prev, civilBillItems: items } : prev))}
-              />
+                <div className="space-y-3">
+                  <div className="p-3.5 bg-slate-50 rounded-lg border border-slate-200 space-y-2.5">
+                    <div>
+                      <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
+                        Bill Structure Format
+                      </label>
+                      <p className="text-[11px] text-slate-500">
+                        Choose between the 3 separate bills or a single combined total row.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                          type="button"
+                          onClick={() => handleCivilStructureModeChange('multi_bill')}
+                          className={`text-left p-2.5 rounded-lg border text-xs transition ${
+                              (formData.civilStructureMode || 'multi_bill') === 'multi_bill'
+                                  ? 'bg-[#8B0A2B]/10 border-[#8B0A2B] text-[#8B0A2B] font-semibold ring-1 ring-[#8B0A2B]'
+                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                      >
+                        <div className="font-bold">3 Separate Bills</div>
+                        <div className="text-[10.5px] opacity-80 mt-0.5">
+                          Preliminaries, Demolition, Construction of road
+                        </div>
+                      </button>
+
+                      <button
+                          type="button"
+                          onClick={() => handleCivilStructureModeChange('single_total')}
+                          className={`text-left p-2.5 rounded-lg border text-xs transition ${
+                              formData.civilStructureMode === 'single_total'
+                                  ? 'bg-[#8B0A2B]/10 border-[#8B0A2B] text-[#8B0A2B] font-semibold ring-1 ring-[#8B0A2B]'
+                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                      >
+                        <div className="font-bold">Single Combined Row</div>
+                        <div className="text-[10.5px] opacity-80 mt-0.5">
+                          One total row instead of Bills 01–03
+                        </div>
+                      </button>
+                    </div>
+
+                    {formData.civilStructureMode === 'single_total' && (
+                        <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-[11px] font-semibold text-slate-700">
+                              Combined Row Label
+                            </label>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                  const rawDesc = (
+                                      formData.tenderDetails?.description ||
+                                      formData.tenderDescription ||
+                                      ''
+                                  )
+                                      .replace(/^opening\s+schedule\s+for\s+/i, '')
+                                      .trim();
+
+                                  if (rawDesc) {
+                                    handleCivilSingleTotalLabelChange(
+                                        `Total Amount for ${rawDesc} (Sub Total . 01)`
+                                    );
+                                  }
+                                }}
+                                className="text-[11px] font-semibold text-[#8B0A2B] hover:underline"
+                            >
+                              Use tender description
+                            </button>
+                          </div>
+
+                          <textarea
+                              rows={2}
+                              value={formData.civilSingleTotalLabel ?? DEFAULT_CIVIL_SINGLE_TOTAL_LABEL}
+                              onChange={(e) => handleCivilSingleTotalLabelChange(e.target.value)}
+                              placeholder={DEFAULT_CIVIL_SINGLE_TOTAL_LABEL}
+                              className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] resize-none"
+                          />
+
+                          <p className="text-[10.5px] text-slate-500">
+                            Replaces Bill No. 01, 02, and 03 in both the bidder entry form and the sheet preview.
+                          </p>
+                          <div className="pt-1.5">
+                            <label className="text-[11px] font-semibold text-slate-700 block mb-0.5">
+                              Bid Bond Amount (optional, shown under Bid Bond)
+                            </label>
+                            <input
+                              type="text"
+                              value={formData.bidSecurityAmount || ''}
+                              onChange={(e) => setFormData((prev) => (prev ? { ...prev, bidSecurityAmount: e.target.value } : prev))}
+                              placeholder="e.g. Rs.20,000.00"
+                              className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                            />
+                          </div>
+                        </div>
+                    )}
+                  </div>
+
+                  <CivilBoqControls
+                      sheetType={formData.sheetType as 'civil_boq_numbered' | 'civil_boq_named'}
+                      biddersPerPage={Number(formData.civilBiddersPerPage) || (isCivilNumbered ? 6 : 4)}
+                      onBiddersPerPageChange={(val) => setFormData((prev) => (prev ? { ...prev, civilBiddersPerPage: val } : prev))}
+                      showBidBond={formData.civilShowBidBond !== false}
+                      onShowBidBondChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowBidBond: val } : prev))}
+                      showDuplicate={formData.civilShowDuplicate !== false}
+                      onShowDuplicateChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowDuplicate: val } : prev))}
+                      showRemarks={formData.civilShowRemarks !== false}
+                      onShowRemarksChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowRemarks: val } : prev))}
+                      formOfBidPageNo={String((formData as any).civilFormOfBidPageNo || '')}
+                      onFormOfBidPageNoChange={(val) => setFormData((prev) => (prev ? { ...prev, civilFormOfBidPageNo: val } as any : prev))}
+                      vatPct={(formData as any).civilVatPct ?? 18}
+                      onVatPctChange={(val) => setFormData((prev) => (prev ? { ...prev, civilVatPct: val } as any : prev))}
+                      showDiscount={(formData as any).civilShowDiscount !== false}
+                      onShowDiscountChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowDiscount: val } as any : prev))}
+                      showProvisional={(formData as any).civilShowProvisional !== false}
+                      onShowProvisionalChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowProvisional: val } as any : prev))}
+                      showVat={(formData as any).civilShowVat !== false}
+                      onShowVatChange={(val) => setFormData((prev) => (prev ? { ...prev, civilShowVat: val } as any : prev))}
+                      billItems={civilRawBillItems}
+                      onBillItemsChange={(items) =>
+                          setFormData((prev) =>
+                              prev ? { ...prev, civilBillItems: stripSingleRows(items) } : prev
+                          )
+                      }
+                  />
+                </div>
             )}
 
             {/* Janitorial Services Specific Fields */}
@@ -7456,39 +7818,60 @@ function OpeningSheetEditorInner({
                               </div>
                             );
                           })()}
-                          {isCivil && (formData.civilBillItems || []).length > 0 && (
+                          {isCivil && civilRawBillItems.length > 0 && (
                             <details className="pt-2 border-t border-slate-100" open>
                               <summary className="text-[11px] font-semibold text-slate-600 cursor-pointer select-none hover:text-[#8B0A2B]">
                                 Bid amounts &amp; summary (optional — leave blank for manual writing)
                               </summary>
                               <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                {(formData.civilBillItems || [])
-                                  .filter((item) => item.rowType === 'bill' && !item.spansLeft)
-                                  .map((item) => {
-                                    const amountVal = (bidder.amounts && bidder.amounts[item.id]) || '';
-                                    return (
-                                      <div key={item.id} className="space-y-0.5">
-                                        <label className="text-[10.5px] font-medium text-slate-600 block truncate" title={item.description}>
-                                          {item.billNo ? `${item.billNo} — ` : ''}{item.description}
-                                        </label>
-                                        <AmountInput
-                                          value={amountVal}
-                                          onValueChange={(val) => {
-                                            setFormData((prev) => {
-                                              if (!prev) return prev;
-                                              const nextBidders = [...(prev.bidders || [])];
-                                              const target = { ...(nextBidders[bIdx] || {}) };
-                                              target.amounts = { ...(target.amounts || {}), [item.id]: val };
-                                              nextBidders[bIdx] = target;
-                                              return { ...prev, bidders: nextBidders };
-                                            });
-                                          }}
-                                          placeholder="Amount / text"
-                                          className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
-                                        />
-                                      </div>
-                                    );
-                                  })}
+                                {civilRawBillItems
+                                    .filter((item) =>
+                                        item.id === SINGLE_TOTAL_BILL_ID || (item.rowType === 'bill' && !item.spansLeft)
+                                    )
+                                    .map((item) => {
+                                      const amountVal = (bidder.amounts && bidder.amounts[item.id]) || '';
+                                      const isSingleTotal = item.id === SINGLE_TOTAL_BILL_ID;
+
+                                      return (
+                                          <div
+                                              key={item.id}
+                                              className={`space-y-0.5 ${isSingleTotal ? 'sm:col-span-2' : ''}`}
+                                          >
+                                            <label
+                                                className={`text-[10.5px] font-medium text-slate-600 block ${
+                                                    isSingleTotal ? 'leading-snug' : 'truncate'
+                                                }`}
+                                                title={item.description}
+                                            >
+                                              {item.billNo ? `${item.billNo} — ` : ''}
+                                              {item.description}
+                                            </label>
+
+                                            <AmountInput
+                                                value={amountVal}
+                                                onValueChange={(val) => {
+                                                  setFormData((prev) => {
+                                                    if (!prev) return prev;
+
+                                                    const nextBidders = [...(prev.bidders || [])];
+                                                    const target = { ...(nextBidders[bIdx] || {}) };
+
+                                                    target.amounts = {
+                                                      ...(target.amounts || {}),
+                                                      [item.id]: val,
+                                                    };
+
+                                                    nextBidders[bIdx] = target;
+
+                                                    return { ...prev, bidders: nextBidders };
+                                                  });
+                                                }}
+                                                placeholder="Amount / text"
+                                                className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                            />
+                                          </div>
+                                      );
+                                    })}
                                 <div className="space-y-0.5">
                                   <label className="text-[10.5px] font-medium text-slate-600 block">Discount % (0–100)</label>
                                   <input
@@ -7511,7 +7894,11 @@ function OpeningSheetEditorInner({
                                   />
                                 </div>
                                 <div className="space-y-0.5">
-                                  <label className="text-[10.5px] font-medium text-slate-600 block">Provisional Sum (Rs.)</label>
+                                  <label className="text-[10.5px] font-medium text-slate-600 block">
+                                    {formData.civilStructureMode === 'single_total' || formData.sheetType === 'civil_boq_named'
+                                      ? 'Contingencies 10% (auto 10% if blank)'
+                                      : 'Provisional Sum (Rs.)'}
+                                  </label>
                                   <AmountInput
                                     value={String((bidder as any).civilProvisionalSum ?? '')}
                                     onValueChange={(val) => {

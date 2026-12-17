@@ -88,6 +88,7 @@ export function formatCivilYyyyMmDdDot(dateVal: string | null | undefined): stri
 
 interface CivilControlsProps {
   sheetType: 'civil_boq_numbered' | 'civil_boq_named';
+  structureMode?: 'multi_bill' | 'single_total';
   biddersPerPage: number;
   onBiddersPerPageChange: (n: number) => void;
   showBidBond: boolean;
@@ -526,7 +527,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx, verticalSlice }: CivilP
   const pageBidders = Array.from({ length: perPage }).map((_, i) => ({
     globalIdx: pageIdx * perPage + i,
     bidder: bidders[pageIdx * perPage + i] || null,
-    totals: calcCivilBoqTotals(bidders[pageIdx * perPage + i], rawBillItems, { vatPct: vatPctVal })
+    totals: calcCivilBoqTotals(bidders[pageIdx * perPage + i], rawBillItems, { vatPct: vatPctVal, showProvisional })
   }));
 
   const tenderDesc = buildSheetDescription(formData.sheetDescription || formData.tenderDescription || '');
@@ -634,7 +635,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx, verticalSlice }: CivilP
                     if (item.id === 'c1_st1' || item.id === 'c2_st1') cellText = totals.subTotal01;
                     else if (item.id === 'c1_disc' || item.id === 'c2_disc') cellText = totals.discountAmount;
                     else if (item.id === 'c1_st2' || item.id === 'c2_st2') cellText = totals.subTotal02;
-                    else if (item.id === 'c1_prov') cellText = totals.provisionalSum;
+                    else if (item.id === 'c1_prov' || item.id === 'c2_cont') cellText = totals.provisionalSum;
                     else if (item.id === 'c1_st3' || item.id === 'c2_st3') cellText = totals.subTotal03;
                     else if (item.id === 'c1_tot_ex') cellText = totals.totalInclNbtExclVat;
                     else if (item.id === 'c1_vat' || item.id === 'c2_vat') cellText = totals.vatAmount;
