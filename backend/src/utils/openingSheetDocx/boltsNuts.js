@@ -324,7 +324,7 @@ function buildBoltsNutsDocx(data) {
             });
         }
         const hasData = Boolean(
-            bidderName || bData?.bondNo || bData?.remarks || bData?.noOfPages ||
+            bidderName || bData?.bondNo || bData?.remarks ||
             resolveBidderBankPivDisplay(bData, false) ||
             (bData?.itemValues || []).some((iv) => Object.values(iv || {}).some((v) => typeof v !== 'boolean' && String(v ?? '').trim()))
         );
@@ -340,8 +340,7 @@ function buildBoltsNutsDocx(data) {
                     return bData?.bondNo || '';
                 case 'bid_bond_expired_on':
                     return bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || bData?.bidBondExpieredOn || '';
-                case 'no_of_pages':
-                    return bData?.noOfPages || '';
+
                 case 'remarks':
                     return bData?.remarks || bData?.remaks || '';
                 default:
@@ -403,7 +402,7 @@ function buildBoltsNutsDocx(data) {
                 }
 
                 const isBidderLevelCol =
-                    ['bank_piv', 'bond_no', 'bid_bond_expired_on', 'no_of_pages', 'remarks'].includes(col.key) ||
+                    ['bank_piv', 'bond_no', 'bid_bond_expired_on', 'remarks'].includes(col.key) ||
                     Boolean(col.isCustom);
 
                 if (isBidderLevelCol && merged) {

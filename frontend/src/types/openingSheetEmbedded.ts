@@ -30,7 +30,6 @@ export interface SheetBidder {
   vatComponent?: string; // Vehicle Hiring, Poles, etc.
   priceInclVat?: string; // Vehicle Hiring, Poles, etc.
   vehicleDetails?: string; // Vehicle Hiring (Registration, Year, Make/Model)
-  noOfPages?: string | number; // Common
   remarks?: string; // Common
   // Security Services
   ratesShiftWithoutFirearms?: string;
@@ -83,7 +82,6 @@ export function createEmptyBidder(sheetType: string, index: number = 0): SheetBi
     name: '',
     address: '',
     nameAndAddress: '',
-    noOfPages: '',
     remarks: '',
     duplicateReceived: 'Yes',
     duplicate: 'Yes'

@@ -24,18 +24,18 @@ function buildLotWiseBidsDocx(data) {
 
   const headingText = data.companyHeading || 'Electricity Distribution Lanka (Private) Limited';
   paragraphs.push(
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 0, after: 120 },
-      children: [
-        new TextRun({
-          text: headingText,
-          bold: true,
-          font: fontName,
-          size: headingSize
-        })
-      ]
-    })
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 0, after: 120 },
+        children: [
+          new TextRun({
+            text: headingText,
+            bold: true,
+            font: fontName,
+            size: headingSize
+          })
+        ]
+      })
   );
 
   paragraphs.push(buildTopBlock(data, {
@@ -46,8 +46,8 @@ function buildLotWiseBidsDocx(data) {
   }));
   paragraphs.push(new Paragraph({ spacing: { before: 60, after: 60 } }));
 
-  // 12 Columns Setup (Total: 15138 DXA)
-  const colWidths = [750, 2738, 950, 550, 1500, 1500, 1000, 1100, 1300, 1250, 750, 1750];
+  // 11 Columns Setup (Total: 15138 DXA)
+  const colWidths = [750, 3488, 950, 550, 1500, 1500, 1000, 1100, 1300, 1250, 1750];
 
   const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
   const lotsPerBlock = Math.max(1, Math.min(20, parseInt(data.lotCount, 10) || 6));
@@ -56,8 +56,8 @@ function buildLotWiseBidsDocx(data) {
   const bidPricesGroupW = colWidths[3] + colWidths[4] + colWidths[5];
   const secGroupW = colWidths[6] + colWidths[7] + colWidths[8] + colWidths[9];
   const secLabel = data.bidSecurityAmount && data.bidSecurityAmount.trim()
-    ? `VALUE OF THE BID SECURITY ${data.bidSecurityAmount.trim()}`
-    : 'VALUE OF THE BID SECURITY';
+      ? `VALUE OF THE BID SECURITY ${data.bidSecurityAmount.trim()}`
+      : 'VALUE OF THE BID SECURITY';
 
   const makeSpannedHeader = (colIdx, text, pad = 80) => {
     return textCell(text, {
@@ -93,8 +93,7 @@ function buildLotWiseBidsDocx(data) {
       alignment: AlignmentType.CENTER,
       spacing: { before: 40, after: 40 }
     }),
-    makeSpannedHeader(10, 'NO OF\nPAGES', 60),
-    makeSpannedHeader(11, 'REMAKS')
+    makeSpannedHeader(10, 'REMAKS')
   ];
 
   const headerRow2 = [
@@ -108,8 +107,8 @@ function buildLotWiseBidsDocx(data) {
   ];
 
   tableRows.push(
-    new TableRow({ tableHeader: true, children: headerRow1 }),
-    new TableRow({ tableHeader: true, children: headerRow2 })
+      new TableRow({ tableHeader: true, children: headerRow1 }),
+      new TableRow({ tableHeader: true, children: headerRow2 })
   );
 
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
@@ -118,9 +117,8 @@ function buildLotWiseBidsDocx(data) {
     const offerNoStr = bData?.offerNo || `${b + 1}`;
     const bidderNameStr = bData?.name || bData?.bidderName || '';
     const dupStr = bData?.duplicateReceived !== undefined && bData?.duplicateReceived !== null
-      ? (bData.duplicateReceived === true || bData.duplicateReceived === 'Yes' || bData.duplicateReceived === 'Y' ? 'Yes' : (bData.duplicateReceived === false || bData.duplicateReceived === 'No' || bData.duplicateReceived === 'N' ? 'No' : String(bData.duplicateReceived)))
-      : '';
-    const pagesStr = bData?.noOfPages !== undefined && bData?.noOfPages !== null ? String(bData.noOfPages) : '';
+        ? (bData.duplicateReceived === true || bData.duplicateReceived === 'Yes' || bData.duplicateReceived === 'Y' ? 'Yes' : (bData.duplicateReceived === false || bData.duplicateReceived === 'No' || bData.duplicateReceived === 'N' ? 'No' : String(bData.duplicateReceived)))
+        : '';
     const remarksStr = bData?.remarks || bData?.remaks || '';
 
     const bLots = require('../lotWiseCalc').getBidderLots(bData, lotsPerBlock);
@@ -145,8 +143,7 @@ function buildLotWiseBidsDocx(data) {
       rowCells.push(textCell(lot.bidBondExpiredOn || '', { width: colWidths[9], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
 
       if (l === 0) {
-        rowCells.push(textCell(pagesStr, { width: colWidths[10], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
-        rowCells.push(textCell(remarksStr, { width: colWidths[11], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
+        rowCells.push(textCell(remarksStr, { width: colWidths[10], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
       }
 
       tableRows.push(new TableRow({ children: rowCells }));
@@ -154,10 +151,10 @@ function buildLotWiseBidsDocx(data) {
   }
 
   paragraphs.push(
-    new Table({
-      rows: tableRows,
-      width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA }
-    })
+      new Table({
+        rows: tableRows,
+        width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA }
+      })
   );
 
   paragraphs.push(new Paragraph({ spacing: { before: 100, after: 60 } }));

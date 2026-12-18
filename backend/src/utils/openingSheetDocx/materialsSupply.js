@@ -88,7 +88,6 @@ function buildCircuitBreakersDocx(data) {
     920,  // 8: Bank/PIV
     720,  // 9: Bond No
     960,  // 10: Bid Bond Expired on
-    650,  // 11: No of Pages
     1188  // 12: Remarks
   ];
 
@@ -129,7 +128,6 @@ function buildCircuitBreakersDocx(data) {
       margins: { top: 25, bottom: 25, left: 25, right: 25 },
       spacing: { before: 10, after: 10 }
     }),
-    makeSpannedHeader(11, 'No of\nPages'),
     makeSpannedHeader(12, 'Remarks')
   ];
 
@@ -373,7 +371,6 @@ function buildCircuitBreakersDocx(data) {
           { val: hasBidder ? resolveBidderBankPivDisplay(bData, false) : '', align: AlignmentType.CENTER },
           { val: bData?.bondNo || '', align: AlignmentType.CENTER },
           { val: bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || bData?.bidBondExpieredOn || '', align: AlignmentType.CENTER },
-          { val: bData?.noOfPages ?? bData?.pages ?? '', align: AlignmentType.CENTER },
           { val: bData?.remarks || bData?.remaks || '', align: AlignmentType.LEFT }
         ];
         trailingCols.forEach((col, idx) => {

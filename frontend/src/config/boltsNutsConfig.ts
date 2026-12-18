@@ -43,7 +43,6 @@ export const DEFAULT_BOLTS_COLUMNS: BoltsColumnDef[] = [
   { id: 'bank_piv', key: 'bank_piv', group: 'bid_security', label: 'Bank/PIV', widthPct: 4.5, rowSpan: 1, visible: true, mergeRows: false },
   { id: 'bond_no', key: 'bond_no', group: 'bid_security', label: 'Bond No', widthPct: 4.5, rowSpan: 1, visible: true, mergeRows: false },
   { id: 'bid_bond_expired_on', key: 'bid_bond_expired_on', group: 'bid_security', label: 'Bid Bond Expired on', widthPct: 4.5, rowSpan: 1, visible: true, mergeRows: false },
-  { id: 'no_of_pages', key: 'no_of_pages', group: 'bid_security', label: 'No of Pages', widthPct: 4.5, rowSpan: 1, visible: true, mergeRows: false },
   { id: 'remarks', key: 'remarks', label: 'Remarks', widthPct: 5.5, rowSpan: 2, visible: true, mergeRows: false },
 ];
 

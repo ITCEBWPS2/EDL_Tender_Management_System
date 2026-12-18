@@ -38,7 +38,6 @@ const TEMPLATE_COLUMNS = {
     { key: 'branch', label: 'Branch', type: 'text', required: false, example: 'Horana' },
     { key: 'bondNo', label: 'Bond No', type: 'text', required: false, example: 'BG/2026/001' },
     { key: 'bidBondExpierdOn', label: 'Bid Bond Expired On', type: 'date', required: false, example: '2026-12-31' },
-    { key: 'noOfPages', label: 'No of Pages', type: 'number', required: false, example: '14' }
   ],
   security_services: [
     { key: 'offerNo', label: 'Offer No', type: 'number', required: false, example: '1' },
@@ -52,7 +51,6 @@ const TEMPLATE_COLUMNS = {
     { key: 'branch', label: 'Branch', type: 'text', required: false, example: 'Horana' },
     { key: 'bondNo', label: 'Bond No', type: 'text', required: false, example: 'PB/BG/102' },
     { key: 'bidBondExpiredOn', label: 'Bid Bond Expired On', type: 'date', required: false, example: '2026-12-31' },
-    { key: 'noOfPages', label: 'No of Pages', type: 'number', required: false, example: '22' },
     { key: 'remarks', label: 'Remarks', type: 'text', required: false, maxLen: 500, example: 'Valid license attached' }
   ],
   janitorial_services: [
@@ -68,7 +66,6 @@ const TEMPLATE_COLUMNS = {
     { key: 'branch', label: 'Branch', type: 'text', required: false, example: 'Horana' },
     { key: 'bondNo', label: 'Bond No', type: 'text', required: false, example: 'SB/2026/88' },
     { key: 'bidBondExpiredDate', label: 'Bid Bond Expired Date', type: 'date', required: false, example: '2026-12-31' },
-    { key: 'noOfPages', label: 'No of Pages', type: 'number', required: false, example: '18' },
     { key: 'remarks', label: 'Remarks', type: 'text', required: false, maxLen: 500, example: 'All locations covered' }
   ],
   material_1: [
@@ -112,7 +109,6 @@ const TEMPLATE_COLUMNS = {
     { key: 'branch', label: 'Branch', type: 'text', required: false, example: 'Horana' },
     { key: 'bondNo', label: 'Bond No', type: 'text', required: false, example: 'BOC/BG/301' },
     { key: 'bidBondExpieredOn', label: 'Bid Bond Expired On', type: 'date', required: false, example: '2026-12-31' },
-    { key: 'noOfPages', label: 'No of Pages', type: 'number', required: false, example: '10' },
     { key: 'remarks', label: 'Remarks', type: 'text', required: false, maxLen: 500, example: 'Inspected lots' }
   ],
   poles_supply: [
@@ -126,7 +122,6 @@ const TEMPLATE_COLUMNS = {
     { key: 'bankPiv', label: 'Bank / PIV', type: 'text', required: false, example: 'Commercial Bank' },
     { key: 'bondNo', label: 'Bond No', type: 'text', required: false, example: 'CB/BG/909' },
     { key: 'bidBondExpiredOn', label: 'Bid Bond Expired On', type: 'date', required: false, example: '2026-12-31' },
-    { key: 'noOfPages', label: 'No of Pages', type: 'number', required: false, example: '28' },
     { key: 'remarks', label: 'Remarks', type: 'text', required: false, maxLen: 500, example: 'SLS certified' }
   ],
   canteen_services: [
@@ -545,7 +540,6 @@ exports.confirmImport = async (req, res, next) => {
           bidBondExpiredOn: v.bidBondExpiredOn || v.bidBondExpieredOn || v.bidBondExpiredDate || '',
           bidBondExpieredOn: v.bidBondExpieredOn || v.bidBondExpiredOn || '',
           bidBondExpiredDate: v.bidBondExpiredDate || v.bidBondExpiredOn || '',
-          noOfPages: v.noOfPages || '',
           remarks: v.remarks || '',
           values: { ...v },
           ...(isCivilSheet ? { amounts: {} } : {}),

@@ -161,7 +161,6 @@ export function createDefaultCircuitBreakersConfig(): SecuritySheetConfig {
       { id: 'bank_name', header: 'Bank/PIV', widthPct: 5.5, align: 'left', fontSize: 8, type: 'text', hidden: false, group: 'Value of the Bid Security', mergeAcrossBlock: false },
       { id: 'bond_number', header: 'Bond No', widthPct: 4.5, align: 'center', fontSize: 8, type: 'text', hidden: false, group: 'Value of the Bid Security', mergeAcrossBlock: false },
       { id: 'bid_bond_expired_on', header: 'Bid Bond Expired on', widthPct: 5, align: 'center', fontSize: 8, type: 'date', hidden: false, group: 'Value of the Bid Security', mergeAcrossBlock: false },
-      { id: 'no_of_pages', header: 'No of Pages', widthPct: 4.5, align: 'center', fontSize: 8, type: 'number', hidden: false, mergeAcrossBlock: false },
       { id: 'remarks', header: 'Remarks', widthPct: 6, align: 'left', fontSize: 8, type: 'text', hidden: false, mergeAcrossBlock: false },
     ],
     rowTemplates: [],

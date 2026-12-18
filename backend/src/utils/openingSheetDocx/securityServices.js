@@ -42,7 +42,6 @@ function buildSecurityServicesDocx(data) {
   paragraphs.push(buildTopBlock(data, { boldValues: true }));
   paragraphs.push(new Paragraph({ spacing: { before: 40, after: 40 } }));
 
-  // 17-Column Table setup (Branch and NO OF PAGES removed; Total = 15138 DXA)
   const colDxa = [
     495,  // 0. OFFER NO
     1900, // 1. NAME & ADDRESS OF THE BIDDER
