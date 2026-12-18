@@ -54,7 +54,6 @@ function buildVehicleHiringDocx(data) {
     1200, // 10. BANK / PIV
     840,  // 11. BOND NO:
     1120, // 12. BID BOND EXPIERD ON
-    880   // 13. NO OF PAGES
   ]; // Sum = 15138
 
   const bidSecurityAmt = data.bidSecurityAmount || '5,000/-';
@@ -97,7 +96,6 @@ function buildVehicleHiringDocx(data) {
       alignment: AlignmentType.CENTER,
       spacing: { before: 40, after: 40 }
     }),
-    makeSpannedHeader(13, 'NO OF\nPAGES')
   ];
 
   const headerRow2 = [
@@ -141,7 +139,6 @@ function buildVehicleHiringDocx(data) {
       textCell(resolveBidderBankPivDisplay(bData, false), cellOpts(10)),
       textCell(bData?.bondNo || '', cellOpts(11)),
       textCell(bData?.bidBondExpiredDate || bData?.bidBondExpierdOn || '', cellOpts(12)),
-      textCell(bData?.noOfPages !== undefined ? String(bData.noOfPages) : '', cellOpts(13))
     ];
     tableRows.push(new TableRow({ children: rowCells }));
   }

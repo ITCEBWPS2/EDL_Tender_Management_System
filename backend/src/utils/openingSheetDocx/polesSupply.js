@@ -17,9 +17,9 @@ const {
 
 /**
  * Builds Poles Supply DOCX elements (A4 Landscape)
- * Two-level header with 12 columns:
+ * Two-level header with 11 columns:
  * 1. Offer No (spans 2 rows, 4.5%)
- * 2. NAME & ADDRESS OF THE BIDDER (spans 2 rows, 20.0%)
+ * 2. NAME & ADDRESS OF THE BIDDER (spans 2 rows, 24.5%)
  * 3. Duplicate (spans 2 rows, 5.0%)
  * 4. Unit Price per Pole in Figures Rs. (with transport, loading & unloading cost) (spans 2 rows, 10.0%)
  * 5. Total Amount Without VAT Rs. (with transport, loading & unloading cost) (spans 2 rows, 10.0%)
@@ -27,8 +27,7 @@ const {
  * 7. Total Amount with VAT Rs. (with transport, loading & unloading cost) (spans 2 rows, 10.0%)
  * 8-10. Group "Value of the Bid Security {bidSecurityAmount}" with 3 sub-columns:
  *       Bank/PIV (5.5%) | Bond No. (5.5%) | Bid Bond Expired on (6.0%)
- * 11. No of Pages (spans 2 rows, 4.5%)
- * 12. Remarks (spans 2 rows, 9.5%)
+ * 11. Remarks (spans 2 rows, 9.5%)
  */
 function buildPolesSupplyDocx(data) {
   const fontName = 'Times New Roman';
@@ -37,18 +36,18 @@ function buildPolesSupplyDocx(data) {
   // 1. Heading (centered, bold, 13pt)
   const headingText = data.companyHeading || 'Electricity Distribution Lanka (Private) Limited';
   paragraphs.push(
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 0, after: 120 },
-      children: [
-        new TextRun({
-          text: headingText,
-          bold: true,
-          font: fontName,
-          size: 26
-        })
-      ]
-    })
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 0, after: 100 },
+        children: [
+          new TextRun({
+            text: headingText,
+            bold: true,
+            font: fontName,
+            size: 26
+          })
+        ]
+      })
   );
 
   // 2. Top Block:
@@ -65,11 +64,16 @@ function buildPolesSupplyDocx(data) {
     timePlaceholder: '10.00am'
   }));
 
-  paragraphs.push(new Paragraph({ spacing: { before: 60, after: 60 } }));
+  paragraphs.push(
+      new Paragraph({
+        spacing: { before: 40, after: 40 },
+        children: [new TextRun({ text: '', size: 8 })]
+      })
+  );
 
-  // 3. 12-Column Table Setup (Total = 15138 DXA)
+  // 3. 11-Column Table Setup (Total = 15138 DXA)
   const colDxa = [
-    681, 3028, 757, 1514, 1514, 1438, 1514, 833, 833, 908, 681, 1437
+    681, 3709, 757, 1514, 1514, 1438, 1514, 833, 833, 908, 1437
   ];
 
   const bidSecurityAmt = data.bidSecurityAmount || 'Rs.815,000.00';
@@ -83,7 +87,7 @@ function buildPolesSupplyDocx(data) {
       font: fontName,
       size: headerSize,
       alignment: AlignmentType.CENTER,
-      spacing: { before: 40, after: 40 }
+      spacing: { before: 35, after: 35 }
     });
   };
 
@@ -102,10 +106,9 @@ function buildPolesSupplyDocx(data) {
       font: fontName,
       size: headerSize,
       alignment: AlignmentType.CENTER,
-      spacing: { before: 30, after: 30 }
+      spacing: { before: 25, after: 25 }
     }),
-    makeSpannedHeader(10, 'No of Pages'),
-    makeSpannedHeader(11, 'Remarks')
+    makeSpannedHeader(10, 'Remarks')
   ];
 
   const headerRow2 = [
@@ -119,15 +122,17 @@ function buildPolesSupplyDocx(data) {
     new TableRow({ tableHeader: true, children: headerRow2 })
   ];
 
-  const totalRows = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  const requestedRows = Math.min(12, parseInt(data.rowCount, 10) || 4);
+  const totalRows = Math.max(4, bidders.length, requestedRows);
 
-  // Row height is ~28-32mm, which translates to taller spacing for hand writing
-  // For 4 bidders, padding is about 320 twips before & after
-  let rowPad = 320;
-  if (totalRows <= 4) rowPad = 340;
-  else if (totalRows === 5) rowPad = 260;
-  else rowPad = 180;
+  // Tuned so 4 rows (plus header, BOC officials & footer) fit cleanly on 1 A4 Landscape page
+  let rowPad = 280;
+  if (totalRows <= 4) rowPad = 280;
+  else if (totalRows === 5) rowPad = 210;
+  else if (totalRows === 6) rowPad = 160;
+  else if (totalRows <= 8) rowPad = 110;
+  else rowPad = 70;
 
   for (let r = 0; r < totalRows; r++) {
     const bData = bidders[r] || null;
@@ -135,7 +140,7 @@ function buildPolesSupplyDocx(data) {
     const dupStr = bData?.duplicate || bData?.duplicateReceived || '';
 
     const rowCells = [
-      textCell(`${r + 1}`, {
+      textCell(bData ? `${r + 1}` : '', {
         width: colDxa[0],
         bold: true,
         font: fontName,
@@ -181,15 +186,8 @@ function buildPolesSupplyDocx(data) {
         alignment: AlignmentType.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
-      textCell(bData?.noOfPages !== undefined && bData?.noOfPages !== null && bData?.noOfPages !== '' ? String(bData.noOfPages) : '', {
-        width: colDxa[10],
-        font: fontName,
-        size: 14,
-        alignment: AlignmentType.CENTER,
-        spacing: { before: rowPad, after: rowPad }
-      }),
       textCell(bData?.remarks || '', {
-        width: colDxa[11],
+        width: colDxa[10],
         font: fontName,
         size: 14,
         spacing: { before: rowPad, after: rowPad }
@@ -200,14 +198,19 @@ function buildPolesSupplyDocx(data) {
   }
 
   paragraphs.push(
-    new Table({
-      rows: tableRows,
-      width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA }
-    })
+      new Table({
+        rows: tableRows,
+        width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA }
+      })
   );
 
   // 4. BOC Officials & Receipt block
-  paragraphs.push(new Paragraph({ spacing: { before: 80, after: 60 } }));
+  paragraphs.push(
+      new Paragraph({
+        spacing: { before: 60, after: 40 },
+        children: [new TextRun({ text: '', size: 8 })]
+      })
+  );
   paragraphs.push(buildOfficialsAndReceipt(data));
 
   // 5. Footer (WPSII)
@@ -221,4 +224,3 @@ module.exports = {
   buildPolesSupplyDocx,
   generateOpeningSheetDocx: buildPolesSupplyDocx
 };
-

@@ -60,7 +60,6 @@ describe('Bolts & Nuts Opening Sheet', () => {
           bankPiv: 'BOC',
           bondNo: 'BB-1001',
           bidBondExpiredDate: '2027-02-15',
-          noOfPages: '12',
           remarks: 'Compliant',
           itemValues: [
             { makeModel: 'M16', unitPriceExcl: '12', totalVat: '1000' }

@@ -867,7 +867,7 @@ function renderBoltsNutsPdf(doc, data, metrics) {
 
     const itemValues = Array.isArray(bData?.itemValues) ? bData.itemValues : [];
     const hasData = Boolean(
-        bidderName || bData?.bondNo || bData?.remarks || bData?.noOfPages ||
+        bidderName || bData?.bondNo || bData?.remarks ||
         resolveBidderBankPivDisplay(bData, false) ||
         itemValues.some((iv) => Object.values(iv || {}).some((v) => typeof v !== 'boolean' && String(v ?? '').trim()))
     );
@@ -884,8 +884,7 @@ function renderBoltsNutsPdf(doc, data, metrics) {
           return bData?.bondNo || '';
         case 'bid_bond_expired_on':
           return bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || bData?.bidBondExpieredOn || '';
-        case 'no_of_pages':
-          return bData?.noOfPages || '';
+
         case 'remarks':
           return bData?.remarks || bData?.remaks || '';
         default:
@@ -907,7 +906,7 @@ function renderBoltsNutsPdf(doc, data, metrics) {
         drawCellBox(colXs[idx], blockStartY, colWidths[idx], blockH, 0.55);
         drawBidderNameBlock(bidderName, colXs[idx], blockStartY, colWidths[idx], blockH, bodyFontSize);
       } else if (
-        ['bank_piv', 'bond_no', 'bid_bond_expired_on', 'no_of_pages', 'remarks'].includes(col.key) ||
+        ['bank_piv', 'bond_no', 'bid_bond_expired_on', 'remarks'].includes(col.key) ||
         col.isCustom
       ) {
         if (isBidderLevelMerged(col)) {
@@ -1355,7 +1354,7 @@ function renderVehicleHiringPdf(doc, data, metrics) {
   // 3. Bidders Table (14 columns, 2-level header with merged groups, Branch removed)
   const colWidths = [
     32,   // 0. OFFER NO
-    118,  // 1. NAME & ADDRESS OF THE BIDDER
+    contentWidth - (32 + 48 + 48 + 48 + 48 + 56 + 48 + 48 + 48 + 60 + 46 + 58), // 1. NAME & ADDRESS OF THE BIDDER
     48,   // 2. DUPLICATE RECEIVED
     48,   // 3. CAPITAL COST (CC)
     48,   // 4. RUNNING COST (RC)
@@ -1367,7 +1366,6 @@ function renderVehicleHiringPdf(doc, data, metrics) {
     60,   // 10. BANK / PIV
     46,   // 11. BOND NO:
     58,   // 12. BID BOND EXPIERD ON
-    contentWidth - (32 + 118 + 48 + 48 + 48 + 48 + 56 + 48 + 48 + 48 + 60 + 46 + 58) // 13. NO OF PAGES
   ];
 
   const headerR1H = 15;
@@ -1444,14 +1442,13 @@ function renderVehicleHiringPdf(doc, data, metrics) {
     });
     x += grp2W;
 
-    drawSpanningHeader(13, 'NO OF\nPAGES');
   }
 
   function drawVehicleRow(y, rowIndex, rowData) {
     doc.lineWidth(1).strokeColor('#000000');
     let x = labelX;
 
-    for (let c = 0; c < 14; c++) {
+    for (let c = 0; c < colWidths.length; c++) {
       const w = colWidths[c];
       doc.rect(x, y, w, rowHeight).stroke();
 
@@ -1469,7 +1466,7 @@ function renderVehicleHiringPdf(doc, data, metrics) {
               'offerNo', 'bidderNameAddress', 'duplicateReceived', 'capitalCost',
               'runningCost', 'fuelEconomy', 'bidPrices2000km', 'vehicleNo',
               'yearOfRegistra', 'vehicleType', 'bankPiv', 'bondNo',
-              'bidBondExpierdOn', 'noOfPages'
+              'bidBondExpierdOn'
             ];
             cellVal = rowData[keys[c]] || '';
           }
@@ -1668,7 +1665,6 @@ function renderSecurityServicesPdf(doc, data, metrics) {
     33,   // 14. Branch
     33,   // 15. Bond No:
     40,   // 16. Bid Bond Expired On
-    27,   // 17. NO OF PAGES
     contentWidth - (26 + 78 + 42 + 74 + 38 + 38 + 33 + 33 + 33 + 38 + 42 + 38 + 35 + 33 + 33 + 33 + 40 + 27) // 18. Remaks (~42.9pt)
   ];
 
@@ -2007,7 +2003,6 @@ function renderSecurityServicesPdf(doc, data, metrics) {
  * 13:  Bank/PIV                          (group "Value of Bid Security")
  * 14:  Bond No.                          (group "Value of Bid Security")
  * 15:  Bid Bond Expired Date             (group "Value of Bid Security")
- * 16:  No of Pages                       (merged across all 7 rows)
  * 17:  REMAKS                            (merged across all 7 rows) [exact spelling]
  *
  * Total = 18 physical columns.
@@ -2643,7 +2638,6 @@ function renderCircuitBreakersPdf(doc, data, metrics) {
     });
     x += grpW;
 
-    drawSpanningHeader(11, 'No of\nPages');
     drawSpanningHeader(12, 'Remarks');
   }
 
@@ -2711,8 +2705,8 @@ function renderCircuitBreakersPdf(doc, data, metrics) {
         subX += w;
       };
 
-      drawItemCell(2, it.description || '', 'left');
-      drawItemCell(3, it.qtyFormatted || '', 'center');
+      drawItemCell(2, hasBidder ? (it.description || '') : '', 'left');
+      drawItemCell(3, hasBidder ? (it.qtyFormatted || '') : '', 'center');
       drawItemCell(4, pickVal('partModelNo', 'partNo', 'modelNo', 'catalogueModelNo', 'col_4'), 'center');
       drawItemCell(5, pickVal('unitExFactoryPrice', 'unitPriceWithoutVat', 'unitPriceExclVat', 'unitPrice', 'col_5'), 'right');
       drawItemCell(6, pickVal('totalExFactoryPrice', 'totalExFactoryPriceLkr', 'totalPriceWithoutVat', 'totalPriceExclVat', 'totalWithoutVat', 'totalPrice', 'col_6'), 'right');
@@ -2724,7 +2718,6 @@ function renderCircuitBreakersPdf(doc, data, metrics) {
     drawMergedCell(8, hasBidder ? resolveBidderBankPivDisplay(bData, false) : '', 'center');
     drawMergedCell(9, bData?.bondNo || '', 'center');
     drawMergedCell(10, bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || bData?.bidBondExpieredOn || '', 'center');
-    drawMergedCell(11, bData?.noOfPages ?? bData?.pages ?? '', 'center');
     drawMergedCell(12, bData?.remarks || bData?.remaks || '', 'left');
   }
 
@@ -3165,21 +3158,21 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
   curY += 6;
 
   // 3. Table Layout
-  // 11 logical columns:
+  // 11 logical columns (0-10); NO OF PAGES removed (check the extra 0.08 col below to confirm labels):
   // 0: OFFER NO (5.0%)
-  // 1: NAME & ADDRESS OF THE BIDDER (20.0%)
+  // 1: NAME & ADDRESS OF THE BIDDER (23.0%)
   // 2: DUPLICATE RECEIVED (6.5%)
   // Group BID PRICES:
   // 3: Lot No. (3.5%)
-  // 4: Price (Excluding VAT) (11.0%)
-  // 5: Price (Including VAT) (11.0%)
+  // 4: Price (Excluding VAT) (10.0%)
+  // 5: Price (Including VAT) (10.0%)
   // Group VALUE OF THE BID SECURITY {bidSecurityAmount}:
-  // 6: BANK / PIV (8.0%)
-  // 7: BOND NO: (10.0%)
-  // 8: BID BOND EXPIERED ON (9.0%) [exact spelling]
-  // 9: NO OF PAGES (5.0%)
+  // 6: BANK / PIV (6.5%)
+  // 7: BOND NO: (8.5%)
+  // 8: (verify label for this 8.0% col in the header code below)
+  // 9: BID BOND EXPIERED ON (8.0%) [exact spelling]
   // 10: REMAKS (11.0%) [exact spelling]
-  const pctWidths = [0.05, 0.18, 0.065, 0.035, 0.10, 0.10, 0.065, 0.085, 0.08, 0.08, 0.05, 0.11];
+  const pctWidths = [0.05, 0.23, 0.065, 0.035, 0.10, 0.10, 0.065, 0.085, 0.08, 0.08, 0.11];
   const colWidths = pctWidths.map(p => Math.floor(contentWidth * p));
   let allocated = colWidths.reduce((a, b) => a + b, 0);
   colWidths[1] += (contentWidth - allocated); // assign rounding diff to bidder name
@@ -3271,14 +3264,11 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
     doc.text('BID BOND\nEXPIRED ON', x + 2, y + headerH1 + 3, { width: colWidths[9] - 4, align: 'center' });
     x += colWidths[9];
 
-    // Col 10: NO OF PAGES (spans 2 rows)
-    doc.rect(x, y, colWidths[10], totalHeaderH).stroke();
-    doc.fontSize(7.5).text('NO OF\nPAGES', x + 1, y + 9, { width: colWidths[10] - 2, align: 'center' });
-    x += colWidths[10];
+
 
     // Col 11: REMAKS (spans 2 rows, exact spelling)
-    doc.rect(x, y, colWidths[11], totalHeaderH).stroke();
-    doc.text('REMAKS', x + 2, y + 13, { width: colWidths[11] - 4, align: 'center' });
+    doc.rect(x, y, colWidths[10], totalHeaderH).stroke();
+    doc.text('REMAKS', x + 2, y + 13, { width: colWidths[10] - 4, align: 'center' });
   }
 
   function drawLotWiseBidderBlock(blockY, blockIdx, bidderData) {
@@ -3290,7 +3280,6 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
     const dupStr = bidderData?.duplicateReceived !== undefined && bidderData?.duplicateReceived !== null
       ? (bidderData.duplicateReceived === true || bidderData.duplicateReceived === 'Yes' || bidderData.duplicateReceived === 'Y' ? 'Yes' : (bidderData.duplicateReceived === false || bidderData.duplicateReceived === 'No' || bidderData.duplicateReceived === 'N' ? 'No' : String(bidderData.duplicateReceived)))
       : '';
-    const pagesStr = bidderData?.noOfPages !== undefined && bidderData?.noOfPages !== null ? String(bidderData.noOfPages) : '';
     const remarksStr = bidderData?.remarks || bidderData?.remaks || '';
 
     // Col 0: OFFER NO (vertically merged across lots)
@@ -3353,19 +3342,11 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
 
     x = middleColsXStart + middleColsTotalW;
 
-    // Col 10: NO OF PAGES (vertically merged across lots)
-    doc.rect(x, blockY, colWidths[10], blockHeight).stroke();
-    if (pagesStr) {
-      doc.fontSize(8).font(fontRegular);
-      doc.text(pagesStr, x + 2, blockY + (blockHeight / 2) - 5, { width: colWidths[10] - 4, align: 'center' });
-    }
-    x += colWidths[10];
-
     // Col 11: REMAKS (vertically merged across lots)
-    doc.rect(x, blockY, colWidths[11], blockHeight).stroke();
+    doc.rect(x, blockY, colWidths[10], blockHeight).stroke();
     if (remarksStr) {
       doc.fontSize(8).font(fontRegular);
-      doc.text(remarksStr, x + 3, blockY + 3, { width: colWidths[11] - 6, align: 'left' });
+      doc.text(remarksStr, x + 3, blockY + 3, { width: colWidths[10] - 6, align: 'left' });
     }
   }
 
@@ -3899,27 +3880,23 @@ function renderPolesSupplyPdf(doc, data, metrics) {
   doc.text(dateTimeStr, valueX, curY);
   curY += 16;
 
-  // 3. 13-Column Table
+  // 3. 11-Column Poles Supply Table (Unit Price in words, Branch & No of Pages removed)
   // Total printable width ~756.89 pt on A4 landscape
-  // Percentages from spec:
-  // Col 0: Offer No (4.5% ~ 34pt)
-  // Col 1: NAME & ADDRESS OF THE BIDDER (19% ~ 144pt)
-  // Col 2: Duplicate (5% ~ 38pt)
-  // Col 3: Unit Price in Figures (9.5% ~ 72pt)
-  // Col 4: Unit Price in words (9.5% ~ 72pt)
-  // Col 5: Total Amount Without VAT (9.5% ~ 72pt)
-  // Col 6: Total VAT Component (9% ~ 68pt)
-  // Col 7: Total Amount with VAT (9.5% ~ 72pt)
-  // Col 8: Bank/PIV (5% ~ 38pt)
-  // Col 9: Bond No. (5.5% ~ 42pt)
-  // Col 10: Bid Bond Expired on (5.5% ~ 42pt)
-  // Col 11: No of Pages (4% ~ 30pt)
-  // Col 12: Remarks (rest ~ 32.89pt or scaled up to ~68pt)
-  // 12-column Poles Supply layout (Unit Price in words & Branch removed)
-  const colPcts = [0.045, 0.20, 0.05, 0.10, 0.10, 0.095, 0.10, 0.055, 0.055, 0.06, 0.045, 0.095];
+  // Col 0: Offer No (4.5%)
+  // Col 1: NAME & ADDRESS OF THE BIDDER (24.5%)
+  // Col 2: Duplicate (5.0%)
+  // Col 3: Unit Price in Figures (10.0%)
+  // Col 4: Total Amount Without VAT (10.0%)
+  // Col 5: Total VAT Component (9.5%)
+  // Col 6: Total Amount with VAT (10.0%)
+  // Col 7: Bank/PIV (5.5%)
+  // Col 8: Bond No. (5.5%)
+  // Col 9: Bid Bond Expired on (6.0%)
+  // Col 10: Remarks (9.5%)
+  const colPcts = [0.045, 0.245, 0.05, 0.10, 0.10, 0.095, 0.10, 0.055, 0.055, 0.06, 0.095];
   const colWidths = colPcts.map(p => Math.round(contentWidth * p));
   let wSum = colWidths.reduce((a, b) => a + b, 0);
-  colWidths[11] += (contentWidth - wSum); // adjust rounding on last column
+  colWidths[10] += (contentWidth - wSum); // adjust rounding on last column (Remarks)
 
   const colX = [];
   let currX = labelX;
@@ -3980,8 +3957,7 @@ function renderPolesSupplyPdf(doc, data, metrics) {
       });
     });
 
-    drawSpannedCol(10, 'No of Pages');
-    drawSpannedCol(11, 'Remarks');
+    drawSpannedCol(10, 'Remarks');
   };
 
   drawPolesHeader(curY);
@@ -4001,7 +3977,7 @@ function renderPolesSupplyPdf(doc, data, metrics) {
     const y = curY;
 
     // Draw all 12 cells
-    for (let c = 0; c < 12; c++) {
+    for (let c = 0; c < colWidths.length; c++) {
       doc.rect(colX[c], y, colWidths[c], rowHeight).stroke();
     }
 
@@ -4073,20 +4049,13 @@ function renderPolesSupplyPdf(doc, data, metrics) {
       });
     }
 
-    // Col 10: No of Pages
-    if (bData && bData.noOfPages !== undefined && bData.noOfPages !== null && bData.noOfPages !== '') {
-      doc.fontSize(8).font(fontRegular);
-      doc.text(String(bData.noOfPages), colX[10], y + (rowHeight / 2) - 5, {
-        width: colWidths[10],
-        align: 'center'
-      });
-    }
+
 
     // Col 11: Remarks
     if (bData && bData.remarks) {
       doc.fontSize(7.5).font(fontRegular);
-      doc.text(bData.remarks, colX[11] + 2, y + 4, {
-        width: colWidths[11] - 4
+      doc.text(bData.remarks, colX[10] + 2, y + 4, {
+        width: colWidths[10] - 4
       });
     }
 
