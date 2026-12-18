@@ -2711,8 +2711,8 @@ function renderCircuitBreakersPdf(doc, data, metrics) {
         subX += w;
       };
 
-      drawItemCell(2, it.description || '', 'left');
-      drawItemCell(3, it.qtyFormatted || '', 'center');
+      drawItemCell(2, hasBidder ? (it.description || '') : '', 'left');
+      drawItemCell(3, hasBidder ? (it.qtyFormatted || '') : '', 'center');
       drawItemCell(4, pickVal('partModelNo', 'partNo', 'modelNo', 'catalogueModelNo', 'col_4'), 'center');
       drawItemCell(5, pickVal('unitExFactoryPrice', 'unitPriceWithoutVat', 'unitPriceExclVat', 'unitPrice', 'col_5'), 'right');
       drawItemCell(6, pickVal('totalExFactoryPrice', 'totalExFactoryPriceLkr', 'totalPriceWithoutVat', 'totalPriceExclVat', 'totalWithoutVat', 'totalPrice', 'col_6'), 'right');

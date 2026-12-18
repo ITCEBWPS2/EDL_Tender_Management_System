@@ -3766,7 +3766,7 @@ function OpeningSheetEditorInner({
                                   lineHeight: 1.15
                                 }}
                               >
-                                {renderItemDisplay(item)}
+                                {hasAnyData ? renderItemDisplay(item) : ''}
                               </td>
                             );
                           }
@@ -3785,7 +3785,7 @@ function OpeningSheetEditorInner({
                                   textAlign: 'center'
                                 }}
                               >
-                                {formatBoltsQuantity(item.qty)}
+                                {hasAnyData ? formatBoltsQuantity(item.qty) : ''}
                               </td>
                             );
                           }
@@ -4209,10 +4209,10 @@ function OpeningSheetEditorInner({
                               </td>
                             )}
                             <td className="p-2 align-top text-left font-normal" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
-                              {it.description || (bidder ? getBidderFieldValue(bidder, 'itemDescription') : '')}
+                              {bidder && bidderHasData(bidder) ? (it.description || getBidderFieldValue(bidder, 'itemDescription')) : ''}
                             </td>
                             <td className="p-1 align-top text-center font-normal" style={{ border: '1px solid #000' }}>
-                              {it.qty ? `${it.qty} ${it.unit || 'Nos'}`.trim() : (bidder ? getBidderFieldValue(bidder, 'qty') : '')}
+                              {bidder && bidderHasData(bidder) ? (it.qty ? `${it.qty} ${it.unit || 'Nos'}`.trim() : getBidderFieldValue(bidder, 'qty')) : ''}
                             </td>
                             <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'unitPriceWithoutVat')) : ''}</td>
                             <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'totalPriceWithoutVat')) : ''}</td>
@@ -4469,13 +4469,13 @@ function OpeningSheetEditorInner({
                                     className="cb-align-left p-1.5 align-middle text-left font-normal"
                                     style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
                                 >
-                                  {it.description || (bidder ? getBidderFieldValue(bidder, 'itemDescription') : '')}
+                                  {hasAnyBidderData ? (it.description || (bidder ? getBidderFieldValue(bidder, 'itemDescription') : '')) : ''}
                                 </td>
                                 <td
                                     className="p-1 align-middle text-center font-normal"
                                     style={{ border: '1px solid #000' }}
                                 >
-                                  {it.qty || (bidder ? getBidderFieldValue(bidder, 'qty') : '')}
+                                  {hasAnyBidderData ? (it.qty || (bidder ? getBidderFieldValue(bidder, 'qty') : '')) : ''}
                                 </td>
                                 <td
                                     style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}

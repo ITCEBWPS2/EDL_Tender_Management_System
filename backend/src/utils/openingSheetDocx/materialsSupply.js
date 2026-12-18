@@ -250,7 +250,7 @@ function buildCircuitBreakersDocx(data) {
       }
 
       rowCells.push(
-          textCell(it.description || '', {
+          textCell(hasBidder ? (it.description || '') : '', {
             width: colDxa[2],
             verticalAlign: VerticalAlign.CENTER,
             font: fontName,
@@ -260,7 +260,7 @@ function buildCircuitBreakersDocx(data) {
           })
       );
       rowCells.push(
-          textCell(it.qtyFormatted || '', {
+          textCell(hasBidder ? (it.qtyFormatted || '') : '', {
             width: colDxa[3],
             alignment: AlignmentType.CENTER,
             verticalAlign: VerticalAlign.CENTER,
