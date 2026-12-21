@@ -51,11 +51,11 @@ import { Clerk2ReportsPage } from './pages/clerk/Clerk2ReportsPage';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
 
 function RootRoute() {
-  const { isAuthenticated, user, getRoleHomeRoute } = useAuth();
-  if (isAuthenticated && user) {
-    return <Navigate to={getRoleHomeRoute(user.role)} replace />;
-  }
-  return <WelcomePage />;
+    const { isAuthenticated, user, getRoleHomeRoute } = useAuth();
+    if (isAuthenticated && user) {
+        return <Navigate to={getRoleHomeRoute(user.role)} replace />;
+    }
+    return <Navigate to="/login" replace />;
 }
 
 function NotFoundRedirect() {
