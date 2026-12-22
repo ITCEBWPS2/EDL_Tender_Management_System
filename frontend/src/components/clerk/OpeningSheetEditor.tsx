@@ -302,7 +302,6 @@ interface OpeningSheetData {
   civilSavedMultiBillItems?: CivilBillItem[];
 
   overriddenFields?: string[];
-  overriddenFields?: string[];
   lastSyncedValues?: {
     tenderNumber?: string;
     tenderDescription?: string;
@@ -2494,136 +2493,109 @@ function OpeningSheetEditorInner({
 
   const handlePrint = async () => {
     const container = document.getElementById('opening-sheet-print-container');
-    if (!container) {
-      window.print();
-      return;
-    }
+    if (!container) return;
+
+    const pageW = isPortraitPreview ? 210 : 297;
+    const pageH = isPortraitPreview ? 297 : 210;
+    const margin = 10; // mm, keeps text away from the printer's unprintable edge
+    const w = pageW - margin * 2;
+    const h = pageH - margin * 2 - 1;
+
+    // Sheets with few columns can use large text; wide sheets need smaller text
+    const roomy = formData?.sheetType === 'building_rental';
+    const dense = isSecurity || isJanitorial;
+    const titlePt = roomy ? 18 : 16;
+    const headPt = roomy ? 13 : 11.5;
+    const thPt = roomy ? 12.5 : dense ? 7.5 : 9;
+    const tdPt = roomy ? 12 : dense ? 8.5 : 10;
+    const footPt = roomy ? 12.5 : 11;
 
     const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.setAttribute('aria-hidden', 'true');
+    iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${w}mm;height:${h}mm;border:0;visibility:hidden`;
     document.body.appendChild(iframe);
-
-    const doc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!doc) {
-      document.body.removeChild(iframe);
-      window.print();
-      return;
-    }
+    const doc = iframe.contentDocument!;
 
     const headStyles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
-      .map((el) => el.outerHTML)
-      .join('\n');
+        .map((el) => el.outerHTML)
+        .join('\n');
+
+    const typography = isCanteen || isCivil ? '' : `
+      [data-sheet-header] { margin-bottom: 10px !important; }
+      [data-sheet-header] > div.text-center { font-size: ${titlePt}pt !important; }
+      [data-sheet-header][class*="space-y"], [data-sheet-header] [class*="space-y"] { font-size: ${headPt}pt !important; line-height: 1.5 !important; }
+      table:not([data-sheet-footer] table) th { font-size: ${thPt}pt !important; padding: 4px 3px !important; }
+      table:not([data-sheet-footer] table) td { font-size: ${tdPt}pt !important; padding: 3px !important; }
+      [data-sheet-footer], [data-sheet-footer] * { font-size: ${footPt}pt !important; }
+      [data-sheet-footer] tbody tr { height: 28px !important; }
+    `;
 
     doc.open();
-    doc.write(`<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Opening Sheet</title>
-  ${headStyles}
-  <style>
-    @page { size: ${isPortraitPreview ? 'A4 portrait' : 'A4 landscape'}; margin: 0 !important; }
-    html, body {
-      margin: 0 !important;
-      padding: 0 !important;
-      background: #fff !important;
-      font-family: "Times New Roman", Times, serif !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-    #opening-sheet-print-container {
-      width: 100% !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      display: block !important;
-      overflow: visible !important;
-    }
-    .a4-landscape-page-wrapper {
-      display: block !important;
-      width: ${isPortraitPreview ? '210mm' : '297mm'} !important;
-      height: ${isPortraitPreview ? '296.5mm' : '209.5mm'} !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      border: none !important;
-      border-radius: 0 !important;
-      box-shadow: none !important;
-      overflow: hidden !important;
-      position: relative !important;
-      page-break-after: always !important;
-      break-after: page !important;
-      page-break-inside: avoid !important;
-      break-inside: avoid !important;
-    }
-    .a4-landscape-page-wrapper:last-child {
-      page-break-after: auto !important;
-      break-after: auto !important;
-    }
-    .a4-landscape-page-inner {
-      position: relative !important;
-      top: 0 !important;
-      left: 0 !important;
-      transform: none !important;
-      width: ${activePageWidthPx}px !important;
-      min-height: ${activePageHeightPx}px !important;
-      margin: 0 !important;
-      border: none !important;
-      box-shadow: none !important;
-      overflow: visible !important;
-      box-sizing: border-box !important;
-    }
-    tr { page-break-inside: avoid !important; break-inside: avoid !important; }
-    .no-print { display: none !important; }
-    [data-field], .sheet-field-highlight { outline: none !important; background: transparent !important; }
-  </style>
-</head>
-<body>${container.outerHTML}</body>
-</html>`);
+    doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8">${headStyles}
+      <style>
+        @page { size: A4 ${isPortraitPreview ? 'portrait' : 'landscape'}; margin: ${margin}mm !important; }
+        html, body { margin: 0 !important; padding: 0 !important; width: ${w}mm !important;
+          height: auto !important; min-height: 0 !important; background: #fff !important; }
+        #opening-sheet-print-container { width: ${w}mm !important; margin: 0 !important; }
+        #opening-sheet-print-container > * { margin: 0 !important; display: block !important; }
+        .a4-landscape-page-wrapper { width: ${w}mm !important; height: ${h}mm !important;
+          margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important;
+          border-radius: 0 !important; overflow: hidden !important; break-inside: avoid; }
+        #opening-sheet-print-container > * + * { break-before: page; }
+        .a4-landscape-page-inner { position: static !important; width: 100% !important; height: 100% !important;
+          min-height: 0 !important; padding: 0 !important; transform: none !important;
+          display: flex !important; flex-direction: column !important; }
+        [data-sheet-footer] { margin-top: auto !important; }
+        .no-print { display: none !important; }
+        ${typography}
+      </style></head><body>${container.outerHTML}</body></html>`);
     doc.close();
 
-    try {
-      if (doc.fonts && doc.fonts.ready) {
-        await doc.fonts.ready;
-      }
-    } catch {
-      // ignore font wait errors
-    }
+    // Wait for stylesheets and fonts before measuring
+    await Promise.all(Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).map(
+        (l) => l.sheet ? null : new Promise((r) => { l.onload = l.onerror = r; setTimeout(r, 3000); })
+    ));
 
-    // Scale each page wrapper's inner sheet so even slightly overflowing content fits onto 1 A4 page
-    const wrappers = Array.from(doc.querySelectorAll('.a4-landscape-page-wrapper')) as HTMLElement[];
-    wrappers.forEach((wrapper) => {
-      const inner = wrapper.querySelector('.a4-landscape-page-inner') as HTMLElement | null;
-      if (!inner) return;
-      const targetW = wrapper.clientWidth || activePageWidthPx;
-      const targetH = wrapper.clientHeight || activePageHeightPx;
-      const contentW = Math.max(inner.scrollWidth, activePageWidthPx);
-      const contentH = Math.max(inner.scrollHeight, activePageHeightPx);
-      if (contentH > activePageHeightPx) {
-        inner.style.height = `${contentH}px`;
+    // Remove the preview's print rules, which conflict with the ones above
+    Array.from(doc.styleSheets).forEach((sheet) => {
+      try {
+        for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+          const rule = sheet.cssRules[i] as CSSMediaRule;
+          if (rule.media?.mediaText === 'print') sheet.deleteRule(i);
+        }
+      } catch { /* cross-origin stylesheet */ }
+    });
+    await doc.fonts.ready;
+
+    doc.querySelectorAll<HTMLElement>('.a4-landscape-page-inner').forEach((inner) => {
+      const table = inner.querySelector<HTMLTableElement>('table');
+      const footer = inner.querySelector<HTMLElement>('[data-sheet-footer]');
+
+      // Make every preview wrapper fill the page
+      let el = (footer ?? table)?.parentElement;
+      while (el && el !== inner) {
+        el.style.cssText += ';width:100%;height:100%;min-height:0;transform:none;zoom:1;display:flex;flex-direction:column';
+        el = el.parentElement;
       }
-      const fitScale = Math.min(targetW / contentW, targetH / contentH);
-      inner.style.transform = `scale(${fitScale})`;
-      inner.style.transformOrigin = 'top left';
+
+      // Stretch the table rows into the empty space
+      if (table && footer && !isCanteen && !isCivil) {
+        const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tbody > tr'));
+        const gap = footer.getBoundingClientRect().top - table.getBoundingClientRect().bottom - 16;
+        if (rows.length && gap > 0) {
+          const heights = rows.map((r) => r.getBoundingClientRect().height);
+          rows.forEach((r, i) =>
+              r.style.setProperty('height', `${heights[i] + Math.floor(gap / rows.length)}px`, 'important'));
+        }
+      }
+
+      // Shrink only if the content is too big for the page
+      const scale = Math.min(inner.clientWidth / inner.scrollWidth, inner.clientHeight / inner.scrollHeight);
+      if (scale < 0.99) inner.style.setProperty('zoom', String(scale));
     });
 
-    const cleanup = () => {
-      setTimeout(() => {
-        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-      }, 200);
-    };
-
-    if (iframe.contentWindow) {
-      iframe.contentWindow.addEventListener('afterprint', cleanup, { once: true });
-      iframe.contentWindow.focus();
-      iframe.contentWindow.print();
-    } else {
-      cleanup();
-    }
+    iframe.contentWindow!.addEventListener('afterprint', () => iframe.remove(), { once: true });
+    iframe.contentWindow!.focus();
+    iframe.contentWindow!.print();
   };
 
   if (isLoading) {
@@ -4302,14 +4274,14 @@ function OpeningSheetEditorInner({
                     <div className="mb-2 space-y-0.5 text-[12px] leading-[1.2]">
                       <div className="flex items-start">
                         <span className="w-56 shrink-0 font-normal">Tender No</span>
-                        <span className="w-4 shrink-0 text-center font-normal"></span>
+                        <span className="w-4 shrink-0 text-center font-normal">:</span>
                         <span className="font-normal flex-1" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       {formData.tenderNumber || '[Tender No]'}
                     </span>
                       </div>
                       <div className="flex items-start">
                         <span className="w-56 shrink-0 font-normal">Description of the Tender</span>
-                        <span className="w-4 shrink-0 text-center font-normal"></span>
+                        <span className="w-4 shrink-0 text-center font-normal">:</span>
                         <span
                             data-sheet-desc
                             data-base-pt="9.5"
@@ -4323,7 +4295,7 @@ function OpeningSheetEditorInner({
                       </div>
                       <div className="flex items-start pt-1">
                         <span className="w-56 shrink-0 font-normal">Date &amp; Time of the Opening</span>
-                        <span className="w-4 shrink-0 text-center font-normal"></span>
+                        <span className="w-4 shrink-0 text-center font-normal">:</span>
                         <div className="flex-1 font-normal flex items-center gap-24">
                           <span>{openTimeStr}</span>
                           <span>{openDateStr}</span>
@@ -8212,19 +8184,19 @@ function OpeningSheetEditorInner({
                 padding-left: 2mm !important;
               }
               #opening-sheet-print-container .bolts-nuts-table th {
-                font-size: 7.5pt !important;
-                line-height: 1.1 !important;
-                padding: 1px 2px !important;
-                overflow: visible !important;
-                word-break: normal !important;
-                overflow-wrap: normal !important;
-                hyphens: none !important;
-              }
-              
-              #opening-sheet-print-container .circuit-breakers-table th {
-  font-size: 7.5pt !important;
-  line-height: 1.12 !important;
-  padding: 2px 3px !important;
+  font-size: 8.5pt !important;
+  line-height: 1.15 !important;
+  padding: 3px 2px !important;
+  overflow: visible !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  hyphens: none !important;
+}
+
+#opening-sheet-print-container .circuit-breakers-table th {
+  font-size: 8.5pt !important;
+  line-height: 1.15 !important;
+  padding: 3px 3px !important;
 }
 #opening-sheet-print-container .circuit-breakers-table td.cb-align-left {
   text-align: left !important;

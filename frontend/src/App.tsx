@@ -2,7 +2,6 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SelectedTenderProvider } from './context/SelectedTenderContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import { WelcomePage } from './pages/WelcomePage';
 import { LoginPage } from './pages/LoginPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
@@ -23,7 +22,6 @@ import { BecAppointmentLetterListPage } from './pages/clerk/BecAppointmentLetter
 import { OpeningSheetSidebarPage } from './pages/clerk/OpeningSheetSidebarPage';
 import { Clerk2TenderManagePage } from './pages/clerk/Clerk2TenderManagePage';
 import { Clerk3TenderManagePage } from './pages/clerk/Clerk3TenderManagePage';
-import { UserDashboard } from './pages/user/UserDashboard';
 
 import { RecordsPage } from './pages/RecordsPage';
 import { AddEditRecordPage } from './pages/AddEditRecordPage';
