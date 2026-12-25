@@ -1160,7 +1160,7 @@ function renderBuildingRentalPdf(doc, data, metrics) {
 
   const allColWidths = [serialColWidth, ...otherColWidths];
   const headerHeight = 34;
-  const totalRows = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 3)));
+  const totalRows = Math.max(3, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 3)));
 
   let rowHeight = 68;
   if (totalRows === 4) rowHeight = 54;
@@ -1185,7 +1185,7 @@ function renderBuildingRentalPdf(doc, data, metrics) {
     doc.lineWidth(1).strokeColor('#000000');
     let x = labelX;
     doc.rect(x, y, allColWidths[0], rowHeight).stroke();
-    const serialText = rowData ? String(rowIndex + 1) : '';
+    const serialText = String(rowIndex + 1);
     if (serialText) {
       doc.fontSize(11).font(fontRegular);
       doc.text(serialText, x, y + (rowHeight / 2) - 6, { width: allColWidths[0], align: 'center' });
