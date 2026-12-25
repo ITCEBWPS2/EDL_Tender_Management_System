@@ -2519,7 +2519,10 @@ function OpeningSheetEditorInner({
         .map((el) => el.outerHTML)
         .join('\n');
 
-    const typography = isCanteen || isCivil ? '' : `
+    const typography = isCanteen ? '' : isCivil ? `
+      .a4-landscape-page-inner, .a4-landscape-page-inner * { font-size: 11pt !important; line-height: 1.25 !important; }
+      .a4-landscape-page-inner th, .a4-landscape-page-inner td { padding: 4px 5px !important; }
+    ` : `
       [data-sheet-header] { margin-bottom: 10px !important; }
       [data-sheet-header] > div.text-center { font-size: ${titlePt}pt !important; }
       [data-sheet-header][class*="space-y"], [data-sheet-header] [class*="space-y"] { font-size: ${headPt}pt !important; line-height: 1.5 !important; }
@@ -2583,9 +2586,21 @@ function OpeningSheetEditorInner({
       }
 
       // Stretch the table rows into the empty space
-      if (table && footer && !isCanteen && !isCivil) {
+      if (table && !isCanteen && (footer || isCivil)) {
         const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tbody > tr'));
-        const gap = footer.getBoundingClientRect().top - table.getBoundingClientRect().bottom - 16;
+        let gap = 0;
+
+        if (isCivil) {
+          // Free space = page bottom - table bottom - committee block
+          const tables = inner.querySelectorAll('table');
+          const committee = tables.length > 1 ? tables[tables.length - 1] : null;
+          gap = inner.getBoundingClientRect().bottom
+              - table.getBoundingClientRect().bottom
+              - (committee ? committee.getBoundingClientRect().height + 50 : 16);
+        } else if (footer) {
+          gap = footer.getBoundingClientRect().top - table.getBoundingClientRect().bottom - 16;
+        }
+
         if (rows.length && gap > 0) {
           const heights = rows.map((r) => r.getBoundingClientRect().height);
           rows.forEach((r, i) =>

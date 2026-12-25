@@ -1,9 +1,6 @@
 const {
   PRINTABLE_WIDTH_DXA,
-  PRINTABLE_HEIGHT_DXA,
   estimateWrappedLines,
-  computeDocxDynamicRowHeightDxa,
-  thinBorder,
   textCell,
   resolveBidderBankPivDisplay,
   buildTopBlock,
@@ -19,322 +16,259 @@ const {
 const { VerticalAlign } = require('docx');
 const { formatMoneyFixed2, resolveSecurityMergedTotal } = require('../amountFormat');
 
-function buildSecurityServicesDocx(data) {
-  const fontName = 'Times New Roman';
-  const paragraphs = [];
+const FONT = 'Times New Roman';
+const DEFAULT_HEADING = 'Electricity Distribution Lanka (Private) Limited';
+const BIDDERS_PER_PAGE = 3;
+const MAX_BIDDERS = 12;
 
-  const headingText = data.companyHeading || 'Electricity Distribution Lanka (Private) Limited';
-  paragraphs.push(
-      new Paragraph({
+// Total height shared by the 3 bidder blocks on a page. Lower these if a page overflows.
+const TABLE_BODY_DXA = 5000;
+const TABLE_BODY_DXA_LONG_DESCRIPTION = 4600;
+const MIN_ROW_DXA = 300;
+
+const COL_DXA = [
+  495,  // 0. Offer No
+  1900, // 1. Name & address of the bidder
+  685,  // 2. Duplicate received
+  1820, // 3. Description
+  750,  // 4. With commission
+  750,  // 5. Without commission
+  635,  // 6. EPF (paid to employee)
+  635,  // 7. ETF (paid to employee)
+  635,  // 8. EPF (paid from shift)
+  750,  // 9. Price per 12 hr. incl. EPF & ETF
+  785,  // 10. Commission for 12 hrs
+  785,  // 11. Total cost excl. VAT
+  675,  // 12. VAT component
+  780,  // 13. Bank / PIV
+  720,  // 14. Bond No
+  850,  // 15. Bid bond expired on
+  1488  // 16. Remarks
+];
+
+// Columns 4 to 12 hold the rate values
+const RATE_COLUMNS = [
+  { col: 4, id: 'price_with_comm', legacyKey: 'ratesShiftWithoutFirearms' },
+  { col: 5, id: 'price_c', legacyKey: 'priceC' },
+  { col: 6, id: 'epf_paid_to_emp', legacyKey: 'epfEmployeeD' },
+  { col: 7, id: 'etf_paid_to_emp', legacyKey: 'etfEmployeeE' },
+  { col: 8, id: 'epf_paid_from_emp', legacyKey: 'epfShiftF' },
+  { col: 9, id: 'price_incl_epf', legacyKey: 'priceInclEpfCF' },
+  { col: 10, id: 'commission_12hr', legacyKey: 'commission12Hr' },
+  { col: 11, id: 'total_excl_vat', legacyKey: 'totalCostExclVat' },
+  { col: 12, id: 'vat_component', legacyKey: 'vatComponent' }
+];
+
+const sumWidths = (from, to) => COL_DXA.slice(from, to + 1).reduce((sum, w) => sum + w, 0);
+
+const headerCell = (text, options) =>
+    textCell(text, {
+      bold: true,
+      font: FONT,
+      size: 13,
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 30, after: 30 },
+      ...options
+    });
+
+// Must return new cells on every call: docx modifies rows that contain rowSpan cells
+function buildHeaderRows(bidSecurityAmount) {
+  const spanned = (col, text) =>
+      headerCell(text, { width: COL_DXA[col], rowSpan: 2, spacing: { before: 40, after: 40 } });
+
+  const group = (from, to, text) =>
+      headerCell(text, { width: sumWidths(from, to), columnSpan: to - from + 1 });
+
+  const sub = (col, text, size = 12) =>
+      headerCell(text, { width: COL_DXA[col], size, spacing: { before: 25, after: 25 } });
+
+  const topRow = [
+    spanned(0, 'OFFER\nNO'),
+    spanned(1, 'NAME & ADDRESS OF\nTHE BIDDER'),
+    spanned(2, 'DUPLICATE\nRECEIVED'),
+    spanned(3, 'DISCRIPTION'),
+    group(4, 5, 'Price per person per 12-hr. shift'),
+    group(6, 8, 'Statutory Payments'),
+    spanned(9, 'Price Per 12\nhr. Including\nEPF & ETF'),
+    spanned(10, 'Commission\nfor 12 hrs'),
+    spanned(11, 'Total Cost\nexcluding\nVAT'),
+    spanned(12, 'VAT\nComponent'),
+    group(13, 15, `VALUE OF THE BID SECURITY ${bidSecurityAmount}`),
+    spanned(16, 'Remaks')
+  ];
+
+  const bottomRow = [
+    sub(4, 'With\nCommission'),
+    sub(5, 'Without\nCommission'),
+    sub(6, 'EPF\n(Paid to\nemployee)', 11),
+    sub(7, 'ETF\n(Paid to\nemployee)', 11),
+    sub(8, 'EPF\n(Paid from\nshift)', 11),
+    sub(13, 'Bank/PIV'),
+    sub(14, 'Bond No:'),
+    sub(15, 'Bid Bond\nExpired On')
+  ];
+
+  return [
+    new TableRow({ tableHeader: true, children: topRow }),
+    new TableRow({ tableHeader: true, children: bottomRow })
+  ];
+}
+
+function buildBidderRows(bidder, index, { rowTemplates, daysCount, rowHeight, spacing, margins }) {
+  const rowSpan = rowTemplates.length;
+
+  const blockCell = (col, text, options = {}) =>
+      textCell(text, {
+        width: COL_DXA[col],
+        rowSpan,
+        font: FONT,
+        size: 13,
         alignment: AlignmentType.CENTER,
-        spacing: { before: 0, after: 60 },
-        children: [
-          new TextRun({
-            text: headingText,
-            bold: true,
-            font: fontName,
-            size: 24
-          })
-        ]
-      })
+        spacing,
+        ...options
+      });
+
+  const amountCell = (text, options) =>
+      textCell(text, {
+        alignment: AlignmentType.RIGHT,
+        verticalAlign: VerticalAlign.CENTER,
+        font: FONT,
+        spacing,
+        ...options
+      });
+
+  return rowTemplates.map((template, r) => {
+    const isFirst = r === 0;
+    const cells = [];
+
+    if (isFirst) {
+      cells.push(
+          blockCell(0, bidder ? `${index + 1}` : '', { size: 14, margins }),
+          blockCell(1, bidder?.bidderNameAddress || bidder?.nameAndAddress || bidder?.name || '', {
+            alignment: undefined
+          }),
+          blockCell(2, bidder?.duplicateReceived || '', { size: 14 })
+      );
+    }
+
+    const description = String(template.description || '')
+        .replace(/\{days\}/gi, String(daysCount))
+        .replace(/366/g, String(daysCount));
+
+    cells.push(textCell(description, { width: COL_DXA[3], font: FONT, size: 12, spacing }));
+
+    if (template.layout === 'merged') {
+      const total = formatMoneyFixed2(resolveSecurityMergedTotal(bidder, r));
+
+      cells.push(amountCell(total, {
+        width: sumWidths(4, 12),
+        columnSpan: RATE_COLUMNS.length,
+        size: total.length > 20 ? 12 : 13,
+        margins: { top: 15, bottom: 15, left: 30, right: 60 }
+      }));
+    } else {
+      RATE_COLUMNS.forEach(({ col, id, legacyKey }) => {
+        const key = `row_${r}_${id}`;
+        let value = bidder ? (bidder[key] ?? bidder.values?.[key]) : '';
+
+        // Older saved sheets stored the first row under different keys
+        if (isFirst && bidder && (value === undefined || value === '')) {
+          value = bidder.values?.[legacyKey] ?? bidder[legacyKey] ?? '';
+        }
+
+        const text = formatMoneyFixed2(value);
+
+        cells.push(amountCell(text, {
+          width: COL_DXA[col],
+          size: text.length > 13 ? 11 : 13,
+          margins: { top: 15, bottom: 15, left: 20, right: 45 }
+        }));
+      });
+    }
+
+    if (isFirst) {
+      cells.push(
+          blockCell(13, resolveBidderBankPivDisplay(bidder, false)),
+          blockCell(14, bidder?.bondNo || ''),
+          blockCell(15, bidder?.bidBondExpiredDate || bidder?.bidBondExpiredOn || ''),
+          blockCell(16, bidder?.remarks || bidder?.remaks || '', { alignment: undefined })
+      );
+    }
+
+    return new TableRow({
+      cantSplit: true,
+      height: { value: rowHeight, rule: 'atLeast' },
+      children: cells
+    });
+  });
+}
+
+function buildSecurityServicesDocx(data) {
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  const bidderCount = bidders.length || parseInt(data.rowCount, 10) || BIDDERS_PER_PAGE;
+  const totalPages = Math.ceil(
+      Math.min(MAX_BIDDERS, Math.max(BIDDERS_PER_PAGE, bidderCount)) / BIDDERS_PER_PAGE
   );
 
-  paragraphs.push(buildTopBlock(data, { boldValues: true }));
-  paragraphs.push(new Paragraph({ spacing: { before: 40, after: 40 } }));
-
-  const colDxa = [
-    495,  // 0. OFFER NO
-    1900, // 1. NAME & ADDRESS OF THE BIDDER
-    685,  // 2. DUPLICATE RECEIVED
-    1820, // 3. DISCRIPTION
-    750,  // 4. With Commission
-    750,  // 5. Without Commission
-    635,  // 6. EPF (Paid to employee)
-    635,  // 7. ETF (Paid to employee)
-    635,  // 8. EPF (Paid from shift)
-    750,  // 9. Price Per 12 hr. Including EPF & ETF
-    785,  // 10. Commission for 12 hrs
-    785,  // 11. Total Cost excluding VAT
-    675,  // 12. VAT Component
-    780,  // 13. Bank / PIV
-    720,  // 14. Bond No:
-    850,  // 15. Bid Bond Expired On
-    1488  // 16. Remaks
-  ];
-
-  const bidSecurityAmt = data.bidSecurityAmount || 'RS.70,000.00';
-  const descRowA = data.descriptionRowA || 'Per Person per 12 hr. shift Without firearms';
-
-  const makeSpannedHeader = (colIdx, text) => {
-    return textCell(text, {
-      width: colDxa[colIdx],
-      rowSpan: 2,
-      bold: true,
-      font: fontName,
-      size: 13,
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 40, after: 40 }
-    });
-  };
-
-  const headerRow1 = [
-    makeSpannedHeader(0, 'OFFER\nNO'),
-    makeSpannedHeader(1, 'NAME & ADDRESS OF\nTHE BIDDER'),
-    makeSpannedHeader(2, 'DUPLICATE\nRECEIVED'),
-    makeSpannedHeader(3, 'DISCRIPTION'),
-    textCell('Price per person per 12-hr. shift', {
-      width: colDxa[4] + colDxa[5],
-      columnSpan: 2,
-      bold: true,
-      font: fontName,
-      size: 13,
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 30, after: 30 }
-    }),
-    textCell('Statutory Payments', {
-      width: colDxa[6] + colDxa[7] + colDxa[8],
-      columnSpan: 3,
-      bold: true,
-      font: fontName,
-      size: 13,
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 30, after: 30 }
-    }),
-    makeSpannedHeader(9, 'Price Per 12\nhr. Including\nEPF & ETF'),
-    makeSpannedHeader(10, 'Commission\nfor 12 hrs'),
-    makeSpannedHeader(11, 'Total Cost\nexcluding\nVAT'),
-    makeSpannedHeader(12, 'VAT\nComponent'),
-    textCell(`VALUE OF THE BID SECURITY ${bidSecurityAmt}`, {
-      width: colDxa[13] + colDxa[14] + colDxa[15],
-      columnSpan: 3,
-      bold: true,
-      font: fontName,
-      size: 13,
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 30, after: 30 }
-    }),
-    makeSpannedHeader(16, 'Remaks')
-  ];
-
-  const headerRow2 = [
-    textCell('With\nCommission', { width: colDxa[4], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
-    textCell('Without\nCommission', { width: colDxa[5], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
-    textCell('EPF\n(Paid to\nemployee)', { width: colDxa[6], bold: true, font: fontName, size: 11, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
-    textCell('ETF\n(Paid to\nemployee)', { width: colDxa[7], bold: true, font: fontName, size: 11, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
-    textCell('EPF\n(Paid from\nshift)', { width: colDxa[8], bold: true, font: fontName, size: 11, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
-    textCell('Bank/PIV', { width: colDxa[13], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
-    textCell('Bond No:', { width: colDxa[14], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } }),
-    textCell('Bid Bond\nExpired On', { width: colDxa[15], bold: true, font: fontName, size: 12, alignment: AlignmentType.CENTER, spacing: { before: 25, after: 25 } })
-  ];
-
-  const tableRows = [
-    new TableRow({ tableHeader: true, children: headerRow1 }),
-    new TableRow({ tableHeader: true, children: headerRow2 })
-  ];
-
-  const rawCount = (Array.isArray(data.bidders) && data.bidders.length > 0)
-      ? data.bidders.length
-      : (parseInt(data.rowCount, 10) || 3);
-
-  // Always render bidder blocks in groups of 3
-  const totalBlocks = Math.min(12, Math.ceil(Math.max(3, rawCount) / 3) * 3);
-  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
-
-  const rowTemplates = (Array.isArray(data.security_config?.rowTemplates) && data.security_config.rowTemplates.length > 0)
-      ? data.security_config.rowTemplates
+  const configuredRows = data.security_config?.rowTemplates;
+  const rowTemplates = Array.isArray(configuredRows) && configuredRows.length > 0
+      ? configuredRows
       : [
-        { id: 'r1', description: descRowA, layout: 'separate' },
-        { id: 'r2', description: 'Total amount for 366 days (Excluding Taxes)', layout: 'merged' },
-        { id: 'r3', description: 'Per Person per 9 hr. shift With firearms', layout: 'separate' },
-        { id: 'r4', description: 'Total amount for 366 days (Excluding Taxes)', layout: 'merged' }
+        { description: data.descriptionRowA || 'Per Person per 12 hr. shift Without firearms', layout: 'separate' },
+        { description: 'Total amount for 366 days (Excluding Taxes)', layout: 'merged' },
+        { description: 'Per Person per 9 hr. shift With firearms', layout: 'separate' },
+        { description: 'Total amount for 366 days (Excluding Taxes)', layout: 'merged' }
       ];
 
-  const daysCount = data.security_config?.labels?.daysCount || 366;
-  const rowsPerBidder = rowTemplates.length;
-
-  const colIdByIndex = {
-    4: 'price_with_comm',
-    5: 'price_c',
-    6: 'epf_paid_to_emp',
-    7: 'etf_paid_to_emp',
-    8: 'epf_paid_from_emp',
-    9: 'price_incl_epf',
-    10: 'commission_12hr',
-    11: 'total_excl_vat',
-    12: 'vat_component'
-  };
-
-  const legacyRow0Keys = {
-    4: 'ratesShiftWithoutFirearms',
-    5: 'priceC',
-    6: 'epfEmployeeD',
-    7: 'etfEmployeeE',
-    8: 'epfShiftF',
-    9: 'priceInclEpfCF',
-    10: 'commission12Hr',
-    11: 'totalCostExclVat',
-    12: 'vatComponent'
-  };
-
-  const mergedRatesWidth = colDxa.slice(4, 13).reduce((sum, w) => sum + w, 0);
   const descLines = estimateWrappedLines(data.sheetDescription || data.tenderDescription || '', 88);
-  const committeeLen = Array.isArray(data.committee) && data.committee.length > 0 ? Math.min(5, data.committee.length) : 3;
-  const blocksOnPage1 = Math.min(3, totalBlocks);
-  const subRowDxa = computeDocxDynamicRowHeightDxa({
-    printableHeightDxa: PRINTABLE_HEIGHT_DXA,
-    titleAndTopDxa: 1100 + descLines * 240,
-    tableHeaderDxa: 950,
-    footerDxa: Math.max(1850, 750 + committeeLen * 320),
-    gapDxa: 320,
-    rowCount: blocksOnPage1 * rowsPerBidder,
-    minRowDxa: 300,
-    maxRowDxa: 520
-  });
-  const tightCellSpacing = descLines >= 3 ? { before: 10, after: 10 } : { before: 15, after: 15 };
-  const tightCellMargins = descLines >= 3 ? { top: 15, bottom: 15, left: 30, right: 30 } : undefined;
+  const isLongDescription = descLines >= 3;
+  const tableBodyDxa = isLongDescription ? TABLE_BODY_DXA_LONG_DESCRIPTION : TABLE_BODY_DXA;
 
-  for (let b = 0; b < totalBlocks; b++) {
-    const bData = bidders[b] || null;
-    const bidderName = bData?.bidderNameAddress || bData?.nameAndAddress || bData?.name || '';
+  const rowOptions = {
+    rowTemplates,
+    daysCount: data.security_config?.labels?.daysCount || 366,
+    rowHeight: Math.max(MIN_ROW_DXA, Math.floor(tableBodyDxa / (BIDDERS_PER_PAGE * rowTemplates.length))),
+    spacing: isLongDescription ? { before: 10, after: 10 } : { before: 15, after: 15 },
+    margins: isLongDescription ? { top: 15, bottom: 15, left: 30, right: 30 } : undefined
+  };
 
-    for (let r = 0; r < rowsPerBidder; r++) {
-      const rt = rowTemplates[r];
-      const isFirst = r === 0;
-      const rowCells = [];
+  const paragraphs = [];
 
-      const descText = String(rt.description || '')
-          .replace(/\{days\}/gi, String(daysCount))
-          .replace(/366/g, String(daysCount));
-
-      if (isFirst) {
-        rowCells.push(textCell(`${bData ? `${b + 1}` : ''}`, {
-          width: colDxa[0],
-          rowSpan: rowsPerBidder,
+  for (let page = 0; page < totalPages; page++) {
+    paragraphs.push(
+        new Paragraph({
+          pageBreakBefore: page > 0,
           alignment: AlignmentType.CENTER,
-          font: fontName,
-          size: 14,
-          margins: tightCellMargins,
-          spacing: tightCellSpacing
-        }));
+          spacing: { before: 0, after: 60 },
+          children: [
+            new TextRun({ text: data.companyHeading || DEFAULT_HEADING, bold: true, font: FONT, size: 24 })
+          ]
+        }),
+        buildTopBlock(data, { boldValues: true }),
+        new Paragraph({ spacing: { before: 40, after: 40 } })
+    );
 
-        rowCells.push(textCell(bidderName, {
-          width: colDxa[1],
-          rowSpan: rowsPerBidder,
-          font: fontName,
-          size: 13,
-          spacing: tightCellSpacing
-        }));
+    const rows = buildHeaderRows(data.bidSecurityAmount || 'RS.70,000.00');
+    const start = page * BIDDERS_PER_PAGE;
 
-        rowCells.push(textCell(bData?.duplicateReceived || '', {
-          width: colDxa[2],
-          rowSpan: rowsPerBidder,
-          alignment: AlignmentType.CENTER,
-          font: fontName,
-          size: 14,
-          spacing: tightCellSpacing
-        }));
-      }
-
-      rowCells.push(textCell(descText, {
-        width: colDxa[3],
-        font: fontName,
-        size: 12,
-        spacing: tightCellSpacing
-      }));
-
-      if (rt.layout === 'merged') {
-        const mergedVal = resolveSecurityMergedTotal(bData, r);
-        const formattedMerged = formatMoneyFixed2(mergedVal);
-
-        rowCells.push(
-            textCell(formattedMerged, {
-              width: mergedRatesWidth,
-              columnSpan: 9,
-              alignment: AlignmentType.RIGHT,
-              verticalAlign: VerticalAlign.CENTER,
-              font: fontName,
-              size: formattedMerged.length > 20 ? 12 : 13,
-              margins: { top: 15, bottom: 15, left: 30, right: 60 },
-              spacing: tightCellSpacing
-            })
-        );
-      } else {
-        for (let c = 4; c <= 12; c++) {
-          const colId = colIdByIndex[c];
-
-          let rawVal = bData
-              ? (bData[`row_${r}_${colId}`] ?? bData?.values?.[`row_${r}_${colId}`])
-              : '';
-
-          if ((rawVal === undefined || rawVal === '') && isFirst && bData) {
-            const legKey = legacyRow0Keys[c];
-            rawVal = bData?.values?.[legKey] ?? bData?.[legKey] ?? '';
-          }
-
-          const strVal = formatMoneyFixed2(rawVal);
-
-          rowCells.push(textCell(strVal, {
-            width: colDxa[c],
-            alignment: AlignmentType.RIGHT,
-            verticalAlign: VerticalAlign.CENTER,
-            font: fontName,
-            size: strVal.length > 13 ? 11 : 13,
-            margins: { top: 15, bottom: 15, left: 20, right: 45 },
-            spacing: tightCellSpacing
-          }));
-        }
-      }
-
-      if (isFirst) {
-        rowCells.push(textCell(resolveBidderBankPivDisplay(bData, false), {
-          width: colDxa[13],
-          rowSpan: rowsPerBidder,
-          alignment: AlignmentType.CENTER,
-          font: fontName,
-          size: 13,
-          spacing: tightCellSpacing
-        }));
-
-        rowCells.push(textCell(bData?.bondNo || '', {
-          width: colDxa[14],
-          rowSpan: rowsPerBidder,
-          alignment: AlignmentType.CENTER,
-          font: fontName,
-          size: 13,
-          spacing: tightCellSpacing
-        }));
-
-        rowCells.push(textCell(bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || '', {
-          width: colDxa[15],
-          rowSpan: rowsPerBidder,
-          alignment: AlignmentType.CENTER,
-          font: fontName,
-          size: 13,
-          spacing: tightCellSpacing
-        }));
-
-        rowCells.push(textCell(bData?.remarks || bData?.remaks || '', {
-          width: colDxa[16],
-          rowSpan: rowsPerBidder,
-          font: fontName,
-          size: 13,
-          spacing: tightCellSpacing
-        }));
-      }
-
-      tableRows.push(new TableRow({ cantSplit: true, height: { value: subRowDxa, rule: 'atLeast' }, children: rowCells }));
+    for (let i = start; i < start + BIDDERS_PER_PAGE; i++) {
+      rows.push(...buildBidderRows(bidders[i] || null, i, rowOptions));
     }
+
+    paragraphs.push(
+        new Table({
+          rows,
+          columnWidths: COL_DXA,
+          width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA }
+        })
+    );
   }
 
+  // Officials and receipt block go on the last page only
   paragraphs.push(
-      new Table({
-        rows: tableRows,
-        width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA }
-      })
+      new Paragraph({ keepNext: true, spacing: { before: 60, after: 40 } }),
+      buildOfficialsAndReceipt(data)
   );
-
-  paragraphs.push(new Paragraph({ keepNext: true, spacing: { before: 60, after: 40 } }));
-  paragraphs.push(buildOfficialsAndReceipt(data));
 
   const footer = buildFooter(data.footerText || 'WPSII');
   if (footer) paragraphs.push(footer);
