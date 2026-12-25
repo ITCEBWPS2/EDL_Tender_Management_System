@@ -2511,7 +2511,7 @@ function OpeningSheetEditorInner({
     const footPt = roomy ? 12.5 : 11;
 
     const iframe = document.createElement('iframe');
-    iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${w}mm;height:${h}mm;border:0;visibility:hidden`;
+    iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${pageW}mm;height:${pageH}mm;border:0;visibility:hidden`;
     document.body.appendChild(iframe);
     const doc = iframe.contentDocument!;
 
@@ -2519,7 +2519,10 @@ function OpeningSheetEditorInner({
         .map((el) => el.outerHTML)
         .join('\n');
 
-    const typography = isCanteen || isCivil ? '' : `
+    const typography = isCanteen ? '' : isCivil ? `
+      .a4-landscape-page-inner, .a4-landscape-page-inner * { font-size: 11pt !important; line-height: 1.25 !important; }
+      .a4-landscape-page-inner th, .a4-landscape-page-inner td { padding: 4px 5px !important; }
+    ` : `
       [data-sheet-header] { margin-bottom: 10px !important; }
       [data-sheet-header] > div.text-center { font-size: ${titlePt}pt !important; }
       [data-sheet-header][class*="space-y"], [data-sheet-header] [class*="space-y"] { font-size: ${headPt}pt !important; line-height: 1.5 !important; }
@@ -2532,14 +2535,16 @@ function OpeningSheetEditorInner({
     doc.open();
     doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8">${headStyles}
       <style>
-        @page { size: A4 ${isPortraitPreview ? 'portrait' : 'landscape'}; margin: ${margin}mm !important; }
-        html, body { margin: 0 !important; padding: 0 !important; width: ${w}mm !important;
+                @page { size: A4 ${isPortraitPreview ? 'portrait' : 'landscape'}; margin: 0; }
+        html, body { margin: 0 !important; padding: 0 !important; width: ${pageW}mm !important;
           height: auto !important; min-height: 0 !important; background: #fff !important; }
-        #opening-sheet-print-container { width: ${w}mm !important; margin: 0 !important; }
+        #opening-sheet-print-container { width: ${pageW}mm !important; margin: 0 !important; }
         #opening-sheet-print-container > * { margin: 0 !important; display: block !important; }
-        .a4-landscape-page-wrapper { width: ${w}mm !important; height: ${h}mm !important;
-          margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important;
+        .a4-landscape-page-wrapper { width: ${pageW}mm !important; height: ${pageH - 1}mm !important;
+          box-sizing: border-box !important; margin: 0 !important; padding: ${margin}mm !important;
+          border: 0 !important; box-shadow: none !important;
           border-radius: 0 !important; overflow: hidden !important; break-inside: avoid; }
+        .a4-landscape-page-inner .flex-1.min-h-0 { flex: 1 0 auto !important; min-height: auto !important; }
         #opening-sheet-print-container > * + * { break-before: page; }
         .a4-landscape-page-inner { position: static !important; width: 100% !important; height: 100% !important;
           min-height: 0 !important; padding: 0 !important; transform: none !important;
@@ -2564,6 +2569,9 @@ function OpeningSheetEditorInner({
         }
       } catch { /* cross-origin stylesheet */ }
     });
+    const pageStyle = doc.createElement('style');
+    pageStyle.textContent = `@page { size: A4 ${isPortraitPreview ? 'portrait' : 'landscape'}; margin: 0 !important; }`;
+    doc.body.appendChild(pageStyle);
     await doc.fonts.ready;
 
     doc.querySelectorAll<HTMLElement>('.a4-landscape-page-inner').forEach((inner) => {
@@ -2578,9 +2586,21 @@ function OpeningSheetEditorInner({
       }
 
       // Stretch the table rows into the empty space
-      if (table && footer && !isCanteen && !isCivil) {
+      if (table && !isCanteen && (footer || isCivil)) {
         const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tbody > tr'));
-        const gap = footer.getBoundingClientRect().top - table.getBoundingClientRect().bottom - 16;
+        let gap = 0;
+
+        if (isCivil) {
+          // Free space = page bottom - table bottom - committee block
+          const tables = inner.querySelectorAll('table');
+          const committee = tables.length > 1 ? tables[tables.length - 1] : null;
+          gap = inner.getBoundingClientRect().bottom
+              - table.getBoundingClientRect().bottom
+              - (committee ? committee.getBoundingClientRect().height + 50 : 16);
+        } else if (footer) {
+          gap = footer.getBoundingClientRect().top - table.getBoundingClientRect().bottom - 16;
+        }
+
         if (rows.length && gap > 0) {
           const heights = rows.map((r) => r.getBoundingClientRect().height);
           rows.forEach((r, i) =>
