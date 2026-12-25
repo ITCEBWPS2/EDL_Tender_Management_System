@@ -2511,7 +2511,7 @@ function OpeningSheetEditorInner({
     const footPt = roomy ? 12.5 : 11;
 
     const iframe = document.createElement('iframe');
-    iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${w}mm;height:${h}mm;border:0;visibility:hidden`;
+    iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${pageW}mm;height:${pageH}mm;border:0;visibility:hidden`;
     document.body.appendChild(iframe);
     const doc = iframe.contentDocument!;
 
@@ -2532,14 +2532,16 @@ function OpeningSheetEditorInner({
     doc.open();
     doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8">${headStyles}
       <style>
-        @page { size: A4 ${isPortraitPreview ? 'portrait' : 'landscape'}; margin: ${margin}mm !important; }
-        html, body { margin: 0 !important; padding: 0 !important; width: ${w}mm !important;
+                @page { size: A4 ${isPortraitPreview ? 'portrait' : 'landscape'}; margin: 0; }
+        html, body { margin: 0 !important; padding: 0 !important; width: ${pageW}mm !important;
           height: auto !important; min-height: 0 !important; background: #fff !important; }
-        #opening-sheet-print-container { width: ${w}mm !important; margin: 0 !important; }
+        #opening-sheet-print-container { width: ${pageW}mm !important; margin: 0 !important; }
         #opening-sheet-print-container > * { margin: 0 !important; display: block !important; }
-        .a4-landscape-page-wrapper { width: ${w}mm !important; height: ${h}mm !important;
-          margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important;
+        .a4-landscape-page-wrapper { width: ${pageW}mm !important; height: ${pageH - 1}mm !important;
+          box-sizing: border-box !important; margin: 0 !important; padding: ${margin}mm !important;
+          border: 0 !important; box-shadow: none !important;
           border-radius: 0 !important; overflow: hidden !important; break-inside: avoid; }
+        .a4-landscape-page-inner .flex-1.min-h-0 { flex: 1 0 auto !important; min-height: auto !important; }
         #opening-sheet-print-container > * + * { break-before: page; }
         .a4-landscape-page-inner { position: static !important; width: 100% !important; height: 100% !important;
           min-height: 0 !important; padding: 0 !important; transform: none !important;
@@ -2564,6 +2566,9 @@ function OpeningSheetEditorInner({
         }
       } catch { /* cross-origin stylesheet */ }
     });
+    const pageStyle = doc.createElement('style');
+    pageStyle.textContent = `@page { size: A4 ${isPortraitPreview ? 'portrait' : 'landscape'}; margin: 0 !important; }`;
+    doc.body.appendChild(pageStyle);
     await doc.fonts.ready;
 
     doc.querySelectorAll<HTMLElement>('.a4-landscape-page-inner').forEach((inner) => {
