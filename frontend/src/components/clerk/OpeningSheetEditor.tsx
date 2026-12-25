@@ -2894,7 +2894,7 @@ function OpeningSheetEditorInner({
 
   const renderBuildingRentalPage = (pageIdx: number, total: number) => {
     const pageBidders = (formData.bidders || []).slice(pageIdx * 5, (pageIdx + 1) * 5);
-    const displayCount = pageBidders.length;
+    const displayCount = Math.max(3, pageBidders.length);
     const isFirstPage = pageIdx === 0;
     const isLastPage = pageIdx === total - 1;
 
@@ -2992,8 +2992,8 @@ function OpeningSheetEditorInner({
                         className="text-center align-middle font-normal relative"
                         style={{ border: '1px solid #000' }}
                       >
-                        {renderRowHoverActions(globalRowIdx)}
-                        {bidder ? serialNum : ''}
+                        {bidder && renderRowHoverActions(globalRowIdx)}
+                        {serialNum}
                       </td>
                       {formData.tableColumns.map((_, cIdx) => {
                         let cellVal = '';
@@ -8449,7 +8449,10 @@ function OpeningSheetEditorInner({
                                         : isCircuitBreakers
                                             ? Math.max(4, (formData.bidders || []).slice(pageIdx * 4, (pageIdx + 1) * 4).length) *
                                             Math.max(1, (formData.items && formData.items.length > 0 ? formData.items.length : 1))
-                                            : Math.max(1, (formData.bidders || []).slice(pageIdx * biddersPerPage, (pageIdx + 1) * biddersPerPage).length)
+                                            : Math.max(
+                                                formData.sheetType === 'building_rental' ? 3 : 1,
+                                                (formData.bidders || []).slice(pageIdx * biddersPerPage, (pageIdx + 1) * biddersPerPage).length
+                                            )
                           }
                           printableWidthPx={activePageWidthPx - 44}
                           printableHeightPx={733}
