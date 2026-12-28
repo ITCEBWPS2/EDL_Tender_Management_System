@@ -381,11 +381,11 @@ function buildJanitorialTable(pageBidders, locList, bidSecurityAmt, totalLabel) 
       cells.push(
           jCell(loc.janitors || '', { width: colDxa[3], size: 14 }),
           jCell(loc.supervisors || '', { width: colDxa[4], size: 14 }),
-          jCell(formatMoneyVal(loc.totalPricePerMonth), { width: colDxa[5], size: 14, alignment: AlignmentType.CENTER }),
-          jCell(formatMoneyVal(loc.materialsPrice), { width: colDxa[6], size: 14, alignment: AlignmentType.CENTER }),
-          jCell(formatMoneyVal(loc.janitorialPrice), { width: colDxa[7], size: 14, alignment: AlignmentType.CENTER }),
-          jCell(formatMoneyVal(loc.vatComponent), { width: colDxa[8], size: 14, alignment: AlignmentType.CENTER }),
-          jCell(formatMoneyVal(loc.totalPerYear), { width: colDxa[9], size: 14, alignment: AlignmentType.CENTER })
+          jCell(formatMoneyVal(loc.totalPricePerMonth), { width: colDxa[5], size: 14, alignment: AlignmentType.RIGHT }),
+          jCell(formatMoneyVal(loc.materialsPrice), { width: colDxa[6], size: 14, alignment: AlignmentType.RIGHT }),
+          jCell(formatMoneyVal(loc.janitorialPrice), { width: colDxa[7], size: 14, alignment: AlignmentType.RIGHT }),
+          jCell(formatMoneyVal(loc.vatComponent), { width: colDxa[8], size: 14, alignment: AlignmentType.RIGHT }),
+          jCell(formatMoneyVal(loc.totalPerYear), { width: colDxa[9], size: 14, alignment: AlignmentType.RIGHT })
       );
 
       if (lIdx === 0) {
@@ -423,7 +423,7 @@ function buildJanitorialTable(pageBidders, locList, bidSecurityAmt, totalLabel) 
               width: colDxa[9],
               bold: true,
               size: 14,
-              alignment: AlignmentType.CENTER
+              alignment: AlignmentType.RIGHT
             })
           ]
         })

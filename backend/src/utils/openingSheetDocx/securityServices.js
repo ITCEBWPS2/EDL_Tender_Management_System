@@ -67,7 +67,6 @@ const headerCell = (text, options) =>
       font: FONT,
       size: 13,
       alignment: AlignmentType.CENTER,
-      verticalAlign: VerticalAlign.CENTER,
       spacing: { before: 30, after: 30 },
       ...options
     });
@@ -125,14 +124,13 @@ function buildBidderRows(bidder, index, { rowTemplates, daysCount, rowHeight, sp
         font: FONT,
         size: 13,
         alignment: AlignmentType.CENTER,
-        verticalAlign: VerticalAlign.CENTER,
         spacing,
         ...options
       });
 
   const amountCell = (text, options) =>
       textCell(text, {
-        alignment: AlignmentType.CENTER,
+        alignment: AlignmentType.RIGHT,
         verticalAlign: VerticalAlign.CENTER,
         font: FONT,
         spacing,
@@ -146,7 +144,9 @@ function buildBidderRows(bidder, index, { rowTemplates, daysCount, rowHeight, sp
     if (isFirst) {
       cells.push(
           blockCell(0, bidder ? `${index + 1}` : '', { size: 14, margins }),
-          blockCell(1, bidder?.bidderNameAddress || bidder?.nameAndAddress || bidder?.name || ''),
+          blockCell(1, bidder?.bidderNameAddress || bidder?.nameAndAddress || bidder?.name || '', {
+            alignment: undefined
+          }),
           blockCell(2, bidder?.duplicateReceived || '', { size: 14 })
       );
     }
@@ -155,14 +155,7 @@ function buildBidderRows(bidder, index, { rowTemplates, daysCount, rowHeight, sp
         .replace(/\{days\}/gi, String(daysCount))
         .replace(/366/g, String(daysCount));
 
-    cells.push(textCell(description, {
-      width: COL_DXA[3],
-      font: FONT,
-      size: 12,
-      alignment: AlignmentType.CENTER,
-      verticalAlign: VerticalAlign.CENTER,
-      spacing
-    }));
+    cells.push(textCell(description, { width: COL_DXA[3], font: FONT, size: 12, spacing }));
 
     if (template.layout === 'merged') {
       const total = formatMoneyFixed2(resolveSecurityMergedTotal(bidder, r));
@@ -198,7 +191,7 @@ function buildBidderRows(bidder, index, { rowTemplates, daysCount, rowHeight, sp
           blockCell(13, resolveBidderBankPivDisplay(bidder, false)),
           blockCell(14, bidder?.bondNo || ''),
           blockCell(15, bidder?.bidBondExpiredDate || bidder?.bidBondExpiredOn || ''),
-          blockCell(16, bidder?.remarks || bidder?.remaks || '')
+          blockCell(16, bidder?.remarks || bidder?.remaks || '', { alignment: undefined })
       );
     }
 

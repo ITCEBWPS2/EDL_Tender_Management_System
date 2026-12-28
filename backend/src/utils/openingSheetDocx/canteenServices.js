@@ -304,7 +304,7 @@ function buildCanteenServicesDocx(data) {
           margins: { top: 20, bottom: 20, left: 45, right: 35 },
           children: [
             new Paragraph({
-              alignment: AlignmentType.CENTER,
+              alignment: AlignmentType.LEFT,
               spacing: { before: 0, after: 0 },
               children: [makeRun(item.description || '', { size: 15 })]
             })
@@ -344,7 +344,7 @@ function buildCanteenServicesDocx(data) {
             margins: { top: 20, bottom: 20, left: 30, right: 30 },
             children: [
               new Paragraph({
-                alignment: AlignmentType.CENTER,
+                alignment: disp.isNumeric ? AlignmentType.RIGHT : AlignmentType.CENTER,
                 spacing: { before: 0, after: 0 },
                 children: disp.display ? [makeRun(disp.display, { size: fontSize })] : []
               })
@@ -372,7 +372,7 @@ function buildCanteenServicesDocx(data) {
           margins: { top: 25, bottom: 25, left: 45, right: 35 },
           children: [
             new Paragraph({
-              alignment: AlignmentType.CENTER,
+              alignment: AlignmentType.LEFT,
               spacing: { before: 0, after: 0 },
               children: [makeRun('Total', { size: 15, bold: true })]
             })
@@ -399,7 +399,7 @@ function buildCanteenServicesDocx(data) {
             margins: { top: 25, bottom: 25, left: 30, right: 30 },
             children: [
               new Paragraph({
-                alignment: AlignmentType.CENTER,
+                alignment: AlignmentType.RIGHT,
                 spacing: { before: 0, after: 0 },
                 children: totalStr ? [makeRun(totalStr, { size: totalStr.length > 11 ? 13 : 15, bold: true })] : []
               })

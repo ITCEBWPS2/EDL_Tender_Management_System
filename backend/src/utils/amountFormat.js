@@ -204,19 +204,6 @@ function formatOpeningSheetAmountsForExport(data = {}) {
         });
       }
 
-      if (Array.isArray(nb.itemValues)) {
-        nb.itemValues = nb.itemValues.map((item) => {
-          if (!item || typeof item !== 'object') return item;
-          const ni = { ...item };
-          for (const key of CURRENCY_FIELD_KEYS) {
-            if (ni[key] !== undefined && ni[key] !== null && ni[key] !== '') {
-              ni[key] = formatAmount(ni[key]);
-            }
-          }
-          return ni;
-        });
-      }
-
       return nb;
     });
   }

@@ -11,12 +11,7 @@ const {
   HEADER_CONFIG,
   resolveOpeningDateTimeParts,
   formatOpeningDateTime,
-  normalizeSheetType,
-  IT_MAX_SUBROWS_PER_PAGE,
-  resolveItItemsList,
-  resolveItBidderItemOffer,
-  bidderHasItOfferData,
-  paginateItEquipment
+  normalizeSheetType
 } = require('../config/openingSheetConfig');
 const { formatPlCodeDisplay } = require('./plCodeRule');
 const {
@@ -93,33 +88,6 @@ function computeDynamicPdfRowHeight({
     return Math.min(maxRowH, Math.max(minRowH, raw));
   }
   return Math.min(maxRowH, Math.max(20, raw));
-}
-
-function drawCenteredPdfCellText(doc, text, x, y, w, h, {
-  fontSize = 8,
-  font = 'Times-Roman',
-  padX = 2,
-  lineGap = 0.2,
-  shrinkToFit = false,
-  minFontSize = 5
-} = {}) {
-  const str = text !== undefined && text !== null ? String(text).trim() : '';
-  if (!str) return;
-  const availW = Math.max(6, w - padX * 2);
-  let fz = fontSize;
-  doc.font(font).fontSize(fz).fillColor('#000000');
-  if (shrinkToFit) {
-    while (fz > minFontSize && doc.widthOfString(str) > availW) {
-      fz -= 0.3;
-      doc.fontSize(fz);
-    }
-    const tY = y + Math.max(1.5, (h - fz * 1.15) / 2);
-    doc.text(str, x + padX, tY, { width: availW, align: 'center', lineBreak: false });
-    return;
-  }
-  const tH = doc.heightOfString(str, { width: availW, lineGap });
-  const tY = y + Math.max(1.5, (h - tH) / 2);
-  doc.text(str, x + padX, tY, { width: availW, align: 'center', lineGap });
 }
 const {
   CANTEEN_COL_PCT,
@@ -341,8 +309,8 @@ function renderCanteenServicesPdf(doc, data, metrics) {
 
         // Col 1: Description
         drawCellBox(colXs[1], rY, colWidths[1], rH);
-        const dH = doc.heightOfString(it.description || '', { width: colWidths[1] - 6, align: 'center', lineGap: 0.4 });
-        doc.text(it.description || '', colXs[1] + 3, rY + Math.max(1.5, (rH - dH) / 2), { width: colWidths[1] - 6, align: 'center', lineGap: 0.4 });
+        const dH = doc.heightOfString(it.description || '', { width: colWidths[1] - 6, lineGap: 0.4 });
+        doc.text(it.description || '', colXs[1] + 3, rY + Math.max(1.5, (rH - dH) / 2), { width: colWidths[1] - 6, lineGap: 0.4 });
 
         // Col 3..5: Applicant price cells
         for (let a = 0; a < 3; a++) {
@@ -353,10 +321,10 @@ function renderCanteenServicesPdf(doc, data, metrics) {
           if (disp.display) {
             const cellFontSize = disp.display.length > 11 ? 6.5 : 7.4;
             doc.font('Times-Roman').fontSize(cellFontSize).fillColor('#000000');
-            const pH = doc.heightOfString(disp.display, { width: colWidths[3 + a] - 5, align: 'center', lineGap: 0.3 });
+            const pH = doc.heightOfString(disp.display, { width: colWidths[3 + a] - 5, lineGap: 0.3 });
             doc.text(disp.display, colXs[3 + a] + 2.5, rY + Math.max(1.5, (rH - pH) / 2), {
               width: colWidths[3 + a] - 5,
-              align: 'center',
+              align: disp.isNumeric ? 'right' : 'center',
               lineGap: 0.3
             });
           }
@@ -390,17 +358,15 @@ function renderCanteenServicesPdf(doc, data, metrics) {
       for (let cIdx = 0; cIdx < 6; cIdx++) {
         drawCellBox(colXs[cIdx], curY, colWidths[cIdx], totalH);
       }
-      drawCenteredPdfCellText(doc, 'Total', colXs[1], curY, colWidths[1], totalH, { fontSize: 7.5, font: latinBold, padX: 3 });
+      doc.font(latinBold).fontSize(7.5).fillColor('#000000');
+      doc.text('Total', colXs[1] + 3, curY + 3.5, { width: colWidths[1] - 6, align: 'left' });
       for (let a = 0; a < 3; a++) {
         const b = setBidders[a];
         const bKey = b ? getCanteenBidderKey(b, baseAppNo + a) : '';
         const totalStr = bKey ? computeCanteenApplicantTotal(data.prices, bKey, items) : '';
         if (totalStr) {
-          drawCenteredPdfCellText(doc, totalStr, colXs[3 + a], curY, colWidths[3 + a], totalH, {
-            fontSize: totalStr.length > 11 ? 6.5 : 7.4,
-            font: latinBold,
-            padX: 2.5
-          });
+          doc.font(latinBold).fontSize(totalStr.length > 11 ? 6.5 : 7.4);
+          doc.text(totalStr, colXs[3 + a] + 2.5, curY + 3.5, { width: colWidths[3 + a] - 5, align: 'right' });
         }
       }
       curY += totalH;
@@ -489,11 +455,17 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
     'REMAKS'
   ];
 
-  const itemsList = resolveItItemsList(data, { fallbackDefault: true });
-  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
-  const pages = paginateItEquipment(bidders, itemsList, IT_MAX_SUBROWS_PER_PAGE);
+  const firstItem = Array.isArray(data.items) && data.items.length > 0
+    ? data.items[0]
+    : { description: 'Desktop Computer', qty: '4', unit: 'Nos' };
+  const itemDesc = firstItem?.description || 'Desktop Computer';
+  const itemQty = `${firstItem?.qty || '4'} ${firstItem?.unit || 'Nos'}`.trim();
 
-  pages.forEach((page, pageIdx) => {
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
+  const rowsPerPage = 5;
+  const totalPages = Math.max(1, Math.ceil(Math.max(bidders.length, 1) / rowsPerPage));
+
+  for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
     if (pageIdx > 0) doc.addPage();
     let curY = marginTopBottom;
 
@@ -545,10 +517,13 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
     const headerY = curY;
 
     headers.forEach((label, idx) => {
-      drawCenteredPdfCellText(doc, label, colXs[idx], headerY, colWidths[idx], headerH, {
-        fontSize: 9,
-        font: fontBold,
-        padX: 3
+      doc.fontSize(9).font(fontBold).fillColor('#000000');
+      const padX = 3;
+      const tH = doc.heightOfString(label, { width: Math.max(8, colWidths[idx] - padX * 2) });
+      const tY = headerY + Math.max(2, (headerH - tH) / 2);
+      doc.text(label, colXs[idx] + padX, tY, {
+        width: Math.max(8, colWidths[idx] - padX * 2),
+        align: 'center'
       });
     });
 
@@ -563,91 +538,59 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
         ];
     const committeeRows = committee.slice(0, 5);
     const footerReserve = Math.max(82, 32 + committeeRows.length * 14 + 8);
-    const totalSubRowsOnPage =
-      page.blocks.reduce((sum, blk) => sum + blk.itemEntries.length, 0) + (page.placeholderRows || 0);
     const rowH = computeDynamicPdfRowHeight({
       pageHeight,
       marginTopBottom,
       curY,
       footerHeight: footerReserve,
-      rowCount: Math.max(1, totalSubRowsOnPage),
-      minRowH: itemsList.length > 1 ? 26 : 38,
+      rowCount: rowsPerPage,
+      minRowH: 38,
       maxRowH: 82,
       gapPt: 8
     });
 
-    let runningY = curY;
-    const blockEndYs = [];
-    const innerHorizYs = [];
-
-    page.blocks.forEach((block) => {
-      const bData = block.bidder;
+    for (let r = 0; r < rowsPerPage; r++) {
+      const bData = bidders[pageIdx * rowsPerPage + r] || null;
       const nameAddr = bData?.nameAndAddress || bData?.bidderNameAddress || bData?.name || '';
-      const hasBidder = itemsList.length > 1 ? true : bidderHasItOfferData(bData);
-      const entryCount = block.itemEntries.length;
-      const blockTopY = runningY;
-      const blockH = entryCount * rowH;
+      const makeModel = bData?.makeModel || bData?.values?.makeModel || '';
+      const unitPrice = formatItPdfMoney(bData?.unitPriceWithoutVat || bData?.values?.unitPriceWithoutVat || '');
+      const totalExcl = formatItPdfMoney(bData?.totalPriceWithoutVat || bData?.values?.totalPriceWithoutVat || '');
+      const totalVat = formatItPdfMoney(bData?.totalVat || bData?.values?.totalVat || '');
+      const totalIncl = formatItPdfMoney(bData?.totalPriceWithVat || bData?.values?.totalPriceWithVat || '');
+      const remarks = bData?.remarks || bData?.remaks || bData?.values?.remarks || '';
+      const hasBidder = Boolean(
+        nameAddr.trim() || makeModel || unitPrice || totalExcl || totalVat || totalIncl || remarks
+      );
 
-      drawCenteredPdfCellText(doc, nameAddr, colXs[0], blockTopY, colWidths[0], blockH, {
-        fontSize: 9,
-        font: fontRegular,
-        padX: 3
+      const vals = [nameAddr, hasBidder ? itemDesc : '', hasBidder ? itemQty : '', makeModel, unitPrice, totalExcl, totalVat, totalIncl, remarks];
+      const rY = curY + r * rowH;
+
+      vals.forEach((val, cIdx) => {
+        if (!val) return;
+        const fontSize = cIdx === 0 ? 9 : 8;
+        doc.fontSize(fontSize).font(fontRegular).fillColor('#000000');
+        const padX = 3;
+        const textW = Math.max(8, colWidths[cIdx] - padX * 2);
+        const tH = doc.heightOfString(val, { width: textW });
+        const tY = rY + Math.max(3, (rowH - tH) / 2);
+        doc.text(val, colXs[cIdx] + padX, tY, { width: textW, align: 'center' });
       });
-
-      block.itemEntries.forEach(({ item, itemIndex }, sliceIdx) => {
-        const rY = blockTopY + sliceIdx * rowH;
-        if (sliceIdx > 0) {
-          innerHorizYs.push(rY);
-        }
-        const offer = resolveItBidderItemOffer(bData, itemIndex, formatItPdfMoney);
-        const itemVals = [
-          hasBidder ? (item.description || '') : '',
-          hasBidder ? (item.qtyText || '') : '',
-          offer.makeModel,
-          offer.unitPriceWithoutVat,
-          offer.totalPriceWithoutVat,
-          offer.totalVat,
-          offer.totalPriceWithVat,
-          offer.remarks
-        ];
-
-        itemVals.forEach((val, offset) => {
-          const cIdx = offset + 1;
-          drawCenteredPdfCellText(doc, val, colXs[cIdx], rY, colWidths[cIdx], rowH, {
-            fontSize: 8,
-            font: fontRegular,
-            padX: 3
-          });
-        });
-      });
-
-      runningY += blockH;
-      blockEndYs.push(runningY);
-    });
-
-    for (let p = 0; p < (page.placeholderRows || 0); p++) {
-      runningY += rowH;
-      blockEndYs.push(runningY);
     }
 
-    const tableBottomY = runningY;
+    const tableBottomY = curY + rowsPerPage * rowH;
 
     // Inner vertical lines (thin)
     for (let i = 1; i < colXs.length; i++) {
       doc.save().lineWidth(0.75).moveTo(colXs[i], headerY).lineTo(colXs[i], tableBottomY).stroke('#000000').restore();
     }
 
-    // Inner thin horizontal lines between sub-rows inside a bidder block (skipping Col 0 merged cell)
-    innerHorizYs.forEach((yLine) => {
-      doc.save().lineWidth(0.75).moveTo(colXs[1], yLine).lineTo(marginLeftRight + contentWidth, yLine).stroke('#000000').restore();
-    });
-
-    // Thick horizontal lines (header top, header bottom, and each bidder block bottom)
+    // Thick horizontal lines (header top, header bottom, and each row bottom)
     doc.save().lineWidth(1.5).moveTo(marginLeftRight, headerY).lineTo(marginLeftRight + contentWidth, headerY).stroke('#000000').restore();
     doc.save().lineWidth(1.5).moveTo(marginLeftRight, curY).lineTo(marginLeftRight + contentWidth, curY).stroke('#000000').restore();
-    blockEndYs.forEach((yLine) => {
+    for (let r = 1; r <= rowsPerPage; r++) {
+      const yLine = curY + r * rowH;
       doc.save().lineWidth(1.5).moveTo(marginLeftRight, yLine).lineTo(marginLeftRight + contentWidth, yLine).stroke('#000000').restore();
-    });
+    }
 
     // Thick outer left & right border
     doc.save().lineWidth(1.5)
@@ -696,7 +639,7 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
     doc.text('Designation :..............................', receiptX, rY);
     rY += 14;
     doc.text('Signature   :..............................', receiptX, rY);
-  });
+  }
 }
 
 /**
@@ -834,28 +777,15 @@ function renderBoltsNutsPdf(doc, data, metrics) {
     const restText = lines.slice(1).join('\n').trim();
     const padX = 3;
     const availW = Math.max(6, w - padX * 2);
-    let totalH = 0;
-    let firstH = 0;
-    if (firstLine) {
-      doc.fontSize(fontSize).font(fontBold);
-      firstH = doc.heightOfString(firstLine, { width: availW, align: 'center', lineGap: 0.6 });
-      totalH += firstH;
-    }
-    let restH = 0;
-    if (restText) {
-      doc.fontSize(fontSize).font(fontRegular);
-      restH = doc.heightOfString(restText, { width: availW, align: 'center', lineGap: 0.6 });
-      totalH += (firstLine ? 1 : 0) + restH;
-    }
-    let innerY = y + Math.max(1.5, (h - totalH) / 2);
+    let innerY = y + 2.5;
     if (firstLine) {
       doc.fontSize(fontSize).font(fontBold).fillColor('#000000');
-      doc.text(firstLine, x + padX, innerY, { width: availW, align: 'center', lineGap: 0.6 });
-      innerY += firstH + 1;
+      doc.text(firstLine, x + padX, innerY, { width: availW, align: 'left', lineGap: 0.6 });
+      innerY += doc.heightOfString(firstLine, { width: availW, lineGap: 0.6 }) + 1;
     }
-    if (restText && innerY < y + h - 2) {
+    if (restText && innerY < y + h - 4) {
       doc.fontSize(fontSize).font(fontRegular).fillColor('#000000');
-      doc.text(restText, x + padX, innerY, { width: availW, align: 'center', lineGap: 0.6 });
+      doc.text(restText, x + padX, innerY, { width: availW, align: 'left', lineGap: 0.6 });
     }
   };
 
@@ -989,7 +919,7 @@ function renderBoltsNutsPdf(doc, data, metrics) {
               blockH,
               bodyFontSize,
               false,
-              'center',
+              col.key === 'remarks' ? 'left' : 'center',
               'middle',
               col.key === 'bid_bond_expired_on'
           );
@@ -1004,7 +934,12 @@ function renderBoltsNutsPdf(doc, data, metrics) {
 
       visibleCols.forEach((col, idx) => {
         if (col.key === 'offer_no' || col.key === 'bidder_name_address') return;
-        const align = 'center';
+        const align =
+          col.key === 'item_name' || col.key === 'remarks'
+            ? 'left'
+            : ['unit_price_excl_vat', 'total_amount_excl_vat', 'total_vat_component', 'total_amount_incl_vat'].includes(col.key)
+            ? 'right'
+            : 'center';
         const isBoldCell = col.key === 'total_qty';
         let cellText = '';
         switch (col.key) {
@@ -1240,11 +1175,8 @@ function renderBuildingRentalPdf(doc, data, metrics) {
     for (let i = 0; i < colCount; i++) {
       const w = allColWidths[i + 1];
       doc.rect(x, y, w, headerHeight).stroke();
-      drawCenteredPdfCellText(doc, columns[i], x, y, w, headerHeight, {
-        fontSize: 11,
-        font: fontBoldItalic,
-        padX: 4
-      });
+      doc.fontSize(11).font(fontBoldItalic);
+      doc.text(columns[i], x + 4, y + 10, { width: w - 8, align: 'center' });
       x += w;
     }
   }
@@ -1255,11 +1187,8 @@ function renderBuildingRentalPdf(doc, data, metrics) {
     doc.rect(x, y, allColWidths[0], rowHeight).stroke();
     const serialText = String(rowIndex + 1);
     if (serialText) {
-      drawCenteredPdfCellText(doc, serialText, x, y, allColWidths[0], rowHeight, {
-        fontSize: 11,
-        font: fontRegular,
-        padX: 2
-      });
+      doc.fontSize(11).font(fontRegular);
+      doc.text(serialText, x, y + (rowHeight / 2) - 6, { width: allColWidths[0], align: 'center' });
     }
     x += allColWidths[0];
 
@@ -1268,11 +1197,9 @@ function renderBuildingRentalPdf(doc, data, metrics) {
       doc.rect(x, y, w, rowHeight).stroke();
       const cellText = rowData && rowData[i] ? String(rowData[i]) : '';
       if (cellText) {
-        drawCenteredPdfCellText(doc, cellText, x, y, w, rowHeight, {
-          fontSize: 11,
-          font: fontRegular,
-          padX: 6
-        });
+        doc.fontSize(11).font(fontRegular);
+        const isNumeric = /^[0-9,.]+(?:\s*(?:LKR|sqft|saft))?$/i.test(cellText.trim());
+        doc.text(cellText, x + 6, y + 8, { width: w - 12, align: isNumeric ? 'right' : 'left' });
       }
       x += w;
     }
@@ -1460,7 +1387,8 @@ function renderVehicleHiringPdf(doc, data, metrics) {
     const drawSpanningHeader = (colIndex, text) => {
       const w = colWidths[colIndex];
       doc.rect(x, y, w, totalHeaderH).stroke();
-      drawCenteredPdfCellText(doc, text, x, y, w, totalHeaderH, { fontSize: 7.5, font: fontBold, padX: 2, lineGap: 0.5 });
+      doc.fontSize(7.5).font(fontBold);
+      doc.text(text, x + 2, y + 6, { width: w - 4, align: 'center', lineGap: 0.5 });
       x += w;
     };
 
@@ -1546,10 +1474,10 @@ function renderVehicleHiringPdf(doc, data, metrics) {
       }
 
       if (cellVal) {
-        drawCenteredPdfCellText(doc, String(cellVal), x, y, w, rowHeight, {
-          fontSize: 8.5,
-          font: fontRegular,
-          padX: 2
+        doc.fontSize(8.5).font(fontRegular);
+        doc.text(String(cellVal), x + 2, y + 4, {
+          width: w - 4,
+          align: c === 0 ? 'center' : (c === 1 ? 'left' : 'center')
         });
       }
 
@@ -1790,7 +1718,8 @@ function renderSecurityServicesPdf(doc, data, metrics) {
     const drawSpanningHeader = (colIdx, text) => {
       const w = colWidths[colIdx];
       doc.rect(x, y, w, totalHeaderH).stroke();
-      drawCenteredPdfCellText(doc, text, x, y, w, totalHeaderH, { fontSize: 5.8, font: fontBold, padX: 1, lineGap: 0.2 });
+      doc.fontSize(5.8).font(fontBold);
+      doc.text(text, x + 1, y + 3, { width: w - 2, align: 'center', lineGap: 0.2 });
       x += w;
     };
 
@@ -1861,15 +1790,12 @@ function renderSecurityServicesPdf(doc, data, metrics) {
     let x = labelX;
 
     // Helper to draw a vertically merged cell spanning all rows in this bidder block
-    const drawMergedCell = (colIdx, val) => {
+    const drawMergedCell = (colIdx, val, align = 'center') => {
       const w = colWidths[colIdx];
       doc.rect(x, y, w, blockHeight).stroke();
       if (val) {
-        drawCenteredPdfCellText(doc, String(val), x, y, w, blockHeight, {
-          fontSize: 7.5,
-          font: fontRegular,
-          padX: 2
-        });
+        doc.fontSize(7.5).font(fontRegular);
+        doc.text(String(val), x + 2, y + (blockHeight / 2) - 5, { width: w - 4, align });
       }
       x += w;
     };
@@ -1877,22 +1803,22 @@ function renderSecurityServicesPdf(doc, data, metrics) {
     // Col 0: OFFER NO (numbered 1, 2, 3...)
     const w0 = colWidths[0];
     doc.rect(x, y, w0, blockHeight).stroke();
+    doc.fontSize(7).font(fontRegular);
     if (bidderData) {
-      drawCenteredPdfCellText(doc, String(blockIndex + 1), x, y, w0, blockHeight, {
-        fontSize: 7,
-        font: fontRegular,
-        padX: 2
+      doc.text(String(blockIndex + 1), x + 2, y + 3, {
+        width: w0 - 4,
+        align: 'center'
       });
     }
     x += w0;
 
     // Col 1: NAME & ADDRESS OF THE BIDDER
     const bidderName = bidderData?.bidderNameAddress || bidderData?.nameAndAddress || bidderData?.name || '';
-    drawMergedCell(1, bidderName);
+    drawMergedCell(1, bidderName, 'left');
 
     // Col 2: DUPLICATE RECEIVED
     const dup = bidderData?.duplicateReceived || '';
-    drawMergedCell(2, dup);
+    drawMergedCell(2, dup, 'center');
 
     // Cols 3 to 12: dynamic rows from rowTemplates (r1..r4)
     const rowStartX = x;
@@ -1910,12 +1836,8 @@ function renderSecurityServicesPdf(doc, data, metrics) {
 
       // Col 3: Description
       doc.rect(curSubX, rowY, colWidths[3], rowSubH).stroke();
-      drawCenteredPdfCellText(doc, descText, curSubX, rowY, colWidths[3], rowSubH, {
-        fontSize: 6.2,
-        font: fontRegular,
-        padX: 1.5,
-        lineGap: 0.2
-      });
+      doc.fontSize(6.2).font(fontRegular);
+      doc.text(descText, curSubX + 1.5, rowY + 1.5, { width: colWidths[3] - 3, align: 'left', lineGap: 0.2 });
       curSubX += colWidths[3];
 
       if (rt.layout === 'merged') {
@@ -1923,12 +1845,16 @@ function renderSecurityServicesPdf(doc, data, metrics) {
         const mergedVal = resolveSecurityMergedTotal(bidderData, r);
         const formattedMerged = formatMoneyFixed2(mergedVal);
         if (formattedMerged) {
-          drawCenteredPdfCellText(doc, formattedMerged, curSubX, rowY, ratesTotalW, rowSubH, {
-            fontSize: 7,
-            font: fontRegular,
-            padX: 3,
-            shrinkToFit: true,
-            minFontSize: 5.5
+          let fontSize = 7;
+          doc.font(fontRegular).fontSize(fontSize);
+          while (fontSize > 5.5 && doc.widthOfString(formattedMerged) > ratesTotalW - 6) {
+            fontSize -= 0.4;
+            doc.fontSize(fontSize);
+          }
+          doc.text(formattedMerged, curSubX + 2, rowY + (rowSubH - fontSize) / 2, {
+            width: ratesTotalW - 6,
+            align: 'right',
+            lineBreak: false
           });
         }
       } else {
@@ -1944,12 +1870,16 @@ function renderSecurityServicesPdf(doc, data, metrics) {
           }
           const strVal = formatMoneyFixed2(rawVal);
           if (strVal) {
-            drawCenteredPdfCellText(doc, strVal, curSubX, rowY, colWidths[c], rowSubH, {
-              fontSize: 6.5,
-              font: fontRegular,
-              padX: 1.5,
-              shrinkToFit: true,
-              minFontSize: 4.8
+            let fontSize = 6.5;
+            doc.font(fontRegular).fontSize(fontSize);
+            while (fontSize > 4.8 && doc.widthOfString(strVal) > colWidths[c] - 4) {
+              fontSize -= 0.3;
+              doc.fontSize(fontSize);
+            }
+            doc.text(strVal, curSubX + 1.5, rowY + (rowSubH - fontSize) / 2, {
+              width: colWidths[c] - 4,
+              align: 'right',
+              lineBreak: false
             });
           }
           curSubX += colWidths[c];
@@ -1962,12 +1892,12 @@ function renderSecurityServicesPdf(doc, data, metrics) {
     // Cols 13, 14, 15, 16: Vertically merged bid security cells
     const branchStr = isBidderPiv(bidderData) ? '' : (bidderData?.bidSecurity?.branch || bidderData?.branch || '');
     // Cols 13, 14, 15: Vertically merged bid security cells
-    drawMergedCell(13, resolveBidderBankPivDisplay(bidderData, false));
-    drawMergedCell(14, bidderData?.bondNo || '');
-    drawMergedCell(15, bidderData?.bidBondExpiredDate || bidderData?.bidBondExpiredOn || '');
+    drawMergedCell(13, resolveBidderBankPivDisplay(bidderData, false), 'center');
+    drawMergedCell(14, bidderData?.bondNo || '', 'center');
+    drawMergedCell(15, bidderData?.bidBondExpiredDate || bidderData?.bidBondExpiredOn || '', 'center');
 
     // Col 16: Remaks
-    drawMergedCell(16, bidderData?.remarks || bidderData?.remaks || '');
+    drawMergedCell(16, bidderData?.remarks || bidderData?.remaks || '', 'left');
   }
 
   drawSecurityHeader(curY);
@@ -2431,7 +2361,7 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
           fontSize: 6.4,
           font: fontRegular,
           padX: 1.5,
-          align: 'center'
+          align: c.idx >= 5 ? 'right' : 'center'
         });
         cellX += w;
       });
@@ -2455,7 +2385,7 @@ function renderJanitorialServicesPdf(doc, data, metrics) {
       fontSize: 6.8,
       font: fontBold,
       padX: 2,
-      align: 'center'
+      align: 'right'
     });
 
     // Trailing Bid Security & Remarks columns (Cols 10..13, each spans full blockHeight)
@@ -2738,7 +2668,7 @@ function renderCircuitBreakersPdf(doc, data, metrics) {
     };
 
     drawMergedCell(0, hasBidder ? `${blockIndex + 1}` : '', 'center');
-    drawMergedCell(1, bData?.nameAndAddress || bData?.name || '', 'center');
+    drawMergedCell(1, bData?.nameAndAddress || bData?.name || '', 'left');
 
     const bodyXStart = x;
     for (let r = 0; r < itemsPerBlock; r++) {
@@ -2775,12 +2705,12 @@ function renderCircuitBreakersPdf(doc, data, metrics) {
         subX += w;
       };
 
-      drawItemCell(2, hasBidder ? (it.description || '') : '', 'center');
+      drawItemCell(2, hasBidder ? (it.description || '') : '', 'left');
       drawItemCell(3, hasBidder ? (it.qtyFormatted || '') : '', 'center');
       drawItemCell(4, pickVal('partModelNo', 'partNo', 'modelNo', 'catalogueModelNo', 'col_4'), 'center');
-      drawItemCell(5, pickVal('unitExFactoryPrice', 'unitPriceWithoutVat', 'unitPriceExclVat', 'unitPrice', 'col_5'), 'center');
-      drawItemCell(6, pickVal('totalExFactoryPrice', 'totalExFactoryPriceLkr', 'totalPriceWithoutVat', 'totalPriceExclVat', 'totalWithoutVat', 'totalPrice', 'col_6'), 'center');
-      drawItemCell(7, pickVal('transportCharges', 'transportChargesLkr', 'transportCost', 'deliveryCharges', 'col_7'), 'center');
+      drawItemCell(5, pickVal('unitExFactoryPrice', 'unitPriceWithoutVat', 'unitPriceExclVat', 'unitPrice', 'col_5'), 'right');
+      drawItemCell(6, pickVal('totalExFactoryPrice', 'totalExFactoryPriceLkr', 'totalPriceWithoutVat', 'totalPriceExclVat', 'totalWithoutVat', 'totalPrice', 'col_6'), 'right');
+      drawItemCell(7, pickVal('transportCharges', 'transportChargesLkr', 'transportCost', 'deliveryCharges', 'col_7'), 'right');
     }
 
     x = bodyXStart + colWidths[2] + colWidths[3] + colWidths[4] + colWidths[5] + colWidths[6] + colWidths[7];
@@ -2788,7 +2718,7 @@ function renderCircuitBreakersPdf(doc, data, metrics) {
     drawMergedCell(8, hasBidder ? resolveBidderBankPivDisplay(bData, false) : '', 'center');
     drawMergedCell(9, bData?.bondNo || '', 'center');
     drawMergedCell(10, bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || bData?.bidBondExpieredOn || '', 'center');
-    drawMergedCell(12, bData?.remarks || bData?.remaks || '', 'center');
+    drawMergedCell(12, bData?.remarks || bData?.remaks || '', 'left');
   }
 
   drawCbHeader(curY);
@@ -2992,7 +2922,8 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
     const drawSpanningHeader = (colIdx, text) => {
       const w = colWidths[colIdx];
       doc.rect(x, y, w, totalHeaderH).stroke();
-      drawCenteredPdfCellText(doc, text, x, y, w, totalHeaderH, { fontSize: 8, font: fontBold, padX: 2, lineGap: 1 });
+      doc.fontSize(8).font(fontBold);
+      doc.text(text, x + 1, y + 6, { width: w - 2, align: 'center', lineGap: 1 });
       x += w;
     };
 
@@ -3026,18 +2957,19 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
     doc.lineWidth(1).strokeColor('#000000');
     let x = labelX;
 
-    const drawMergedBlockCell = (colIdx, val) => {
+    const drawMergedBlockCell = (colIdx, val, align = 'center') => {
       const w = colWidths[colIdx];
       doc.rect(x, y, w, blockHeight).stroke();
       if (val) {
-        drawCenteredPdfCellText(doc, String(val), x, y, w, blockHeight, { fontSize: 8.5, font: fontRegular, padX: 2 });
+        doc.fontSize(8.5).font(fontRegular);
+        doc.text(String(val), x + 2, y + (blockHeight / 2) - 5, { width: w - 4, align });
       }
       x += w;
     };
 
-    drawMergedBlockCell(0, blockIndex + 1);
+    drawMergedBlockCell(0, blockIndex + 1, 'center');
     const bidderName = bidderData?.nameAndAddress || bidderData?.name || '';
-    drawMergedBlockCell(1, bidderName);
+    drawMergedBlockCell(1, bidderName, 'left');
 
     const bodyXStart = x;
     for (let r = 0; r < itemsPerBlock; r++) {
@@ -3047,10 +2979,10 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
 
       doc.rect(subX, rowY, colWidths[2], itemRowH).stroke();
       if (it?.description) {
-        drawCenteredPdfCellText(doc, String(it.description), subX, rowY, colWidths[2], itemRowH, {
-          fontSize: 8.5,
-          font: fontRegular,
-          padX: 3,
+        doc.fontSize(8.5).font(fontRegular);
+        doc.text(String(it.description), subX + 3, rowY + 4, {
+          width: colWidths[2] - 6,
+          align: 'left',
           lineGap: 1
         });
       }
@@ -3058,10 +2990,10 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
 
       doc.rect(subX, rowY, colWidths[3], itemRowH).stroke();
       if (it?.qtyFormatted) {
-        drawCenteredPdfCellText(doc, String(it.qtyFormatted), subX, rowY, colWidths[3], itemRowH, {
-          fontSize: 8.5,
-          font: fontRegular,
-          padX: 1
+        doc.fontSize(8.5).font(fontRegular);
+        doc.text(String(it.qtyFormatted), subX + 1, rowY + (itemRowH / 2) - 5, {
+          width: colWidths[3] - 2,
+          align: 'center'
         });
       }
       subX += colWidths[3];
@@ -3075,11 +3007,11 @@ function renderMaterialsSupplyPdf(doc, data, metrics) {
     x = bodyXStart + colWidths[2] + colWidths[3] + colWidths[4] + colWidths[5] + colWidths[6] + colWidths[7];
 
     const matBranch = isBidderPiv(bidderData) ? '' : (bidderData?.bidSecurity?.branch || bidderData?.branch || '');
-    drawMergedBlockCell(8, resolveBidderBankPivDisplay(bidderData, false));
-    drawMergedBlockCell(9, matBranch);
-    drawMergedBlockCell(10, bidderData?.bondNo || '');
-    drawMergedBlockCell(11, bidderData?.bidBondExpiredDate || bidderData?.bidBondExpiredOn || bidderData?.bidBondExpieredOn || '');
-    drawMergedBlockCell(12, bidderData?.remarks || bidderData?.remaks || '');
+    drawMergedBlockCell(8, resolveBidderBankPivDisplay(bidderData, false), 'center');
+    drawMergedBlockCell(9, matBranch, 'center');
+    drawMergedBlockCell(10, bidderData?.bondNo || '', 'center');
+    drawMergedBlockCell(11, bidderData?.bidBondExpiredDate || bidderData?.bidBondExpiredOn || bidderData?.bidBondExpieredOn || '', 'center');
+    drawMergedBlockCell(12, bidderData?.remarks || bidderData?.remaks || '', 'left');
   }
 
   drawMaterialsHeader(curY);
@@ -3359,11 +3291,8 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
     // Col 1: NAME & ADDRESS (vertically merged)
     doc.rect(x, blockY, colWidths[1], blockHeight).stroke();
     if (bidderNameStr) {
-      drawCenteredPdfCellText(doc, bidderNameStr, x, blockY, colWidths[1], blockHeight, {
-        fontSize: 8,
-        font: fontRegular,
-        padX: 3
-      });
+      doc.fontSize(8).font(fontRegular);
+      doc.text(bidderNameStr, x + 3, blockY + 3, { width: colWidths[1] - 6, align: 'left' });
     }
     x += colWidths[1];
 
@@ -3416,11 +3345,8 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
     // Col 11: REMAKS (vertically merged across lots)
     doc.rect(x, blockY, colWidths[10], blockHeight).stroke();
     if (remarksStr) {
-      drawCenteredPdfCellText(doc, remarksStr, x, blockY, colWidths[10], blockHeight, {
-        fontSize: 8,
-        font: fontRegular,
-        padX: 3
-      });
+      doc.fontSize(8).font(fontRegular);
+      doc.text(remarksStr, x + 3, blockY + 3, { width: colWidths[10] - 6, align: 'left' });
     }
   }
 
@@ -3736,13 +3662,17 @@ function renderCivilBoqPdf(doc, data, metrics) {
         const hdrLabel = isNumbered
             ? `Bidder No. ${String(firstBidderNo + globalIdx).padStart(2, '0')}`
             : "Bidder's Name & Address";
-        const nameAddr = getCivilBidderHeaderText(bidder);
-        const combinedHdr = nameAddr ? `${hdrLabel}\n${nameAddr}` : hdrLabel;
-        drawCenteredPdfCellText(doc, combinedHdr, bx, curY, bidderColW, headerH, {
-          fontSize: 7.2,
-          font: fontBold,
-          padX: 3
+        doc.font(fontBold).fontSize(7.5).text(hdrLabel, bx + 3, curY + 3, {
+          width: bidderColW - 6,
+          align: isNumbered ? 'left' : 'center'
         });
+        const nameAddr = getCivilBidderHeaderText(bidder);
+        if (nameAddr) {
+          doc.font(fontRegular).fontSize(7).text(nameAddr, bx + 3, curY + 13, {
+            width: bidderColW - 6,
+            height: headerH - 15
+          });
+        }
       });
 
       curY += headerH;
@@ -3760,24 +3690,23 @@ function renderCivilBoqPdf(doc, data, metrics) {
 
         if (item.spansLeft) {
           doc.rect(marginLeftRight, curY, leftTotalW, rowH).stroke();
-          drawCenteredPdfCellText(doc, descText, marginLeftRight, curY, leftTotalW, rowH, {
-            fontSize: 7.2,
-            font,
-            padX: 3
-          });
+          doc.font(font).fontSize(7.2);
+          const th = doc.heightOfString(descText, { width: leftTotalW - 6 });
+          const ty = curY + Math.max(2, (rowH - th) / 2);
+          if (item.underlinePrefix && descText.startsWith(item.underlinePrefix)) {
+            const rest = descText.slice(item.underlinePrefix.length);
+            doc.text(item.underlinePrefix, marginLeftRight + 3, ty, { continued: true, underline: true });
+            doc.text(rest, { underline: false, width: leftTotalW - 6 });
+          } else {
+            doc.text(descText, marginLeftRight + 3, ty, { width: leftTotalW - 6 });
+          }
         } else {
           doc.rect(marginLeftRight, curY, billColW, rowH).stroke();
           doc.rect(marginLeftRight + billColW, curY, descColW, rowH).stroke();
-          drawCenteredPdfCellText(doc, item.billNo || '', marginLeftRight, curY, billColW, rowH, {
-            fontSize: 7.2,
-            font: fontRegular,
-            padX: 3
-          });
-          drawCenteredPdfCellText(doc, descText, marginLeftRight + billColW, curY, descColW, rowH, {
-            fontSize: 7.2,
-            font,
-            padX: 3
-          });
+          doc.font(fontRegular).fontSize(7.2).text(item.billNo || '', marginLeftRight + 3, curY + Math.max(2, (rowH - 8) / 2), { width: billColW - 6 });
+          doc.font(font).fontSize(7.2);
+          const th = doc.heightOfString(descText, { width: descColW - 6 });
+          doc.text(descText, marginLeftRight + billColW + 3, curY + Math.max(2, (rowH - th) / 2), { width: descColW - 6 });
         }
 
         pageBidders.forEach(({ bidder, totals }, i) => {
@@ -3806,7 +3735,7 @@ function renderCivilBoqPdf(doc, data, metrics) {
         if (showBidBond) {
           const bondH = baseRowH * 3;
           doc.rect(marginLeftRight, curY, billColW, bondH).stroke();
-          drawCenteredPdfCellText(doc, 'Bid Bond', marginLeftRight, curY, billColW, bondH, { fontSize: 7.2, font: fontRegular, padX: 3 });
+          doc.font(fontRegular).fontSize(7.2).text('Bid Bond', marginLeftRight + 3, curY + 3, { width: billColW - 6 });
 
           const bondRows = [
             { label: 'Bank/PIV', getVal: (b) => b?.bidBondBank || b?.bankPiv || b?.values?.bidBondBank || '' },
@@ -3815,7 +3744,7 @@ function renderCivilBoqPdf(doc, data, metrics) {
           ];
           bondRows.forEach((bm) => {
             doc.rect(marginLeftRight + billColW, curY, descColW, baseRowH).stroke();
-            drawCenteredPdfCellText(doc, bm.label, marginLeftRight + billColW, curY, descColW, baseRowH, { fontSize: 7.2, font: fontRegular, padX: 3 });
+            doc.font(fontRegular).fontSize(7.2).text(bm.label, marginLeftRight + billColW + 3, curY + baseRowH - 9, { width: descColW - 6 });
             pageBidders.forEach(({ bidder }, i) => {
               const bx = marginLeftRight + leftTotalW + i * bidderColW;
               doc.rect(bx, curY, bidderColW, baseRowH).stroke();
@@ -3823,7 +3752,7 @@ function renderCivilBoqPdf(doc, data, metrics) {
                 ? (resolveBidderBankPivDisplay(bidder) || bm.getVal(bidder))
                 : bm.getVal(bidder);
               if (val) {
-                drawCenteredPdfCellText(doc, String(val), bx, curY, bidderColW, baseRowH, { fontSize: 7.2, font: fontRegular, padX: 2 });
+                doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + Math.max(2, (baseRowH - 8) / 2), { width: bidderColW - 4, align: 'center' });
               }
             });
             curY += baseRowH;
@@ -3833,13 +3762,13 @@ function renderCivilBoqPdf(doc, data, metrics) {
         // Duplicate row
         if (showDuplicate) {
           doc.rect(marginLeftRight, curY, leftTotalW, baseRowH).stroke();
-          drawCenteredPdfCellText(doc, 'Duplicate', marginLeftRight, curY, leftTotalW, baseRowH, { fontSize: 7.2, font: fontRegular, padX: 3 });
+          doc.font(fontRegular).fontSize(7.2).text('Duplicate', marginLeftRight + 3, curY + baseRowH - 9, { width: leftTotalW - 6 });
           pageBidders.forEach(({ bidder }, i) => {
             const bx = marginLeftRight + leftTotalW + i * bidderColW;
             doc.rect(bx, curY, bidderColW, baseRowH).stroke();
             const val = bidder?.duplicate || bidder?.duplicateReceived || bidder?.values?.duplicate || '';
             if (val) {
-              drawCenteredPdfCellText(doc, String(val), bx, curY, bidderColW, baseRowH, { fontSize: 7.2, font: fontRegular, padX: 2 });
+              doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + Math.max(2, (baseRowH - 8) / 2), { width: bidderColW - 4, align: 'center' });
             }
           });
           curY += baseRowH;
@@ -3849,13 +3778,13 @@ function renderCivilBoqPdf(doc, data, metrics) {
         if (showRemarks) {
           const remH = remarksTall ? baseRowH * 2.4 : baseRowH;
           doc.rect(marginLeftRight, curY, leftTotalW, remH).stroke();
-          drawCenteredPdfCellText(doc, 'Remarks', marginLeftRight, curY, leftTotalW, remH, { fontSize: 7.2, font: fontRegular, padX: 3 });
+          doc.font(fontRegular).fontSize(7.2).text('Remarks', marginLeftRight + 3, curY + remH - 9, { width: leftTotalW - 6 });
           pageBidders.forEach(({ bidder }, i) => {
             const bx = marginLeftRight + leftTotalW + i * bidderColW;
             doc.rect(bx, curY, bidderColW, remH).stroke();
             const val = bidder?.remarks || bidder?.remaks || bidder?.values?.remarks || '';
             if (val) {
-              drawCenteredPdfCellText(doc, String(val), bx, curY, bidderColW, remH, { fontSize: 7.2, font: fontRegular, padX: 2 });
+              doc.font(fontRegular).fontSize(7.2).text(String(val), bx + 2, curY + 3, { width: bidderColW - 4, align: 'center' });
             }
           });
           curY += remH;
@@ -3988,10 +3917,10 @@ function renderPolesSupplyPdf(doc, data, metrics) {
     // Spanned cols (0..6, 10, 11) across totalHeaderH
     const drawSpannedCol = (colIdx, text) => {
       doc.rect(colX[colIdx], topY, colWidths[colIdx], totalHeaderH).stroke();
-      drawCenteredPdfCellText(doc, text, colX[colIdx], topY, colWidths[colIdx], totalHeaderH, {
-        fontSize: 7,
-        font: fontBold,
-        padX: 2
+      doc.fontSize(7).font(fontBold);
+      doc.text(text, colX[colIdx] + 2, topY + 4, {
+        width: colWidths[colIdx] - 4,
+        align: 'center'
       });
     };
 
@@ -4061,10 +3990,9 @@ function renderPolesSupplyPdf(doc, data, metrics) {
 
     // Col 1: Name & Address
     if (bData && (bData.nameAndAddress || bData.name)) {
-      drawCenteredPdfCellText(doc, bData.nameAndAddress || bData.name || '', colX[1], y, colWidths[1], rowHeight, {
-        fontSize: 8,
-        font: fontRegular,
-        padX: 3
+      doc.fontSize(8).font(fontRegular);
+      doc.text(bData.nameAndAddress || bData.name || '', colX[1] + 3, y + 4, {
+        width: colWidths[1] - 6
       });
     }
 
@@ -4125,10 +4053,9 @@ function renderPolesSupplyPdf(doc, data, metrics) {
 
     // Col 11: Remarks
     if (bData && bData.remarks) {
-      drawCenteredPdfCellText(doc, bData.remarks, colX[10], y, colWidths[10], rowHeight, {
-        fontSize: 7.5,
-        font: fontRegular,
-        padX: 2
+      doc.fontSize(7.5).font(fontRegular);
+      doc.text(bData.remarks, colX[10] + 2, y + 4, {
+        width: colWidths[10] - 4
       });
     }
 

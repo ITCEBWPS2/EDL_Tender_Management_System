@@ -1,4 +1,3 @@
-const { VerticalAlign } = require('docx');
 const {
   PRINTABLE_WIDTH_DXA,
   thinBorder,
@@ -83,7 +82,7 @@ function buildBuildingRentalDocx(data) {
   const border8 = { top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder };
 
   const headerCells = [
-    textCell('', { width: allColWidths[0], borders: border8, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER })
+    textCell('', { width: allColWidths[0], borders: border8 })
   ];
 
   for (let i = 0; i < colCount; i++) {
@@ -96,7 +95,6 @@ function buildBuildingRentalDocx(data) {
         font: fontName,
         size: 22,
         alignment: AlignmentType.CENTER,
-        verticalAlign: VerticalAlign.CENTER,
         spacing: { before: 160, after: 160 }
       })
     );
@@ -132,7 +130,6 @@ function buildBuildingRentalDocx(data) {
         width: allColWidths[0],
         borders: border8,
         alignment: AlignmentType.CENTER,
-        verticalAlign: VerticalAlign.CENTER,
         font: fontName,
         size: normalSize,
         spacing: { before: beforeAfterPad, after: beforeAfterPad }
@@ -141,12 +138,12 @@ function buildBuildingRentalDocx(data) {
 
     for (let c = 0; c < colCount; c++) {
       const val = cellValues && cellValues[c] ? String(cellValues[c]) : '';
+      const isNum = /^[0-9,.]+(?:\s*(?:LKR|sqft|saft))?$/i.test(val.trim());
       rowCells.push(
         textCell(val, {
           width: allColWidths[c + 1],
           borders: border8,
-          alignment: AlignmentType.CENTER,
-          verticalAlign: VerticalAlign.CENTER,
+          alignment: isNum ? AlignmentType.RIGHT : AlignmentType.LEFT,
           font: fontName,
           size: normalSize,
           spacing: { before: beforeAfterPad, after: beforeAfterPad }

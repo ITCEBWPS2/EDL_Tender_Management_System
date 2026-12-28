@@ -237,7 +237,7 @@ function buildCircuitBreakersDocx(data) {
             textCell(bidderName, {
               width: colDxa[1],
               rowSpan: itemsPerBlock,
-              alignment: AlignmentType.CENTER,
+              alignment: AlignmentType.LEFT,
               verticalAlign: VerticalAlign.CENTER,
               font: fontName,
               size: 15,
@@ -250,7 +250,6 @@ function buildCircuitBreakersDocx(data) {
       rowCells.push(
           textCell(hasBidder ? (it.description || '') : '', {
             width: colDxa[2],
-            alignment: AlignmentType.CENTER,
             verticalAlign: VerticalAlign.CENTER,
             font: fontName,
             size: 15,
@@ -336,7 +335,7 @@ function buildCircuitBreakersDocx(data) {
       rowCells.push(
           textCell(String(unitExFactory || ''), {
             width: colDxa[5],
-            alignment: AlignmentType.CENTER,
+            alignment: AlignmentType.RIGHT,
             verticalAlign: VerticalAlign.CENTER,
             font: fontName,
             size: 15,
@@ -347,7 +346,7 @@ function buildCircuitBreakersDocx(data) {
       rowCells.push(
           textCell(String(totalExFactory || ''), {
             width: colDxa[6],
-            alignment: AlignmentType.CENTER,
+            alignment: AlignmentType.RIGHT,
             verticalAlign: VerticalAlign.CENTER,
             font: fontName,
             size: 15,
@@ -358,7 +357,7 @@ function buildCircuitBreakersDocx(data) {
       rowCells.push(
           textCell(String(transportVal || ''), {
             width: colDxa[7],
-            alignment: AlignmentType.CENTER,
+            alignment: AlignmentType.RIGHT,
             verticalAlign: VerticalAlign.CENTER,
             font: fontName,
             size: 15,
@@ -372,7 +371,7 @@ function buildCircuitBreakersDocx(data) {
           { val: hasBidder ? resolveBidderBankPivDisplay(bData, false) : '', align: AlignmentType.CENTER },
           { val: bData?.bondNo || '', align: AlignmentType.CENTER },
           { val: bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || bData?.bidBondExpieredOn || '', align: AlignmentType.CENTER },
-          { val: bData?.remarks || bData?.remaks || '', align: AlignmentType.CENTER }
+          { val: bData?.remarks || bData?.remaks || '', align: AlignmentType.LEFT }
         ];
         trailingCols.forEach((col, idx) => {
           rowCells.push(
@@ -463,7 +462,6 @@ function buildMaterialsSupplyDocx(data) {
       font: fontName,
       size: 14,
       alignment: AlignmentType.CENTER,
-      verticalAlign: VerticalAlign.CENTER,
       spacing: { before: 60, after: 60 }
     });
   };
@@ -484,17 +482,16 @@ function buildMaterialsSupplyDocx(data) {
       font: fontName,
       size: 14,
       alignment: AlignmentType.CENTER,
-      verticalAlign: VerticalAlign.CENTER,
       spacing: { before: 40, after: 40 }
     }),
     makeSpannedHeader(12, 'REMAKS')
   ];
 
   const headerRow2 = [
-    textCell('BANK /\nPIV', { width: colDxa[8], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER }),
-    textCell('Branch', { width: colDxa[9], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER }),
-    textCell('BOND\nNO:', { width: colDxa[10], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER }),
-    textCell('BID BOND\nEXPIERED ON', { width: colDxa[11], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER })
+    textCell('BANK /\nPIV', { width: colDxa[8], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
+    textCell('Branch', { width: colDxa[9], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
+    textCell('BOND\nNO:', { width: colDxa[10], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER }),
+    textCell('BID BOND\nEXPIERED ON', { width: colDxa[11], bold: true, font: fontName, size: 13, alignment: AlignmentType.CENTER })
   ];
 
   const tableRows = [
@@ -554,15 +551,15 @@ function buildMaterialsSupplyDocx(data) {
       const rowCells = [];
 
       if (isFirst) {
-        rowCells.push(textCell(`${b + 1}`, { width: colDxa[0], rowSpan: itemsPerBlock, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, font: fontName, size: 16, margins: rowCellMargins, spacing: rowCellSpacing }));
-        rowCells.push(textCell(bidderName, { width: colDxa[1], rowSpan: itemsPerBlock, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, font: fontName, size: 16, margins: rowCellMargins, spacing: rowCellSpacing }));
+        rowCells.push(textCell(`${b + 1}`, { width: colDxa[0], rowSpan: itemsPerBlock, alignment: AlignmentType.CENTER, font: fontName, size: 16, margins: rowCellMargins, spacing: rowCellSpacing }));
+        rowCells.push(textCell(bidderName, { width: colDxa[1], rowSpan: itemsPerBlock, font: fontName, size: 16, margins: rowCellMargins, spacing: rowCellSpacing }));
       }
 
-      rowCells.push(textCell(it.description || '', { width: colDxa[2], alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, font: fontName, size: 15, margins: rowCellMargins, spacing: rowCellSpacing }));
-      rowCells.push(textCell(it.qtyFormatted || '', { width: colDxa[3], alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, font: fontName, size: 15, margins: rowCellMargins, spacing: rowCellSpacing }));
+      rowCells.push(textCell(it.description || '', { width: colDxa[2], font: fontName, size: 15, margins: rowCellMargins, spacing: rowCellSpacing }));
+      rowCells.push(textCell(it.qtyFormatted || '', { width: colDxa[3], alignment: AlignmentType.CENTER, font: fontName, size: 15, margins: rowCellMargins, spacing: rowCellSpacing }));
 
       for (let c = 4; c <= 7; c++) {
-        rowCells.push(textCell('', { width: colDxa[c], alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, margins: rowCellMargins, spacing: rowCellSpacing }));
+        rowCells.push(textCell('', { width: colDxa[c], margins: rowCellMargins, spacing: rowCellSpacing }));
       }
 
       if (isFirst) {
@@ -578,8 +575,7 @@ function buildMaterialsSupplyDocx(data) {
           rowCells.push(textCell(trailingVals[s], {
             width: colDxa[8 + s],
             rowSpan: itemsPerBlock,
-            alignment: AlignmentType.CENTER,
-            verticalAlign: VerticalAlign.CENTER,
+            alignment: s === 4 ? AlignmentType.LEFT : AlignmentType.CENTER,
             font: fontName,
             size: 15,
             margins: rowCellMargins,
