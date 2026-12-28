@@ -1,3 +1,4 @@
+const { VerticalAlign } = require('docx');
 const {
   PRINTABLE_WIDTH_DXA,
   thinBorder,
@@ -87,6 +88,7 @@ function buildPolesSupplyDocx(data) {
       font: fontName,
       size: headerSize,
       alignment: AlignmentType.CENTER,
+      verticalAlign: VerticalAlign.CENTER,
       spacing: { before: 35, after: 35 }
     });
   };
@@ -106,15 +108,16 @@ function buildPolesSupplyDocx(data) {
       font: fontName,
       size: headerSize,
       alignment: AlignmentType.CENTER,
+      verticalAlign: VerticalAlign.CENTER,
       spacing: { before: 25, after: 25 }
     }),
     makeSpannedHeader(10, 'Remarks')
   ];
 
   const headerRow2 = [
-    textCell('Bank/PIV', { width: colDxa[7], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }),
-    textCell('Bond No.', { width: colDxa[8], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }),
-    textCell('Bid Bond Expired on', { width: colDxa[9], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } })
+    textCell('Bank/PIV', { width: colDxa[7], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 20, after: 20 } }),
+    textCell('Bond No.', { width: colDxa[8], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 20, after: 20 } }),
+    textCell('Bid Bond Expired on', { width: colDxa[9], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 20, after: 20 } })
   ];
 
   const tableRows = [
@@ -146,12 +149,15 @@ function buildPolesSupplyDocx(data) {
         font: fontName,
         size: 15,
         alignment: AlignmentType.CENTER,
+        verticalAlign: VerticalAlign.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
       textCell(bidderName, {
         width: colDxa[1],
         font: fontName,
         size: 15,
+        alignment: AlignmentType.CENTER,
+        verticalAlign: VerticalAlign.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
       textCell(dupStr, {
@@ -159,17 +165,19 @@ function buildPolesSupplyDocx(data) {
         font: fontName,
         size: 15,
         alignment: AlignmentType.CENTER,
+        verticalAlign: VerticalAlign.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
-      textCell(bData?.unitPriceFigures ? String(bData.unitPriceFigures) : '', { width: colDxa[3], font: fontName, size: 14, alignment: AlignmentType.CENTER, spacing: { before: rowPad, after: rowPad } }),
-      textCell(bData?.totalWithoutVat ? String(bData.totalWithoutVat) : '', { width: colDxa[4], font: fontName, size: 14, alignment: AlignmentType.CENTER, spacing: { before: rowPad, after: rowPad } }),
-      textCell(bData?.totalVat ? String(bData.totalVat) : '', { width: colDxa[5], font: fontName, size: 14, alignment: AlignmentType.CENTER, spacing: { before: rowPad, after: rowPad } }),
-      textCell(bData?.totalWithVat ? String(bData.totalWithVat) : '', { width: colDxa[6], font: fontName, size: 14, alignment: AlignmentType.CENTER, spacing: { before: rowPad, after: rowPad } }),
+      textCell(bData?.unitPriceFigures ? String(bData.unitPriceFigures) : '', { width: colDxa[3], font: fontName, size: 14, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: rowPad, after: rowPad } }),
+      textCell(bData?.totalWithoutVat ? String(bData.totalWithoutVat) : '', { width: colDxa[4], font: fontName, size: 14, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: rowPad, after: rowPad } }),
+      textCell(bData?.totalVat ? String(bData.totalVat) : '', { width: colDxa[5], font: fontName, size: 14, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: rowPad, after: rowPad } }),
+      textCell(bData?.totalWithVat ? String(bData.totalWithVat) : '', { width: colDxa[6], font: fontName, size: 14, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: rowPad, after: rowPad } }),
       textCell(resolveBidderBankPivDisplay(bData, false), {
         width: colDxa[7],
         font: fontName,
         size: 14,
         alignment: AlignmentType.CENTER,
+        verticalAlign: VerticalAlign.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
       textCell(bData?.bondNo || '', {
@@ -177,6 +185,7 @@ function buildPolesSupplyDocx(data) {
         font: fontName,
         size: 14,
         alignment: AlignmentType.CENTER,
+        verticalAlign: VerticalAlign.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
       textCell(bData?.bidBondExpiredDate || bData?.bidBondExpiredOn || '', {
@@ -184,12 +193,15 @@ function buildPolesSupplyDocx(data) {
         font: fontName,
         size: 14,
         alignment: AlignmentType.CENTER,
+        verticalAlign: VerticalAlign.CENTER,
         spacing: { before: rowPad, after: rowPad }
       }),
       textCell(bData?.remarks || '', {
         width: colDxa[10],
         font: fontName,
         size: 14,
+        alignment: AlignmentType.CENTER,
+        verticalAlign: VerticalAlign.CENTER,
         spacing: { before: rowPad, after: rowPad }
       })
     ];

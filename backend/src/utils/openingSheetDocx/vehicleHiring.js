@@ -66,6 +66,7 @@ function buildVehicleHiringDocx(data) {
       font: fontName,
       size: 15,
       alignment: AlignmentType.CENTER,
+      verticalAlign: VerticalAlign.CENTER,
       spacing: { before: 100, after: 100 }
     });
   };
@@ -85,6 +86,7 @@ function buildVehicleHiringDocx(data) {
       font: fontName,
       size: 15,
       alignment: AlignmentType.CENTER,
+      verticalAlign: VerticalAlign.CENTER,
       spacing: { before: 60, after: 60 }
     }),
     textCell(`VALUE OF THE BID SECURITY ${bidSecurityAmt}`, {
@@ -94,17 +96,18 @@ function buildVehicleHiringDocx(data) {
       font: fontName,
       size: 15,
       alignment: AlignmentType.CENTER,
+      verticalAlign: VerticalAlign.CENTER,
       spacing: { before: 40, after: 40 }
     }),
   ];
 
   const headerRow2 = [
-    textCell('VEHICLE\nNO', { width: colDxa[7], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER }),
-    textCell('YEAR OF\nREGISTRA.', { width: colDxa[8], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER }),
-    textCell('VEHICLE\nTYPE', { width: colDxa[9], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER }),
-    textCell('BANK /\nPIV', { width: colDxa[10], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER }),
-    textCell('BOND\nNO:', { width: colDxa[11], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER }),
-    textCell('BID BOND\nEXPIERD ON', { width: colDxa[12], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER })
+    textCell('VEHICLE\nNO', { width: colDxa[7], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER }),
+    textCell('YEAR OF\nREGISTRA.', { width: colDxa[8], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER }),
+    textCell('VEHICLE\nTYPE', { width: colDxa[9], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER }),
+    textCell('BANK /\nPIV', { width: colDxa[10], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER }),
+    textCell('BOND\nNO:', { width: colDxa[11], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER }),
+    textCell('BID BOND\nEXPIERD ON', { width: colDxa[12], bold: true, font: fontName, size: 14, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER })
   ];
 
   const tableRows = [
@@ -127,7 +130,7 @@ function buildVehicleHiringDocx(data) {
     });
     const rowCells = [
       textCell(bData ? (bData.offerNo || `${r + 1}`) : '', cellOpts(0)),
-      textCell(bData?.nameAndAddress || bData?.bidderNameAddress || bData?.name || '', cellOpts(1, AlignmentType.LEFT)),
+      textCell(bData?.nameAndAddress || bData?.bidderNameAddress || bData?.name || '', cellOpts(1, AlignmentType.CENTER)),
       textCell(bData?.duplicateReceived || '', cellOpts(2)),
       textCell(bData?.capitalCost !== undefined && bData?.capitalCost !== '' ? String(bData.capitalCost) : '', cellOpts(3)),
       textCell(bData?.runningCost !== undefined && bData?.runningCost !== '' ? String(bData.runningCost) : '', cellOpts(4)),

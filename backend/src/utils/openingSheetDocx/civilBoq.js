@@ -285,7 +285,7 @@ function buildCivilBoqDocx(data = {}) {
 
                         const cellChildren = [
                             new Paragraph({
-                                alignment: isNumbered ? AlignmentType.LEFT : AlignmentType.CENTER,
+                                alignment: AlignmentType.CENTER,
                                 spacing: { before: 0, after: 60 },
                                 children: [makeRun(headerTitle, { size: 15, bold: true })]
                             })
@@ -295,7 +295,7 @@ function buildCivilBoqDocx(data = {}) {
                             nameAddr.split('\n').forEach((line) => {
                                 cellChildren.push(
                                     new Paragraph({
-                                        alignment: AlignmentType.LEFT,
+                                        alignment: AlignmentType.CENTER,
                                         spacing: { before: 0, after: 20 },
                                         children: [makeRun(line, { size: 14, bold: false })]
                                     })
@@ -311,7 +311,7 @@ function buildCivilBoqDocx(data = {}) {
                         }
 
                         return makeCell(cellChildren, getBidderColW(i), {
-                            vAlign: VerticalAlign.TOP,
+                            vAlign: VerticalAlign.CENTER,
                             padTop: 40,
                             padBottom: 40
                         });
@@ -343,7 +343,7 @@ function buildCivilBoqDocx(data = {}) {
                         makeCell(
                             [
                                 new Paragraph({
-                                    alignment: AlignmentType.LEFT,
+                                    alignment: AlignmentType.CENTER,
                                     spacing: { before: 0, after: 0, line: 210 },
                                     children: makeDescRuns()
                                 })
@@ -356,7 +356,7 @@ function buildCivilBoqDocx(data = {}) {
                         makeCell(
                             [
                                 new Paragraph({
-                                    alignment: AlignmentType.LEFT,
+                                    alignment: AlignmentType.CENTER,
                                     spacing: { before: 0, after: 0 },
                                     children: [makeRun(item.billNo || '', { size: 14, bold: false })]
                                 })
@@ -367,7 +367,7 @@ function buildCivilBoqDocx(data = {}) {
                         makeCell(
                             [
                                 new Paragraph({
-                                    alignment: AlignmentType.LEFT,
+                                    alignment: AlignmentType.CENTER,
                                     spacing: { before: 0, after: 0, line: 210 },
                                     children: makeDescRuns()
                                 })
@@ -417,13 +417,13 @@ function buildCivilBoqDocx(data = {}) {
                                 makeCell(
                                     [
                                         new Paragraph({
-                                            alignment: AlignmentType.LEFT,
+                                            alignment: AlignmentType.CENTER,
                                             spacing: { before: 0, after: 0 },
                                             children: [makeRun('Bid Bond', { size: 14, bold: false })]
                                         })
                                     ],
                                     billColW,
-                                    { rowSpan: 3, vAlign: VerticalAlign.TOP }
+                                    { rowSpan: 3, vAlign: VerticalAlign.CENTER }
                                 )
                             );
                         }
@@ -432,13 +432,13 @@ function buildCivilBoqDocx(data = {}) {
                             makeCell(
                                 [
                                     new Paragraph({
-                                        alignment: AlignmentType.LEFT,
+                                        alignment: AlignmentType.CENTER,
                                         spacing: { before: 0, after: 0 },
                                         children: [makeRun(bm.label, { size: 14, bold: false })]
                                     })
                                 ],
                                 descColW,
-                                { vAlign: VerticalAlign.BOTTOM }
+                                { vAlign: VerticalAlign.CENTER }
                             )
                         );
 
@@ -481,13 +481,13 @@ function buildCivilBoqDocx(data = {}) {
                                 makeCell(
                                     [
                                         new Paragraph({
-                                            alignment: AlignmentType.LEFT,
+                                            alignment: AlignmentType.CENTER,
                                             spacing: { before: 0, after: 0 },
                                             children: [makeRun('Duplicate', { size: 14, bold: false })]
                                         })
                                     ],
                                     leftTotalW,
-                                    { columnSpan: 2, vAlign: VerticalAlign.BOTTOM }
+                                    { columnSpan: 2, vAlign: VerticalAlign.CENTER }
                                 ),
                                 ...pageBidders.map(({ bidder }, i) =>
                                     makeCell(
@@ -517,13 +517,13 @@ function buildCivilBoqDocx(data = {}) {
                                 makeCell(
                                     [
                                         new Paragraph({
-                                            alignment: AlignmentType.LEFT,
+                                            alignment: AlignmentType.CENTER,
                                             spacing: { before: 0, after: 0 },
                                             children: [makeRun('Remarks', { size: 14, bold: false })]
                                         })
                                     ],
                                     leftTotalW,
-                                    { columnSpan: 2, vAlign: VerticalAlign.BOTTOM }
+                                    { columnSpan: 2, vAlign: VerticalAlign.CENTER }
                                 ),
                                 ...pageBidders.map(({ bidder }, i) =>
                                     makeCell(

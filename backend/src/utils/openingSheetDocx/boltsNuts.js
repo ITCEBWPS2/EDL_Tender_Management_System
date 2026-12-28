@@ -118,7 +118,7 @@ function bidderNameCell(rawName, opts = {}) {
 
     const children = [
         new Paragraph({
-            alignment: AlignmentType.LEFT,
+            alignment: AlignmentType.CENTER,
             spacing: { before: 0, after: restLines.length > 0 ? 10 : 0 },
             children: [new TextRun({ text: firstLine, bold: true, font: fontName, size })]
         })
@@ -127,7 +127,7 @@ function bidderNameCell(rawName, opts = {}) {
     restLines.forEach((line, idx) => {
         children.push(
             new Paragraph({
-                alignment: AlignmentType.LEFT,
+                alignment: AlignmentType.CENTER,
                 spacing: { before: 0, after: idx === restLines.length - 1 ? 0 : 8 },
                 children: [new TextRun({ text: line, bold: false, font: fontName, size })]
             })
@@ -137,7 +137,7 @@ function bidderNameCell(rawName, opts = {}) {
     return new TableCell({
         width: { size: opts.width, type: WidthType.DXA },
         rowSpan: opts.rowSpan && opts.rowSpan > 1 ? opts.rowSpan : undefined,
-        verticalAlign: VerticalAlign.TOP,
+        verticalAlign: VerticalAlign.CENTER,
         margins: opts.margins || { top: 12, bottom: 12, left: 40, right: 35 },
         borders: getBlockBorders(opts),
         children
@@ -411,7 +411,7 @@ function buildBoltsNutsDocx(data) {
                             blockBorderCell(getBidderVal(col.key), {
                                 width: colDxa[idx],
                                 rowSpan: itemsPerBlock,
-                                alignment: col.key === 'remarks' ? AlignmentType.LEFT : AlignmentType.CENTER,
+                                alignment: AlignmentType.CENTER,
                                 font: fontName,
                                 size: bodySize,
                                 margins: cellMargins,
@@ -427,42 +427,34 @@ function buildBoltsNutsDocx(data) {
                 }
 
                 let cellText = '';
-                let alignment = AlignmentType.CENTER;
+                const alignment = AlignmentType.CENTER;
                 let boldCell = false;
 
                 switch (col.key) {
                     case 'item_name':
                         cellText = it.description;
-                        alignment = AlignmentType.LEFT;
                         break;
                     case 'total_qty':
                         cellText = formatBoltsQuantity(it.qty);
-                        alignment = AlignmentType.CENTER;
                         boldCell = true;
                         break;
                     case 'make_model':
                         cellText = fin.makeModel;
-                        alignment = AlignmentType.CENTER;
                         break;
                     case 'unit_price_excl_vat':
                         cellText = fin.unitPriceExcl;
-                        alignment = AlignmentType.RIGHT;
                         break;
                     case 'total_amount_excl_vat':
                         cellText = fin.totalExcl;
-                        alignment = AlignmentType.RIGHT;
                         break;
                     case 'total_vat_component':
                         cellText = fin.totalVat;
-                        alignment = AlignmentType.RIGHT;
                         break;
                     case 'total_amount_incl_vat':
                         cellText = fin.totalIncl;
-                        alignment = AlignmentType.RIGHT;
                         break;
                     default:
                         cellText = getBidderVal(col.key);
-                        alignment = col.key === 'remarks' ? AlignmentType.LEFT : AlignmentType.CENTER;
                         break;
                 }
 

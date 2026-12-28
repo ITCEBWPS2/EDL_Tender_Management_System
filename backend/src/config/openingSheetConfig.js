@@ -1102,6 +1102,207 @@ function resolveCategoryToSheetType(categoryName) {
   return CATEGORY_NAME_TO_SHEET_TYPE[norm] || TOKEN_TO_SHEET_TYPE[canonicalToken(categoryName)] || '';
 }
 
+const IT_MAX_SUBROWS_PER_PAGE = 5;
+
+function formatItQtyWithUnit(qty, unit) {
+  const qStr = qty !== undefined && qty !== null ? String(qty).trim() : '';
+  const uStr = unit !== undefined && unit !== null ? String(unit).trim() : '';
+  if (qStr && uStr) return `${qStr} ${uStr}`;
+  return qStr || uStr || '';
+}
+
+function resolveItItemsList(data, { fallbackDefault = true } = {}) {
+  const raw = Array.isArray(data?.items) ? data.items : [];
+  if (raw.length > 0) {
+    return raw.map((it) => {
+      const description = String(it?.description || '').trim();
+      const qty = it?.qty !== undefined && it?.qty !== null ? String(it.qty).trim() : '';
+      const unit = String(it?.unit || 'Nos').trim() || 'Nos';
+      return {
+        description,
+        qty,
+        unit,
+        qtyText: formatItQtyWithUnit(qty, unit)
+      };
+    });
+  }
+  if (fallbackDefault) {
+    return [{ description: 'Desktop Computer', qty: '4', unit: 'Nos', qtyText: '4 Nos' }];
+  }
+  return [];
+}
+
+function validateItEquipmentItems(items) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return 'At least one item is required for IT Equipment.';
+  }
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i] || {};
+    const desc = String(it.description || '').trim();
+    const unit = String(it.unit || '').trim();
+    const qtyRaw = String(it.qty ?? '').replace(/,/g, '').trim();
+    const qtyNum = Number(qtyRaw);
+    if (!desc) {
+      return `Item #${i + 1}: Description is required.`;
+    }
+    if (!qtyRaw || !Number.isFinite(qtyNum) || qtyNum <= 0) {
+      return `Item #${i + 1}: Qty must be greater than 0.`;
+    }
+    if (!unit) {
+      return `Item #${i + 1}: Unit is required.`;
+    }
+  }
+  return null;
+}
+
+function resolveItBidderItemOffer(bidder, itemIndex, formatter = null) {
+  if (!bidder || typeof bidder !== 'object') {
+    return {
+      makeModel: '',
+      unitPriceWithoutVat: '',
+      totalPriceWithoutVat: '',
+      totalVat: '',
+      totalPriceWithVat: '',
+      remarks: ''
+    };
+  }
+  const iv =
+    (Array.isArray(bidder.itemValues) && bidder.itemValues[itemIndex] && typeof bidder.itemValues[itemIndex] === 'object'
+      ? bidder.itemValues[itemIndex]
+      : null) ||
+    (Array.isArray(bidder.items) && bidder.items[itemIndex] && typeof bidder.items[itemIndex] === 'object'
+      ? bidder.items[itemIndex]
+      : null);
+
+  const pick = (keys, legacyKeys = keys) => {
+    for (const k of keys) {
+      if (iv && iv[k] !== undefined && iv[k] !== null && String(iv[k]).trim() !== '') {
+        return String(iv[k]).trim();
+      }
+    }
+    if (itemIndex === 0) {
+      for (const k of legacyKeys) {
+        if (bidder[k] !== undefined && bidder[k] !== null && String(bidder[k]).trim() !== '') {
+          return String(bidder[k]).trim();
+        }
+        if (bidder.values && bidder.values[k] !== undefined && bidder.values[k] !== null && String(bidder.values[k]).trim() !== '') {
+          return String(bidder.values[k]).trim();
+        }
+      }
+    }
+    return '';
+  };
+
+  const fmt = (val) => (formatter ? formatter(val) : val);
+  return {
+    makeModel: pick(['makeModel', 'make_model']),
+    unitPriceWithoutVat: fmt(pick(['unitPriceWithoutVat', 'unit_price_no_vat'])),
+    totalPriceWithoutVat: fmt(pick(['totalPriceWithoutVat', 'total_price_no_vat'])),
+    totalVat: fmt(pick(['totalVat', 'total_vat'])),
+    totalPriceWithVat: fmt(pick(['totalPriceWithVat', 'total_price_with_vat'])),
+    remarks: pick(['remarks', 'remaks'])
+  };
+}
+
+function bidderHasItOfferData(bidder) {
+  if (!bidder || typeof bidder !== 'object') return false;
+  const nameAddr = String(bidder.nameAndAddress || bidder.bidderNameAddress || bidder.name || '').trim();
+  if (nameAddr) return true;
+  if (String(bidder.remarks || bidder.remaks || bidder.values?.remarks || '').trim()) return true;
+  const flatKeys = ['makeModel', 'unitPriceWithoutVat', 'totalPriceWithoutVat', 'totalVat', 'totalPriceWithVat'];
+  for (const k of flatKeys) {
+    if (String(bidder[k] ?? bidder.values?.[k] ?? '').trim()) return true;
+  }
+  if (Array.isArray(bidder.itemValues)) {
+    for (const iv of bidder.itemValues) {
+      if (iv && typeof iv === 'object') {
+        for (const v of Object.values(iv)) {
+          if (v !== null && v !== undefined && String(v).trim() !== '') return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Paginates IT Equipment bidders + items across A4 landscape pages.
+ * - Never splits one bidder's item rows across two pages if all items fit on one page.
+ * - If a single bidder has more items than maxSubRowsPerPage, splits them across pages and repeats the bidder cell.
+ */
+function paginateItEquipment(bidders, items, maxSubRowsPerPage = IT_MAX_SUBROWS_PER_PAGE) {
+  const safeItems = Array.isArray(items) && items.length > 0
+    ? items
+    : [{ description: 'Desktop Computer', qty: '4', unit: 'Nos', qtyText: '4 Nos' }];
+  const safeBidders = Array.isArray(bidders) ? bidders : [];
+  const limit = Math.max(1, Number(maxSubRowsPerPage) || IT_MAX_SUBROWS_PER_PAGE);
+
+  if (safeBidders.length === 0) {
+    return [{
+      blocks: [],
+      placeholderRows: safeItems.length === 1 ? limit : safeItems.length
+    }];
+  }
+
+  const pages = [];
+  let currentBlocks = [];
+  let currentRows = 0;
+
+  safeBidders.forEach((bidder, bIdx) => {
+    const itemCount = safeItems.length;
+    if (itemCount <= limit) {
+      if (currentRows > 0 && currentRows + itemCount > limit) {
+        pages.push({ blocks: currentBlocks, placeholderRows: 0 });
+        currentBlocks = [];
+        currentRows = 0;
+      }
+      currentBlocks.push({
+        bidder,
+        bidderIndex: bIdx,
+        itemEntries: safeItems.map((item, itemIndex) => ({ item, itemIndex })),
+        isContinuation: false
+      });
+      currentRows += itemCount;
+    } else {
+      if (currentBlocks.length > 0) {
+        pages.push({ blocks: currentBlocks, placeholderRows: 0 });
+        currentBlocks = [];
+        currentRows = 0;
+      }
+      for (let offset = 0; offset < itemCount; offset += limit) {
+        const chunk = safeItems.slice(offset, offset + limit).map((item, k) => ({
+          item,
+          itemIndex: offset + k
+        }));
+        pages.push({
+          blocks: [{
+            bidder,
+            bidderIndex: bIdx,
+            itemEntries: chunk,
+            isContinuation: offset > 0
+          }],
+          placeholderRows: 0
+        });
+      }
+    }
+  });
+
+  if (currentBlocks.length > 0) {
+    pages.push({ blocks: currentBlocks, placeholderRows: 0 });
+  }
+
+  // Keep 5 visual grid rows on single-item pages that have fewer than 5 bidders
+  if (safeItems.length === 1) {
+    pages.forEach((p) => {
+      if (p.blocks.length < limit) {
+        p.placeholderRows = limit - p.blocks.length;
+      }
+    });
+  }
+
+  return pages;
+}
+
 module.exports = {
   TEMPLATES,
   OPENING_SHEET_REGISTRY,
@@ -1128,6 +1329,13 @@ module.exports = {
   DEFAULT_BOLTS_NUTS_ITEMS,
   computeBoltsRowFinancials,
   computeCircuitBreakerRowFinancials,
+  IT_MAX_SUBROWS_PER_PAGE,
+  formatItQtyWithUnit,
+  resolveItItemsList,
+  validateItEquipmentItems,
+  resolveItBidderItemOffer,
+  bidderHasItOfferData,
+  paginateItEquipment,
   OPENING_SHEET_DESCRIPTION_PREFIX,
   buildSheetDescription,
   isLegacyTemplateDefaultDescription,

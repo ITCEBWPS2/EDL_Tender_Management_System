@@ -1,3 +1,4 @@
+const { VerticalAlign } = require('docx');
 const {
   PRINTABLE_WIDTH_DXA,
   thinBorder,
@@ -67,6 +68,7 @@ function buildLotWiseBidsDocx(data) {
       font: fontName,
       size: headerSize,
       alignment: AlignmentType.CENTER,
+      verticalAlign: VerticalAlign.CENTER,
       spacing: { before: pad, after: pad }
     });
   };
@@ -82,6 +84,7 @@ function buildLotWiseBidsDocx(data) {
       font: fontName,
       size: headerSize,
       alignment: AlignmentType.CENTER,
+      verticalAlign: VerticalAlign.CENTER,
       spacing: { before: 40, after: 40 }
     }),
     textCell(secLabel, {
@@ -91,19 +94,20 @@ function buildLotWiseBidsDocx(data) {
       font: fontName,
       size: headerSize,
       alignment: AlignmentType.CENTER,
+      verticalAlign: VerticalAlign.CENTER,
       spacing: { before: 40, after: 40 }
     }),
     makeSpannedHeader(10, 'REMAKS')
   ];
 
   const headerRow2 = [
-    textCell('Lot\nNo.', { width: colWidths[3], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 30, after: 30 } }),
-    textCell('Price\n(Excluding VAT)', { width: colWidths[4], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 30, after: 30 } }),
-    textCell('Price\n(Including VAT)', { width: colWidths[5], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 30, after: 30 } }),
-    textCell('BANK / PIV', { width: colWidths[6], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 40, after: 40 } }),
-    textCell('Branch', { width: colWidths[7], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 40, after: 40 } }),
-    textCell('BOND NO:', { width: colWidths[8], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 40, after: 40 } }),
-    textCell('BID BOND\nEXPIRED ON', { width: colWidths[9], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, spacing: { before: 30, after: 30 } })
+    textCell('Lot\nNo.', { width: colWidths[3], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 30, after: 30 } }),
+    textCell('Price\n(Excluding VAT)', { width: colWidths[4], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 30, after: 30 } }),
+    textCell('Price\n(Including VAT)', { width: colWidths[5], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 30, after: 30 } }),
+    textCell('BANK / PIV', { width: colWidths[6], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 40, after: 40 } }),
+    textCell('Branch', { width: colWidths[7], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 40, after: 40 } }),
+    textCell('BOND NO:', { width: colWidths[8], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 40, after: 40 } }),
+    textCell('BID BOND\nEXPIRED ON', { width: colWidths[9], bold: true, font: fontName, size: headerSize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 30, after: 30 } })
   ];
 
   tableRows.push(
@@ -129,21 +133,21 @@ function buildLotWiseBidsDocx(data) {
       const rowCells = [];
 
       if (l === 0) {
-        rowCells.push(textCell(offerNoStr, { width: colWidths[0], rowSpan: bLotsCount, bold: true, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
-        rowCells.push(textCell(bidderNameStr, { width: colWidths[1], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
-        rowCells.push(textCell(dupStr, { width: colWidths[2], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
+        rowCells.push(textCell(offerNoStr, { width: colWidths[0], rowSpan: bLotsCount, bold: true, font: fontName, size: bodySize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER }));
+        rowCells.push(textCell(bidderNameStr, { width: colWidths[1], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER }));
+        rowCells.push(textCell(dupStr, { width: colWidths[2], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER }));
       }
 
-      rowCells.push(textCell(String(lot.lotNo), { width: colWidths[3], bold: true, font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell(lot.priceExclVat || '', { width: colWidths[4], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell(lot.priceInclVat || '', { width: colWidths[5], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell(formatBondTypeDisplay(lot.bondType, lot.bank), { width: colWidths[6], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell(lot.bondType === 'piv' ? '' : (lot.branch || ''), { width: colWidths[7], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell(lot.bondNo || '', { width: colWidths[8], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
-      rowCells.push(textCell(lot.bidBondExpiredOn || '', { width: colWidths[9], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(String(lot.lotNo), { width: colWidths[3], bold: true, font: fontName, size: bodySize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(lot.priceExclVat || '', { width: colWidths[4], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(lot.priceInclVat || '', { width: colWidths[5], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(formatBondTypeDisplay(lot.bondType, lot.bank), { width: colWidths[6], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(lot.bondType === 'piv' ? '' : (lot.branch || ''), { width: colWidths[7], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(lot.bondNo || '', { width: colWidths[8], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 20, after: 20 } }));
+      rowCells.push(textCell(lot.bidBondExpiredOn || '', { width: colWidths[9], font: fontName, size: bodySize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER, spacing: { before: 20, after: 20 } }));
 
       if (l === 0) {
-        rowCells.push(textCell(remarksStr, { width: colWidths[10], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER }));
+        rowCells.push(textCell(remarksStr, { width: colWidths[10], rowSpan: bLotsCount, font: fontName, size: bodySize, alignment: AlignmentType.CENTER, verticalAlign: VerticalAlign.CENTER }));
       }
 
       tableRows.push(new TableRow({ children: rowCells }));

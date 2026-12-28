@@ -638,14 +638,22 @@ exports.saveOpeningSheet = async (req, res, next) => {
       });
     }
 
-    // Cleaned items if materials_supply
+    // Validate IT Equipment multi-item list (Description & Unit non-empty, Qty > 0)
+    if (validSheetType === 'it_related_items' && items !== undefined) {
+      const itItemError = openingConfig.validateItEquipmentItems(items);
+      if (itItemError) {
+        return res.status(400).json({ message: itItemError });
+      }
+    }
+
+    // Cleaned items if materials_supply / it_related_items
     let cleanedItems = [];
     if (Array.isArray(items) && items.length > 0) {
       cleanedItems = items.map(it => ({
         ...(it?.plCode ? { plCode: String(it.plCode).trim() } : {}),
         description: String(it?.description || '').trim(),
         qty: String(it?.qty || '').trim(),
-        unit: String(it?.unit || 'Nos').trim()
+        unit: it?.unit !== undefined && it?.unit !== null ? String(it.unit).trim() : 'Nos'
       }));
     } else if (tplConfig.defaultItems) {
       cleanedItems = tplConfig.defaultItems.map(it => ({
