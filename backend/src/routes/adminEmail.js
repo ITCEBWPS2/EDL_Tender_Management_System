@@ -113,7 +113,7 @@ router.post('/settings', protect, authorize(['super_admin']), async (req, res, n
     if (!cleanSender) {
       return res.status(400).json({ message: 'System Sender Email is required' });
     }
-    if (!isValidEdlSender(cleanSender, cleanDomain)) {
+    if (enforceDomain && !isValidEdlSender(cleanSender, cleanDomain)) {
       return res.status(400).json({
         message: `System Sender Email must be an official @${cleanDomain} address (e.g. firstname.secondname@${cleanDomain} or tender.system@${cleanDomain})`
       });

@@ -1,6 +1,11 @@
 const EmailLog = require('../models/EmailLog');
 const Record = require('../models/Record');
-const { isSmtpConfigured, sendMail, isAuthError } = require('../services/mailService');
+const { isSmtpConfigured, sendMail, parseSmtpError } = require('../services/mailService');
+
+function isAuthError(errMsg) {
+  if (!errMsg) return false;
+  return parseSmtpError(errMsg).type === 'auth';
+}
 
 const MAX_RETRY_ATTEMPTS = 5;
 

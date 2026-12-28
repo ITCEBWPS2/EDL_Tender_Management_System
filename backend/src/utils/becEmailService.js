@@ -182,7 +182,7 @@ async function sendBecCommitteeEmails(tender, committee, options = {}) {
   // Chairman's email for CC
   const chairmanEmailValidation = validateEdlEmail(chairmanContact.email, {
     requireEdlDomain: enforceDomain,
-    customDomain: allowedDomain
+    allowedDomain
   });
   const isChairmanEmailValid = chairmanEmailValidation.valid;
   const chairmanEmail = isChairmanEmailValid ? chairmanContact.email.trim() : '';
@@ -291,7 +291,7 @@ async function sendBecCommitteeEmails(tender, committee, options = {}) {
     // Validate email format and domain restriction
     const emailValidation = validateEdlEmail(recipient.email, {
       requireEdlDomain: enforceDomain,
-      customDomain: allowedDomain
+      allowedDomain
     });
 
     if (!emailValidation.valid) {
