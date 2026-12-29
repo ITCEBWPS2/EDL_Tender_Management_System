@@ -203,9 +203,8 @@ export const SecuritySheetPreview: React.FC<SecuritySheetPreviewProps> = ({
                       <td
                         key={col.id}
                         rowSpan={rowCount}
-                        className="border border-black px-1 py-1 align-top"
+                        className="sheet-cell-data border border-black px-1 py-1 text-center align-middle whitespace-pre-line"
                         style={{
-                          textAlign: col.align,
                           overflowWrap: 'anywhere',
                           wordBreak: 'break-word'
                         }}
@@ -249,7 +248,7 @@ export const SecuritySheetPreview: React.FC<SecuritySheetPreviewProps> = ({
                       key={`${col.id}-merged`}
                       colSpan={span}
                       data-field={fieldKey}
-                      className={`border border-black px-1.5 py-1 text-right align-middle whitespace-nowrap ${hlClass(fieldKey)} ${
+                      className={`sheet-cell-data border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap ${hlClass(fieldKey)} ${
                         isLastRow ? 'border-b-2 border-b-black' : ''
                       }`}
                       style={mergedFontSize ? { fontSize: mergedFontSize } : undefined}
@@ -262,10 +261,9 @@ export const SecuritySheetPreview: React.FC<SecuritySheetPreviewProps> = ({
                   cells.push(
                     <td
                       key={col.id}
-                      className={`border border-black px-1.5 py-1 align-middle whitespace-nowrap ${
+                      className={`sheet-cell-data border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap ${
                         isLastRow ? 'border-b-2 border-b-black' : ''
                       }`}
-                      style={{ textAlign: col.align }}
                     >
                       {(() => {
                         const rowSpecific = bidder[`row_${rIdx}_${col.id}`] ?? bidder.values?.[col.id];

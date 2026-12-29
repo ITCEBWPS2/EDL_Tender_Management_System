@@ -1,9 +1,14 @@
-const { BorderStyle, VerticalAlign } = require('docx');
+const { BorderStyle, VerticalAlign, TableLayoutType, HeightRule, LineRuleType } = require('docx');
 const {
-  PRINTABLE_WIDTH_DXA,
-  PRINTABLE_HEIGHT_DXA,
+  TEMPLATES,
+  IT_COL_PCT,
+  resolveMultiItemColumns,
+  buildItemRows,
+  resolveItBidderNameAndAddress,
+  buildSheetDescription
+} = require('../../config/openingSheetConfig');
+const {
   estimateWrappedLines,
-  computeDocxDynamicRowHeightDxa,
   buildOfficialsAndReceipt,
   textCell,
   formatDocxDateTime,
@@ -16,8 +21,10 @@ const {
   AlignmentType
 } = require('./shared');
 
-// 9 columns totaling 100.0%
-const IT_COL_PCT = [25.0, 12.0, 4.5, 8.0, 9.5, 10.5, 8.5, 11.0, 11.0];
+// Narrow A4 landscape margins (top/bottom 454 dxa, left/right 567 dxa -> 15704 x 10998 twips printable)
+const IT_PRINTABLE_WIDTH_DXA = 15704;
+const IT_PRINTABLE_HEIGHT_DXA = 10998;
+const MM_TO_TWIPS = 56.7;
 
 function computeItDxaWidths(pcts, totalWidth) {
   const widths = pcts.map((p) => Math.round((p / 100) * totalWidth));
@@ -26,31 +33,59 @@ function computeItDxaWidths(pcts, totalWidth) {
   return widths;
 }
 
-function formatItMoney(val) {
-  if (val === null || val === undefined || val === '') return '';
-  if (typeof val === 'number') {
-    if (!Number.isFinite(val)) return '';
-    return val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function buildItBidderNameCell(rawName, opts = {}) {
+  const fontName = opts.font || 'Times New Roman';
+  const size = opts.size || 16;
+  const str = String(rawName || '').trim();
+  const lines = str ? str.split(/\r?\n/) : [''];
+  const firstLine = lines[0] || '';
+  const restLines = lines.slice(1);
+  const lineSpacing = { before: 0, after: 0, line: 240, lineRule: LineRuleType.AUTO };
+
+  const children = [
+    new Paragraph({
+      alignment: AlignmentType.LEFT,
+      keepNext: !!opts.keepNext,
+      spacing: lineSpacing,
+      children: [new TextRun({ text: firstLine, bold: true, font: fontName, size })]
+    })
+  ];
+
+  restLines.forEach((line) => {
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.LEFT,
+        keepNext: !!opts.keepNext,
+        spacing: lineSpacing,
+        children: [new TextRun({ text: line, bold: false, font: fontName, size })]
+      })
+    );
+  });
+
+  const cellConfig = {
+    width: { size: opts.width, type: WidthType.DXA },
+    verticalAlign: VerticalAlign.TOP,
+    margins: opts.margins || { top: 30, bottom: 30, left: 30, right: 30 },
+    borders: opts.borders,
+    children
+  };
+  if (opts.rowSpan && opts.rowSpan > 1) {
+    cellConfig.rowSpan = opts.rowSpan;
   }
-  const str = String(val).trim();
-  if (!str) return '';
-  const cleaned = str.replace(/,/g, '').replace(/[^\d.-]/g, '').trim();
-  if (!cleaned || cleaned === '-' || cleaned === '.') return str;
-  const num = Number(cleaned);
-  if (!Number.isFinite(num)) return str;
-  return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return new TableCell(cellConfig);
 }
 
-function buildItTopBlock(data) {
+function buildItTopBlock(data, compact = false) {
   const fontName = 'Times New Roman';
   const noBorderStyle = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
   const cellBorders = { top: noBorderStyle, bottom: noBorderStyle, left: noBorderStyle, right: noBorderStyle };
-  const descStr = data.sheetDescription || data.tenderDescription || '';
+  const rawDesc = data.sheetDescription || data.tenderDescription || '';
+  const descStr = rawDesc ? buildSheetDescription(rawDesc) : '';
   const descLines = estimateWrappedLines(descStr, 80);
-  const descSize = descStr.length > 260 ? 18 : (descLines >= 3 ? 19 : 21);
-  const cellPadTopBottom = descLines >= 3 ? 8 : 14;
+  const descSize = compact ? 18 : (descStr.length > 260 ? 18 : (descLines >= 3 ? 19 : 21));
+  const cellPadTopBottom = compact ? 6 : (descLines >= 3 ? 8 : 12);
 
-  const makeCell = (text, width, bold = false, align = AlignmentType.LEFT, size = 21) =>
+  const makeCell = (text, width, bold = false, align = AlignmentType.LEFT, size = compact ? 19 : 21) =>
     new TableCell({
       width: { size: width, type: WidthType.DXA },
       borders: cellBorders,
@@ -58,7 +93,7 @@ function buildItTopBlock(data) {
       children: [
         new Paragraph({
           alignment: align,
-          spacing: { before: 0, after: 0 },
+          spacing: { before: 0, after: 0, line: 240, lineRule: LineRuleType.AUTO },
           children: [new TextRun({ text: text || '', font: fontName, size, bold })]
         })
       ]
@@ -66,23 +101,16 @@ function buildItTopBlock(data) {
 
   const labelW = 3600;
   const colonW = 260;
-  const valW = PRINTABLE_WIDTH_DXA - labelW - colonW;
+  const valW = IT_PRINTABLE_WIDTH_DXA - labelW - colonW;
   const dateTimeStr = formatDocxDateTime(data, {
     defaultTime: '10.00 A.M.',
     timePlaceholder: '10.00 A.M.'
   });
 
-  const dateTimeRow = new TableRow({
-    cantSplit: true,
-    children: [
-      makeCell('DATE & TIME OF THE OPENING', labelW, false),
-      makeCell(':', colonW, false),
-      makeCell(dateTimeStr, valW, true)
-    ]
-  });
-
   return new Table({
-    width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA },
+    layout: TableLayoutType.FIXED,
+    columnWidths: [labelW, colonW, valW],
+    width: { size: IT_PRINTABLE_WIDTH_DXA, type: WidthType.DXA },
     rows: [
       new TableRow({
         cantSplit: true,
@@ -100,69 +128,15 @@ function buildItTopBlock(data) {
           makeCell(descStr, valW, true, AlignmentType.LEFT, descSize)
         ]
       }),
-      dateTimeRow
-    ]
-  });
-}
-
-function buildItOfficialsBlock(data) {
-  const fontName = 'Times New Roman';
-  const noBorderStyle = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
-  const cellBorders = { top: noBorderStyle, bottom: noBorderStyle, left: noBorderStyle, right: noBorderStyle };
-
-  const committee = Array.isArray(data.committee) && data.committee.length > 0
-    ? data.committee
-    : [
-        { name: 'Eng.(Ms.)G.C.Chandrasekara', designation: 'EE (EM)' },
-        { name: 'Mrs.D.H.G.A.Ariyadasa', designation: 'AA (Exp.)' },
-        { name: 'Mrs.T.A.T.E.Preathilaka', designation: 'Pro. Clerk 1' }
-      ];
-
-  const c0 = 400;
-  const c1 = Math.round(PRINTABLE_WIDTH_DXA * 0.25);
-  const c2 = Math.round(PRINTABLE_WIDTH_DXA * 0.15);
-  const c3 = PRINTABLE_WIDTH_DXA - c0 - c1 - c2;
-
-  const makeCell = (text, width, bold = false) =>
-    new TableCell({
-      width: { size: width, type: WidthType.DXA },
-      borders: cellBorders,
-      margins: { top: 20, bottom: 20, left: 20, right: 20 },
-      children: [
-        new Paragraph({
-          spacing: { before: 0, after: 0 },
-          children: [new TextRun({ text: text || '', font: fontName, size: 19, bold })]
-        })
-      ]
-    });
-
-  const rows = [
-    new TableRow({
-      children: [
-        makeCell('', c0, true),
-        makeCell('NAME', c1, true),
-        makeCell('DESIGNATION', c2, true),
-        makeCell('SIGNATURE', c3, true)
-      ]
-    })
-  ];
-
-  committee.slice(0, 5).forEach((m, idx) => {
-    rows.push(
       new TableRow({
+        cantSplit: true,
         children: [
-          makeCell(`${idx + 1}`, c0, true),
-          makeCell(m.name || '', c1, true),
-          makeCell(m.designation || '', c2, true),
-          makeCell('..............................', c3, false)
+          makeCell('DATE & TIME OF THE OPENING', labelW, false),
+          makeCell(':', colonW, false),
+          makeCell(dateTimeStr, valW, true)
         ]
       })
-    );
-  });
-
-  return new Table({
-    width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA },
-    rows
+    ]
   });
 }
 
@@ -170,164 +144,324 @@ function buildItRelatedItemsDocx(data) {
   const fontName = 'Times New Roman';
   const paragraphs = [];
 
+  const visibleCols = resolveMultiItemColumns(TEMPLATES.it_related_items, data.itConfig);
+  const colDxa = computeItDxaWidths(visibleCols.map((c) => c.widthPct), IT_PRINTABLE_WIDTH_DXA);
+  const thickBorder = { style: BorderStyle.SINGLE, size: 12, color: '000000' }; // 1.5pt
+  const thinBorder = { style: BorderStyle.SINGLE, size: 4, color: '000000' }; // 0.5pt
+
+  const legacyFirstItem = data.isSaved && Array.isArray(data.items) && data.items.length > 0
+    ? data.items[0]
+    : { description: '', qty: '', unit: 'Nos' };
+
+  const builtRows = buildItemRows(data.bidders, {
+    defaultItem: legacyFirstItem,
+    padItem: { description: '', qty: '', unit: 'Nos' },
+    padToMinRows: 5
+  });
+
+  const totalBodyRows = Math.max(1, builtRows.length);
+  const descStr = data.sheetDescription || data.tenderDescription || '';
+  const descLines = estimateWrappedLines(descStr, 80);
+  const committeeLen = Array.isArray(data.committee) && data.committee.length > 0 ? Math.min(5, data.committee.length) : 3;
+
+  // Estimate fixed vertical heights in twips and shrink row heights -> margins -> fonts (min 7pt / 14 half-pt) to guarantee 1 page
+  let isDense = totalBodyRows >= 10;
+  let cellMargins = { top: 30, bottom: 30, left: 30, right: 30 };
+  let cellFontHalfPt = 16; // 8pt
+  let bidderFontHalfPt = 18; // 9pt
+  let headerHeightDxa = 760;
+  let headerFontHalfPt = 18;
+
+  const minMmTwips = Math.round(9 * MM_TO_TWIPS); // 510 twips (9mm)
+  const maxMmTwips = Math.round(30 * MM_TO_TWIPS); // 1701 twips (30mm)
+
+  const titleAndTopDxa = (isDense ? 1100 : 1380) + descLines * (isDense ? 200 : 230);
+  const footerDxa = Math.max(1520, 620 + committeeLen * 290);
+  const safetyBuffer = 340;
+
+  let availForRows = IT_PRINTABLE_HEIGHT_DXA - titleAndTopDxa - headerHeightDxa - footerDxa - safetyBuffer;
+  let rowHeightDxa = Math.floor(availForRows / totalBodyRows);
+
+  if (data.measuredLayout && Number(data.measuredLayout.rowHeightMm) > 0 && Number(data.measuredLayout.fitScale || 1) >= 0.99) {
+    const requested = Math.round(Number(data.measuredLayout.rowHeightMm) * MM_TO_TWIPS);
+    if (requested <= rowHeightDxa) {
+      rowHeightDxa = Math.max(minMmTwips, Math.min(maxMmTwips, requested));
+    }
+  } else {
+    rowHeightDxa = Math.max(minMmTwips, Math.min(maxMmTwips, rowHeightDxa));
+  }
+
+  // Compute actual required line height per row for wrapped descriptions
+  const descColIdx = visibleCols.findIndex((c) => c.key === 'description');
+  const descCharsPerLine = descColIdx >= 0 ? Math.max(12, Math.floor((colDxa[descColIdx] - 60) / 105)) : 22;
+
+  const estimateTotalPageHeight = (trH, fHalfPt, padTopBottom) => {
+    const lineH = Math.round((fHalfPt / 2) * 20 * 1.18);
+    let bodySum = 0;
+    builtRows.forEach((row) => {
+      const descLinesCount = estimateWrappedLines(row.cells.description || '', descCharsPerLine);
+      const minContentH = descLinesCount * lineH + padTopBottom * 2 + 24;
+      bodySum += Math.max(trH, minContentH);
+    });
+    return titleAndTopDxa + headerHeightDxa + bodySum + footerDxa + safetyBuffer;
+  };
+
+  if (estimateTotalPageHeight(rowHeightDxa, cellFontHalfPt, cellMargins.top) > IT_PRINTABLE_HEIGHT_DXA) {
+    isDense = true;
+    // Step 1: reduce row height first (down to 9mm, then lower if >14 rows exceed printable height)
+    const targetTrH = Math.floor(
+      (IT_PRINTABLE_HEIGHT_DXA - titleAndTopDxa - headerHeightDxa - footerDxa - safetyBuffer) / totalBodyRows
+    );
+    rowHeightDxa = Math.max(240, Math.min(rowHeightDxa, targetTrH));
+
+    // Step 2: tighten cell margins & header height if still over budget
+    if (estimateTotalPageHeight(rowHeightDxa, cellFontHalfPt, cellMargins.top) > IT_PRINTABLE_HEIGHT_DXA) {
+      cellMargins = { top: 14, bottom: 14, left: 26, right: 26 };
+      headerHeightDxa = 580;
+      headerFontHalfPt = 16;
+    }
+    if (estimateTotalPageHeight(rowHeightDxa, cellFontHalfPt, cellMargins.top) > IT_PRINTABLE_HEIGHT_DXA) {
+      cellMargins = { top: 6, bottom: 6, left: 22, right: 22 };
+      headerHeightDxa = 520;
+      headerFontHalfPt = 15;
+    }
+
+    // Step 3: reduce font size (never below 7pt = 14 half-pt)
+    if (estimateTotalPageHeight(rowHeightDxa, cellFontHalfPt, cellMargins.top) > IT_PRINTABLE_HEIGHT_DXA) {
+      cellFontHalfPt = 15; // 7.5pt
+      bidderFontHalfPt = 16; // 8pt
+    }
+    if (estimateTotalPageHeight(rowHeightDxa, cellFontHalfPt, cellMargins.top) > IT_PRINTABLE_HEIGHT_DXA) {
+      cellFontHalfPt = 14; // 7pt minimum
+      bidderFontHalfPt = 14; // 7pt minimum
+      rowHeightDxa = Math.max(210, rowHeightDxa - 25);
+    }
+  }
+
   const headingText = data.companyHeading || 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED';
   paragraphs.push(
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { before: 0, after: 100 },
-      children: [new TextRun({ text: headingText, bold: true, font: fontName, size: 28 })]
+      spacing: { before: 0, after: isDense ? 30 : 80, line: 240, lineRule: LineRuleType.AUTO },
+      children: [new TextRun({ text: headingText, bold: true, font: fontName, size: isDense ? 24 : 28 })]
     })
   );
 
-  paragraphs.push(buildItTopBlock(data));
+  paragraphs.push(buildItTopBlock(data, isDense));
   paragraphs.push(
     new Paragraph({
-      spacing: { before: 40, after: 40 },
+      spacing: { before: 0, after: isDense ? 20 : 40 },
       children: [new TextRun({ text: '', font: fontName, size: 4 })]
     })
   );
 
-  const colDxa = computeItDxaWidths(IT_COL_PCT, PRINTABLE_WIDTH_DXA);
-  const thickBorder = { style: BorderStyle.SINGLE, size: 12, color: '000000' };
-  const thinVert = { style: BorderStyle.SINGLE, size: 6, color: '000000' };
-
-  const headers = [
-    'NAME & ADDRESS OF THE BIDDER',
-    'Description of Items',
-    'Qty',
-    'Make/Model',
-    'Unit Price without VAT Rs.',
-    'Total Price without VAT Rs.',
-    'Total VAT Rs.',
-    'Total Price with VAT',
-    'REMAKS'
-  ];
-
   const headerRow = new TableRow({
     tableHeader: true,
-    height: { value: 850, rule: 'atLeast' },
-    children: headers.map((label, idx) =>
-      textCell(label, {
+    cantSplit: true,
+    height: { value: headerHeightDxa, rule: HeightRule.ATLEAST },
+    children: visibleCols.map((col, idx) =>
+      textCell(col.label || '', {
         width: colDxa[idx],
         bold: true,
         font: fontName,
-        size: 18,
+        size: headerFontHalfPt,
         alignment: AlignmentType.CENTER,
         verticalAlign: VerticalAlign.CENTER,
+        margins: isDense ? { top: 15, bottom: 15, left: 22, right: 22 } : { top: 25, bottom: 25, left: 30, right: 30 },
         borders: {
           top: thickBorder,
           bottom: thickBorder,
-          left: idx === 0 ? thickBorder : thinVert,
-          right: idx === headers.length - 1 ? thickBorder : thinVert
+          left: idx === 0 ? thickBorder : thinBorder,
+          right: idx === visibleCols.length - 1 ? thickBorder : thinBorder
         },
-        spacing: { before: 40, after: 40 }
+        spacing: { before: 0, after: 0, line: 240, lineRule: LineRuleType.AUTO }
       })
     )
   });
 
-  const firstItem = Array.isArray(data.items) && data.items.length > 0
-    ? data.items[0]
-    : { description: 'Desktop Computer', qty: '4', unit: 'Nos' };
-  const itemDesc = firstItem?.description || 'Desktop Computer';
-  const itemQty = `${firstItem?.qty || '4'} ${firstItem?.unit || 'Nos'}`.trim();
+  const rowCellSpacing = { before: 0, after: 0, line: 240, lineRule: LineRuleType.AUTO };
+  const tableRows = [headerRow];
 
-  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
-  const rowsPerPage = 5;
-  const totalPages = Math.max(1, Math.ceil(Math.max(bidders.length, 1) / rowsPerPage));
+  const isMergedCol = (col) => {
+    return col.mergeRows !== undefined ? Boolean(col.mergeRows) : col.key === 'bidder_name_address';
+  };
 
-  const descStr = data.sheetDescription || data.tenderDescription || '';
-  const descLines = estimateWrappedLines(descStr, 80);
-  const committeeLen = Array.isArray(data.committee) && data.committee.length > 0 ? Math.min(5, data.committee.length) : 3;
-  const titleAndTopDxa = 1550 + descLines * 260;
-  const footerDxa = Math.max(1950, 750 + committeeLen * 340);
-  const rowHeightDxa = computeDocxDynamicRowHeightDxa({
-    printableHeightDxa: PRINTABLE_HEIGHT_DXA,
-    titleAndTopDxa,
-    tableHeaderDxa: 860,
-    footerDxa,
-    gapDxa: 450,
-    rowCount: rowsPerPage,
-    minRowDxa: 680,
-    maxRowDxa: 1100
-  });
-  const tightMargins = descLines >= 3 ? { top: 20, bottom: 20, left: 40, right: 40 } : { top: 35, bottom: 35, left: 45, right: 45 };
-  const rowCellSpacing = descLines >= 3 ? { before: 15, after: 15 } : { before: 30, after: 30 };
+  builtRows.forEach((row) => {
+    const isFirstRow = row.isFirstOfBlock;
+    const isLastRow = row.isLastOfBlock;
+    const blockSize = row.blockSize;
+    const keepWithNextRow = !isLastRow;
+    const nameAddr = resolveItBidderNameAndAddress(row.bidder);
+    const remarks = row.cells.remarks || '';
+    const fin = row.financials;
+    const rowCells = [];
 
-  for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
-    if (pageIdx > 0) {
-      paragraphs.push(new Paragraph({ pageBreakBefore: true }));
-      paragraphs.push(
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          spacing: { before: 0, after: 80 },
-          children: [new TextRun({ text: headingText, bold: true, font: fontName, size: 26 })]
-        })
-      );
-      paragraphs.push(buildItTopBlock(data));
-      paragraphs.push(new Paragraph({ spacing: { before: 30, after: 30 } }));
-    }
+    visibleCols.forEach((col, cIdx) => {
+      const isFirstCol = cIdx === 0;
+      const isLastCol = cIdx === visibleCols.length - 1;
+      const merged = isMergedCol(col);
+      const colLeftBorder = isFirstCol ? thickBorder : thinBorder;
+      const colRightBorder = isLastCol ? thickBorder : thinBorder;
 
-    const tableRows = [headerRow];
-    for (let r = 0; r < rowsPerPage; r++) {
-      const bData = bidders[pageIdx * rowsPerPage + r] || null;
-      const nameAddr = bData?.nameAndAddress || bData?.bidderNameAddress || bData?.name || '';
-      const makeModel = bData?.makeModel || bData?.values?.makeModel || '';
-      const unitPrice = formatItMoney(bData?.unitPriceWithoutVat || bData?.values?.unitPriceWithoutVat || '');
-      const totalExcl = formatItMoney(bData?.totalPriceWithoutVat || bData?.values?.totalPriceWithoutVat || '');
-      const totalVat = formatItMoney(bData?.totalVat || bData?.values?.totalVat || '');
-      const totalIncl = formatItMoney(bData?.totalPriceWithVat || bData?.values?.totalPriceWithVat || '');
-      const remarks = bData?.remarks || bData?.remaks || bData?.values?.remarks || '';
-      const hasBidder = Boolean(
-        nameAddr.trim() || makeModel || unitPrice || totalExcl || totalVat || totalIncl || remarks
-      );
+      if (merged) {
+        if (!isFirstRow) return; // docx automatically emits <w:vMerge/> + empty <w:p> in spanned rows
+        const mergedBorders = {
+          top: thickBorder,
+          bottom: thickBorder,
+          left: colLeftBorder,
+          right: colRightBorder
+        };
 
-      const vals = [nameAddr, hasBidder ? itemDesc : '', hasBidder ? itemQty : '', makeModel, unitPrice, totalExcl, totalVat, totalIncl, remarks];
-      tableRows.push(
-        new TableRow({
-          cantSplit: true,
-          height: { value: rowHeightDxa, rule: 'atLeast' },
-          children: vals.map((val, cIdx) => {
-            return textCell(val, {
+        if (col.key === 'bidder_name_address') {
+          rowCells.push(
+            buildItBidderNameCell(nameAddr, {
               width: colDxa[cIdx],
+              rowSpan: blockSize,
               font: fontName,
-              size: cIdx === 0 ? 18 : 16,
-              alignment: AlignmentType.CENTER,
-              verticalAlign: VerticalAlign.CENTER,
-              margins: tightMargins,
-              borders: {
-                top: thickBorder,
-                bottom: thickBorder,
-                left: cIdx === 0 ? thickBorder : thinVert,
-                right: cIdx === vals.length - 1 ? thickBorder : thinVert
-              },
-              spacing: rowCellSpacing
-            });
+              size: bidderFontHalfPt,
+              margins: cellMargins,
+              borders: mergedBorders,
+              keepNext: keepWithNextRow
+            })
+          );
+          return;
+        }
+
+        let mVal = '';
+        let mAlign = AlignmentType.CENTER;
+        let mVAlign = VerticalAlign.CENTER;
+        if (col.key === 'remarks') {
+          mVal = remarks;
+          mAlign = AlignmentType.LEFT;
+          mVAlign = VerticalAlign.TOP;
+        } else {
+          mVal = String(row.cells[col.key] || '');
+        }
+
+        rowCells.push(
+          textCell(mVal, {
+            width: colDxa[cIdx],
+            rowSpan: blockSize,
+            font: fontName,
+            size: cellFontHalfPt,
+            alignment: mAlign,
+            verticalAlign: mVAlign,
+            margins: cellMargins,
+            borders: mergedBorders,
+            spacing: rowCellSpacing,
+            keepNext: keepWithNextRow
           })
+        );
+        return;
+      }
+
+      const itemBorders = {
+        top: isFirstRow ? thickBorder : thinBorder,
+        bottom: isLastRow ? thickBorder : thinBorder,
+        left: colLeftBorder,
+        right: colRightBorder
+      };
+
+      let val = '';
+      let align = AlignmentType.CENTER;
+      let vAlign = VerticalAlign.CENTER;
+      let useSize = cellFontHalfPt;
+
+      switch (col.key) {
+        case 'bidder_name_address':
+          val = isFirstRow ? nameAddr : '';
+          align = AlignmentType.LEFT;
+          vAlign = VerticalAlign.TOP;
+          useSize = bidderFontHalfPt;
+          break;
+        case 'description':
+          val = row.cells.description || '';
+          align = AlignmentType.LEFT;
+          if (val.length > 65) useSize = Math.max(14, Math.min(useSize, 14));
+          break;
+        case 'qty':
+          val = row.cells.qty || '';
+          align = AlignmentType.CENTER;
+          break;
+        case 'make_model':
+          val = fin.makeModel;
+          align = AlignmentType.CENTER;
+          break;
+        case 'unit_price_no_vat':
+          val = fin.unitPrice;
+          align = AlignmentType.RIGHT;
+          break;
+        case 'total_price_no_vat':
+          val = fin.totalExcl;
+          align = AlignmentType.RIGHT;
+          break;
+        case 'total_vat':
+          val = fin.totalVat;
+          align = AlignmentType.RIGHT;
+          break;
+        case 'total_price_with_vat':
+          val = fin.totalIncl;
+          align = AlignmentType.RIGHT;
+          break;
+        case 'remarks':
+          val = row.cells.remarks || '';
+          align = AlignmentType.LEFT;
+          vAlign = VerticalAlign.TOP;
+          break;
+        default:
+          val = String(row.cells[col.key] ?? '');
+          align = col.align === 'right' ? AlignmentType.RIGHT : col.align === 'left' ? AlignmentType.LEFT : AlignmentType.CENTER;
+          break;
+      }
+
+      rowCells.push(
+        textCell(val, {
+          width: colDxa[cIdx],
+          font: fontName,
+          size: useSize,
+          alignment: align,
+          verticalAlign: vAlign,
+          margins: cellMargins,
+          borders: itemBorders,
+          spacing: rowCellSpacing,
+          keepNext: keepWithNextRow
         })
       );
-    }
+    });
 
-    paragraphs.push(
-      new Table({
-        rows: tableRows,
-        width: { size: PRINTABLE_WIDTH_DXA, type: WidthType.DXA }
+    tableRows.push(
+      new TableRow({
+        cantSplit: true,
+        height: { value: rowHeightDxa, rule: HeightRule.ATLEAST },
+        children: rowCells
       })
     );
+  });
 
-    paragraphs.push(
-      new Paragraph({
-        keepNext: true,
-        spacing: { before: 40, after: 20 },
-        children: [new TextRun({ text: '', font: fontName, size: 4 })]
-      })
-    );
-    paragraphs.push(buildOfficialsAndReceipt(data));
-  }
+  paragraphs.push(
+    new Table({
+      layout: TableLayoutType.FIXED,
+      rows: tableRows,
+      columnWidths: colDxa,
+      width: { size: IT_PRINTABLE_WIDTH_DXA, type: WidthType.DXA }
+    })
+  );
+
+  paragraphs.push(
+    new Paragraph({
+      keepNext: true,
+      spacing: { before: isDense ? 10 : 30, after: isDense ? 10 : 20 },
+      children: [new TextRun({ text: '', font: fontName, size: 4 })]
+    })
+  );
+  paragraphs.push(buildOfficialsAndReceipt(data));
 
   return paragraphs;
 }
 
 module.exports = {
   buildItRelatedItemsDocx,
-  IT_COL_PCT
+  IT_COL_PCT,
+  IT_PRINTABLE_WIDTH_DXA,
+  IT_PRINTABLE_HEIGHT_DXA
 };

@@ -500,3 +500,9 @@ header .rounded-full.border-slate-200 {
   background-color: #f9fafb; /* very subtle light hover */
 }
 
+/* Shared Opening Sheet table body data cell alignment */
+.sheet-cell-data {
+  text-align: center !important;
+  vertical-align: middle !important;
+}
+
