@@ -2816,7 +2816,7 @@ function OpeningSheetEditorInner({
     if (isItEquipment) return 5;
     if (isCanteen) return 3;
     if (isJanitorial) return 2;
-    if (isLotWise) return 2;
+    if (isLotWise) return 4;
     if (isSecurity) return 3;
     if (isMaterials) return 3;
     if (isVehicle) return 4;
@@ -3237,8 +3237,9 @@ function OpeningSheetEditorInner({
     }
 
     if (isLotWise) {
-      const pageBidders = (formData.bidders || []).slice(pageIdx * 2, (pageIdx + 1) * 2);
-      const displayCount = pageBidders.length;
+      const perPage = 4;
+      const pageBidders = (formData.bidders || []).slice(pageIdx * perPage, (pageIdx + 1) * perPage);
+      const displayCount = perPage; // always draw 4 bidder blocks
       const lotsCount = formData.lotCount || 6;
 
       return (
@@ -3323,14 +3324,16 @@ function OpeningSheetEditorInner({
                 <tbody>
                   {Array.from({ length: displayCount }).map((_, bIdx) => {
                     const bidder = pageBidders[bIdx];
-                    const serialNum = (pageIdx * 2) + bIdx + 1;
-                    const globalRowIdx = (pageIdx * 2) + bIdx;
+
+                    const serialNum = (pageIdx * perPage) + bIdx + 1;
+                    const globalRowIdx = (pageIdx * perPage) + bIdx;
+
                     const offerNo = bidder?.offerNo || (bidder ? `${serialNum}` : '');
                     const bidderName = bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || '';
                     const dupReceived = bidder ? getBidderFieldValue(bidder, 'duplicateReceived') : '';
                     const remarks = bidder ? getBidderFieldValue(bidder, 'remarks') : '';
 
-                    const bidderLots = getBidderLots(bidder, lotsCount);
+                    const bidderLots = getBidderLots(bidder || {}, lotsCount); // safe for blank rows
                     const bLotsCount = bidderLots.length;
 
                     return bidderLots.map((lot, lIdx) => {
@@ -3340,7 +3343,7 @@ function OpeningSheetEditorInner({
                           {isFirstLot && (
                             <>
                               <td rowSpan={bLotsCount} className="p-1 text-center align-middle font-bold text-[10px] relative" style={{ border: '1px solid #000' }}>
-                                {renderRowHoverActions(globalRowIdx)}
+                                {bidder && renderRowHoverActions(globalRowIdx)}
                                 {offerNo}
                               </td>
                               <td rowSpan={bLotsCount} className="p-1 text-left align-top font-normal text-[9.5px] leading-tight whitespace-pre-line" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
