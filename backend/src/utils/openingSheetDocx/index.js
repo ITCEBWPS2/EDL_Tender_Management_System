@@ -72,7 +72,23 @@ async function generateOpeningSheetDocx(data = {}) {
             }
           }
         }
-      : getA4LandscapeSectionProperties();
+      : type === 'it_related_items'
+        ? {
+            page: {
+              size: {
+                orientation: PageOrientation.LANDSCAPE,
+                width: 11906,
+                height: 16838
+              },
+              margin: {
+                top: 454,
+                bottom: 454,
+                left: 567,
+                right: 567
+              }
+            }
+          }
+        : getA4LandscapeSectionProperties();
 
   const doc = new Document({
     sections: [

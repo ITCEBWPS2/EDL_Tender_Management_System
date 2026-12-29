@@ -40,7 +40,7 @@ describe('Security Services merged total rows & money formatting', () => {
     expect(resolveSecurityMergedTotal(legacyBidder, 3)).toBe('');
   });
 
-  it('renders right-aligned formatted totals in Row B and Row D merged cells with data-field attributes', () => {
+  it('renders centered formatted totals in Row B and Row D merged cells with data-field attributes', () => {
     const config = createDefaultSecuritySheetConfig();
     render(
       <FieldHighlightProvider>
@@ -74,9 +74,13 @@ describe('Security Services merged total rows & money formatting', () => {
     expect(rowDCell).not.toBeNull();
     expect(rowBCell?.textContent).toBe('123,000,000.00');
     expect(rowDCell?.textContent).toBe('98,500.50');
-    expect(rowBCell?.className).toContain('text-right');
+    expect(rowBCell?.className).toContain('sheet-cell-data');
+    expect(rowBCell?.className).toContain('text-center');
+    expect(rowBCell?.className).toContain('align-middle');
     expect(rowBCell?.className).toContain('whitespace-nowrap');
-    expect(rowDCell?.className).toContain('text-right');
+    expect(rowDCell?.className).toContain('sheet-cell-data');
+    expect(rowDCell?.className).toContain('text-center');
+    expect(rowDCell?.className).toContain('align-middle');
     expect(rowDCell?.className).toContain('whitespace-nowrap');
 
     // Negative value in Row A / computed column preserves negative formatting

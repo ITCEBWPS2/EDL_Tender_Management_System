@@ -30,7 +30,7 @@ export const FieldHighlightProvider: React.FC<{ children: React.ReactNode }> = (
     if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
     setActiveField(fieldKey);
     const el = document.querySelector(`[data-field="${fieldKey}"]`);
-    if (el) {
+    if (el && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
     }
   }, []);
