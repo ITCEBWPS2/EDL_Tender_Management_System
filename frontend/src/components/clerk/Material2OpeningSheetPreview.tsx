@@ -193,7 +193,7 @@ export const Material2OpeningSheetPreview: React.FC<Material2OpeningSheetPreview
                         {iIdx === 0 && (
                           <td
                             rowSpan={itemsPerBlock}
-                            className="p-1 align-middle text-center font-normal relative"
+                            className="sheet-cell-data p-1 align-middle text-center font-normal relative"
                             style={{ border: '1px solid #000' }}
                           >
                             {renderRowHoverActions(globalRowIdx)}
@@ -203,35 +203,35 @@ export const Material2OpeningSheetPreview: React.FC<Material2OpeningSheetPreview
                         {iIdx === 0 && (
                           <td
                             rowSpan={itemsPerBlock}
-                            className="p-2 align-middle text-left font-normal whitespace-pre-line"
+                            className="sheet-cell-data p-2 align-middle text-center font-normal whitespace-pre-line"
                             style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
                           >
                             {bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || ''}
                           </td>
                         )}
                         <td
-                          className="p-2 align-top text-left font-normal"
+                          className="sheet-cell-data p-2 align-middle text-center font-normal"
                           style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
                         >
                           {it.description || (bidder ? getBidderFieldValue(bidder, 'itemDescription') : '')}
                         </td>
-                        <td className="p-1 align-top text-center font-normal" style={{ border: '1px solid #000' }}>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>
                           {it.qty
                             ? `${it.qty} ${it.unit || 'Nos'}`.trim()
                             : bidder
                             ? getBidderFieldValue(bidder, 'qty')
                             : ''}
                         </td>
-                        <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">
+                        <td style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8.5px]">
                           {bidder ? formatAmount(getBidderFieldValue(bidder, 'unitPriceWithoutVat')) : ''}
                         </td>
-                        <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">
+                        <td style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8.5px]">
                           {bidder ? formatAmount(getBidderFieldValue(bidder, 'totalPriceWithoutVat')) : ''}
                         </td>
-                        <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">
+                        <td style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8.5px]">
                           {bidder ? formatAmount(getBidderFieldValue(bidder, 'totalVat')) : ''}
                         </td>
-                        <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">
+                        <td style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8.5px]">
                           {bidder ? formatAmount(getBidderFieldValue(bidder, 'totalPriceWithVat')) : ''}
                         </td>
                         {iIdx === 0 && (
@@ -239,28 +239,28 @@ export const Material2OpeningSheetPreview: React.FC<Material2OpeningSheetPreview
                             <td
                               rowSpan={itemsPerBlock}
                               style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
-                              className="p-0.5 text-center align-middle font-normal"
+                              className="sheet-cell-data p-0.5 text-center align-middle font-normal"
                             >
                               {bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}
                             </td>
                             <td
                               rowSpan={itemsPerBlock}
                               style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
-                              className="p-0.5 text-center align-middle font-normal"
+                              className="sheet-cell-data p-0.5 text-center align-middle font-normal"
                             >
                               {bidder ? getBidderFieldValue(bidder, 'branch') : ''}
                             </td>
                             <td
                               rowSpan={itemsPerBlock}
                               style={{ border: '1px solid #000' }}
-                              className="p-0.5 text-center align-middle font-normal"
+                              className="sheet-cell-data p-0.5 text-center align-middle font-normal"
                             >
                               {bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}
                             </td>
                             <td
                               rowSpan={itemsPerBlock}
                               style={{ border: '1px solid #000' }}
-                              className="p-0.5 text-center align-middle font-normal"
+                              className="sheet-cell-data p-0.5 text-center align-middle font-normal"
                             >
                               {bidder
                                 ? formatBidBondExpiryForPrint(
@@ -272,7 +272,7 @@ export const Material2OpeningSheetPreview: React.FC<Material2OpeningSheetPreview
                             <td
                               rowSpan={itemsPerBlock}
                               style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
-                              className="p-1 text-left align-middle font-normal"
+                              className="sheet-cell-data p-1 text-center align-middle font-normal"
                             >
                               {bidder ? getBidderFieldValue(bidder, 'remarks') : ''}
                             </td>

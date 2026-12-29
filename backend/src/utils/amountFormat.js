@@ -116,6 +116,7 @@ const CURRENCY_FIELD_KEYS = [
   'ratesShiftWithoutFirearms', 'priceC', 'totalCostExclVat', 'vatComponent',
   'rateWithComm', 'rateWithoutComm', 'pricePerMonthExclVat', 'totalPerYearWithVat',
   'unitPriceWithoutVat', 'totalPriceWithoutVat', 'totalVat', 'totalPriceWithVat',
+  'unitPrice', 'totalExcl', 'totalIncl',
   'unitExFactoryPrice', 'totalExFactoryPrice', 'transportCharges',
   'priceExclVat', 'priceInclVat',
   'unitPriceFigures', 'totalWithoutVat', 'totalWithVat',
@@ -193,6 +194,19 @@ function formatOpeningSheetAmountsForExport(data = {}) {
 
       if (Array.isArray(nb.items)) {
         nb.items = nb.items.map((item) => {
+          if (!item || typeof item !== 'object') return item;
+          const ni = { ...item };
+          for (const key of CURRENCY_FIELD_KEYS) {
+            if (ni[key] !== undefined && ni[key] !== null && ni[key] !== '') {
+              ni[key] = formatAmount(ni[key]);
+            }
+          }
+          return ni;
+        });
+      }
+
+      if (Array.isArray(nb.itemValues)) {
+        nb.itemValues = nb.itemValues.map((item) => {
           if (!item || typeof item !== 'object') return item;
           const ni = { ...item };
           for (const key of CURRENCY_FIELD_KEYS) {
