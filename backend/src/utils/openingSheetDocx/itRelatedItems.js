@@ -44,7 +44,7 @@ function buildItBidderNameCell(rawName, opts = {}) {
 
   const children = [
     new Paragraph({
-      alignment: AlignmentType.LEFT,
+      alignment: AlignmentType.CENTER,
       keepNext: !!opts.keepNext,
       spacing: lineSpacing,
       children: [new TextRun({ text: firstLine, bold: true, font: fontName, size })]
@@ -54,7 +54,7 @@ function buildItBidderNameCell(rawName, opts = {}) {
   restLines.forEach((line) => {
     children.push(
       new Paragraph({
-        alignment: AlignmentType.LEFT,
+        alignment: AlignmentType.CENTER,
         keepNext: !!opts.keepNext,
         spacing: lineSpacing,
         children: [new TextRun({ text: line, bold: false, font: fontName, size })]
@@ -64,7 +64,7 @@ function buildItBidderNameCell(rawName, opts = {}) {
 
   const cellConfig = {
     width: { size: opts.width, type: WidthType.DXA },
-    verticalAlign: VerticalAlign.TOP,
+    verticalAlign: VerticalAlign.CENTER,
     margins: opts.margins || { top: 30, bottom: 30, left: 30, right: 30 },
     borders: opts.borders,
     children
@@ -140,7 +140,7 @@ function buildItTopBlock(data, compact = false) {
   });
 }
 
-function buildItRelatedItemsDocx(data) {
+function buildItRelatedItemsDocxPage(data) {
   const fontName = 'Times New Roman';
   const paragraphs = [];
 
@@ -237,6 +237,9 @@ function buildItRelatedItemsDocx(data) {
       rowHeightDxa = Math.max(210, rowHeightDxa - 25);
     }
   }
+
+  // Cap row height so the BOC Officials block stays on the same page
+  rowHeightDxa = Math.min(rowHeightDxa, Math.floor(5250 / totalBodyRows));
 
   const headingText = data.companyHeading || 'ELECTRICITY DISTRIBUTION LANKA (PRIVATE) LIMITED';
   paragraphs.push(
@@ -344,8 +347,8 @@ function buildItRelatedItemsDocx(data) {
             rowSpan: blockSize,
             font: fontName,
             size: cellFontHalfPt,
-            alignment: mAlign,
-            verticalAlign: mVAlign,
+            alignment: AlignmentType.CENTER,
+            verticalAlign: VerticalAlign.CENTER,
             margins: cellMargins,
             borders: mergedBorders,
             spacing: rowCellSpacing,
@@ -419,8 +422,8 @@ function buildItRelatedItemsDocx(data) {
           width: colDxa[cIdx],
           font: fontName,
           size: useSize,
-          alignment: align,
-          verticalAlign: vAlign,
+          alignment: AlignmentType.CENTER,
+          verticalAlign: VerticalAlign.CENTER,
           margins: cellMargins,
           borders: itemBorders,
           spacing: rowCellSpacing,
@@ -457,6 +460,40 @@ function buildItRelatedItemsDocx(data) {
   paragraphs.push(buildOfficialsAndReceipt(data));
 
   return paragraphs;
+}
+
+const IT_BIDDERS_PER_PAGE = 5;
+
+// Split bidders into groups of 5, filling empty places with blank rows
+function splitItBiddersIntoPages(bidders) {
+  const list = Array.isArray(bidders) ? bidders : [];
+  const pageCount = Math.max(1, Math.ceil(list.length / IT_BIDDERS_PER_PAGE));
+
+  return Array.from({ length: pageCount }, (_, p) =>
+      Array.from({ length: IT_BIDDERS_PER_PAGE }, (_, i) =>
+              list[p * IT_BIDDERS_PER_PAGE + i] || {
+                id: `blank-${p}-${i}`,
+                items: [{ id: `blank-item-${p}-${i}`, description: '', qty: '', unit: 'Nos' }]
+              }
+      )
+  );
+}
+
+// Each group gets its own heading, table and BOC Officials block
+function buildItRelatedItemsDocx(data) {
+  return splitItBiddersIntoPages(data.bidders).flatMap((bidders, pageIdx) => {
+    const content = buildItRelatedItemsDocxPage({ ...data, bidders });
+    if (pageIdx === 0) return content;
+
+    return [
+      new Paragraph({
+        pageBreakBefore: true,
+        spacing: { before: 0, after: 0 },
+        children: [new TextRun({ text: '', size: 2 })]
+      }),
+      ...content
+    ];
+  });
 }
 
 module.exports = {

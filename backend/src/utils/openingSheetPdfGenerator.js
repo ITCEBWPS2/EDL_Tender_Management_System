@@ -433,7 +433,31 @@ function formatItPdfMoney(val) {
   return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+
+const IT_BIDDERS_PER_PAGE = 5;
+
+function splitItBiddersIntoPages(bidders) {
+  const list = Array.isArray(bidders) ? bidders : [];
+  const pageCount = Math.max(1, Math.ceil(list.length / IT_BIDDERS_PER_PAGE));
+
+  return Array.from({ length: pageCount }, (_, p) =>
+      Array.from({ length: IT_BIDDERS_PER_PAGE }, (_, i) =>
+              list[p * IT_BIDDERS_PER_PAGE + i] || {
+                id: `blank-${p}-${i}`,
+                items: [{ id: `blank-item-${p}-${i}`, description: '', qty: '', unit: 'Nos' }]
+              }
+      )
+  );
+}
+
 function renderItRelatedItemsPdf(doc, data, metrics) {
+  splitItBiddersIntoPages(data.bidders).forEach((bidders, pageIdx) => {
+    if (pageIdx > 0) doc.addPage();
+    renderItRelatedItemsPdfPage(doc, { ...data, bidders }, metrics);
+  });
+}
+
+function renderItRelatedItemsPdfPage(doc, data, metrics) {
   const { marginLeftRight, marginTopBottom, contentWidth, pageHeight } = metrics;
   const fontRegular = 'Times-Roman';
   const fontBold = 'Times-Bold';
@@ -640,39 +664,36 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
         const lines = nameAddr.split(/\r?\n/);
         const firstLine = lines[0] || '';
         const restText = lines.slice(1).join('\n');
-        let innerY = blockTopY + 3 * s;
+        const opts = { width: availW, align: 'center', lineGap: 0.4 * s };
+
+        doc.font(fontBold).fontSize(9 * s);
+        const firstH = firstLine ? doc.heightOfString(firstLine, opts) : 0;
+        doc.font(fontRegular).fontSize(8.5 * s);
+        const restH = restText ? doc.heightOfString(restText, opts) : 0;
+
+        let innerY = blockTopY + Math.max(2, (blockH - firstH - restH) / 2);
+        doc.fillColor('#000000');
         if (firstLine) {
-          doc.fontSize(9 * s).font(fontBold).fillColor('#000000');
-          doc.text(firstLine, x + padX, innerY, { width: availW, align: 'left', lineGap: 0.4 * s });
-          innerY += doc.heightOfString(firstLine, { width: availW, lineGap: 0.4 * s }) + 1 * s;
+          doc.font(fontBold).fontSize(9 * s).text(firstLine, x + padX, innerY, opts);
+          innerY += firstH;
         }
-        if (restText && innerY < blockTopY + blockH - 3) {
-          doc.fontSize(8.5 * s).font(fontRegular).fillColor('#000000');
-          doc.text(restText, x + padX, innerY, {
-            width: availW,
-            height: Math.max(6, blockTopY + blockH - innerY - 2),
-            align: 'left',
-            lineGap: 0.4 * s
+        if (restText) {
+          doc.font(fontRegular).fontSize(8.5 * s).text(restText, x + padX, innerY, {
+            ...opts,
+            height: Math.max(6, blockTopY + blockH - innerY - 2)
           });
         }
       } else {
-        const val =
-          col.key === 'remarks'
-            ? remarks
-            : String(blk.rows[0]?.cells?.[col.key] || '');
+        const val = col.key === 'remarks' ? remarks : String(blk.rows[0]?.cells?.[col.key] || '');
         if (!val) return;
         doc.fontSize(8 * s).font(fontRegular).fillColor('#000000');
-        if (col.key === 'remarks') {
-          doc.text(val, x + padX, blockTopY + 3 * s, {
-            width: availW,
-            height: Math.max(6, blockH - 4),
-            align: 'left'
-          });
-        } else {
-          const tH = doc.heightOfString(val, { width: availW });
-          const tY = blockTopY + Math.max(2, (blockH - tH) / 2);
-          doc.text(val, x + padX, tY, { width: availW, align: 'center' });
-        }
+        const tH = doc.heightOfString(val, { width: availW, align: 'center' });
+        const tY = blockTopY + Math.max(2, (blockH - tH) / 2);
+        doc.text(val, x + padX, tY, {
+          width: availW,
+          height: Math.max(6, blockTopY + blockH - tY - 2),
+          align: 'center'
+        });
       }
     });
 
@@ -753,8 +774,8 @@ function renderItRelatedItemsPdf(doc, data, metrics) {
           if (tH <= rH - 3 || fz <= minCellFont) break;
           fz = Math.max(minCellFont, fz - 0.5);
         }
-        const tY = col.key === 'remarks' ? subY + 2.5 * s : subY + Math.max(1.5, (rH - tH) / 2);
-        doc.text(val, colXs[cIdx] + padX, tY, { width: textW, height: Math.max(5, rH - 2), align, lineGap: 0.3 * s });
+        const tY = subY + Math.max(1.5, (rH - tH) / 2);
+        doc.text(val, colXs[cIdx] + padX, tY, { width: textW, height: Math.max(5, rH - 2), align: 'center', lineGap: 0.3 * s });
       });
 
       subY += rH;

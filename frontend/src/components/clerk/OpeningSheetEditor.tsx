@@ -442,6 +442,8 @@ const isPlaceholderOrOtherTemplateItems = (items?: ItemRow[]): boolean => {
   });
 };
 
+const IT_BIDDERS_PER_PAGE = 5;
+
 function OpeningSheetEditorInner({
   tenderId: propTenderId,
   type: propType,
@@ -3041,7 +3043,7 @@ function OpeningSheetEditorInner({
     if (isCivil) return Math.max(1, Math.min(8, Number(formData.civilBiddersPerPage) || (isCivilNumbered ? 6 : 4)));
     if (isBoltsNuts) return 3;
     if (isCircuitBreakers) return 4;
-    if (isItEquipment) return 12;
+    if (isItEquipment) return IT_BIDDERS_PER_PAGE;
     if (isCanteen) return 3;
     if (isJanitorial) return 2;
     if (isLotWise) return 4;
@@ -4133,7 +4135,16 @@ function OpeningSheetEditorInner({
     }
 
     if (isItEquipment) {
-      const pageBidders = (formData.bidders || []).slice(pageIdx * 12, (pageIdx + 1) * 12);
+      const pageStart = pageIdx * IT_BIDDERS_PER_PAGE;
+      const pageBidders = (formData.bidders || []).slice(pageStart, pageStart + IT_BIDDERS_PER_PAGE);
+
+// Fill the rest of the page with blank bidders
+      const paddedBidders = Array.from({ length: IT_BIDDERS_PER_PAGE }, (_, i) =>
+              pageBidders[i] || {
+                id: `blank-${pageIdx}-${i}`,
+                items: [{ id: `blank-item-${pageIdx}-${i}`, description: '', qty: '', unit: 'Nos' }]
+              }
+      );
       const rawDesc =
         formData.sheetDescription && formData.sheetDescription.trim()
           ? formData.sheetDescription
@@ -4157,7 +4168,7 @@ function OpeningSheetEditorInner({
       };
       const isCellHighlighted = (key: string) => activeField === key || isFieldFlashing(key);
 
-      const builtRows = buildItemRows(pageBidders, {
+      const builtRows = buildItemRows(paddedBidders, {
         defaultItem: { description: '', qty: '', unit: 'Nos' },
         padItem: { description: '', qty: '', unit: 'Nos' },
         padToMinRows: 5
@@ -4243,7 +4254,7 @@ function OpeningSheetEditorInner({
                   const isFirstRow = row.isFirstOfBlock;
                   const isLastRow = row.isLastOfBlock;
                   const blockRowCount = row.blockSize;
-                  const globalIdx = pageIdx * 12 + row.bidderIndex;
+                  const globalIdx = pageStart + row.bidderIndex;
                   const remarks = row.cells.remarks || '';
                   const { companyName, addressLines, combined } = resolveItBidderNameAddressLines(bidder);
                   const fin = row.financials;
@@ -9365,21 +9376,28 @@ function OpeningSheetEditorInner({
                       {isCanteen ? (
                         renderTemplatePage(pageIdx, totalPages)
                       ) : (
-                        <MeasuredSheetPage
-                          sheetType={formData.sheetType}
-                          rowCount={
-                            isItEquipment
-                              ? (() => {
-                                  const bs = (formData.bidders || []).slice(pageIdx * 12, (pageIdx + 1) * 12);
-                                  const rawTotal = bs.reduce(
-                                    (s: number, b: any) => s + Math.max(1, Array.isArray(b?.items) ? b.items.length : 1),
-                                    0
-                                  );
-                                  const allSingle = bs.every((b: any) => !Array.isArray(b?.items) || b.items.length <= 1);
-                                  return allSingle && bs.length < 5 ? 5 : Math.max(1, rawTotal);
-                                })()
-                              : isSecurity
-                              ? SHEET_LAYOUT.BIDDER_ROW_COUNT
+                          <MeasuredSheetPage
+                              sheetType={formData.sheetType}
+                              rowCount={
+                                isItEquipment
+                                    ? (() => {
+                                      const start = pageIdx * IT_BIDDERS_PER_PAGE;
+                                      const bs = (formData.bidders || []).slice(
+                                          start,
+                                          start + IT_BIDDERS_PER_PAGE
+                                      );
+
+                                      const itemRows = bs.reduce(
+                                          (s: number, b: any) =>
+                                              s + Math.max(1, Array.isArray(b?.items) ? b.items.length : 1),
+                                          0
+                                      );
+
+                                      return itemRows + (IT_BIDDERS_PER_PAGE - bs.length);
+                                    })()
+                                    : isSecurity
+                                        ? SHEET_LAYOUT.BIDDER_ROW_COUNT
+                                        // Keep all your remaining existing conditions here
                                     : isBoltsNuts
                                         ? Math.max(
                                             1,
