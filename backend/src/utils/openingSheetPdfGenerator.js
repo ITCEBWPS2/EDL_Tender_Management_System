@@ -3177,23 +3177,21 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
   let allocated = colWidths.reduce((a, b) => a + b, 0);
   colWidths[1] += (contentWidth - allocated); // assign rounding diff to bidder name
 
-  const totalBlocks = Math.max(1, Math.min(12, (Array.isArray(data.bidders) && data.bidders.length > 0) ? data.bidders.length : (parseInt(data.rowCount, 10) || 4)));
+  const perPage = 4;
+  const bidderCount = Array.isArray(data.bidders) ? data.bidders.length : 0;
+  const totalBlocks = Math.ceil(Math.max(bidderCount, 1) / perPage) * perPage; // 4, 8, 12
   const lotsPerBlock = Math.max(1, Math.min(20, parseInt(data.lotCount, 10) || 6));
 
   const headerH1 = 15;
   const headerH2 = 22;
   const totalHeaderH = headerH1 + headerH2;
 
-  // Dynamic row sizing to fit on single landscape page when 4 blocks x 6 lots
-  // Page height: 595, Top block + margins: ~120, Officials + margins: ~110
-  // Available table height: ~365. For header (37) + 24 rows -> ~13.5 pt per lot row
-  const totalRows = totalBlocks * lotsPerBlock;
-  let lotRowH = 13.5;
-  if (totalRows <= 12) lotRowH = 18;
-  else if (totalRows <= 18) lotRowH = 15;
-  else if (totalRows <= 24) lotRowH = 13.2;
-  else lotRowH = Math.max(11, Math.floor(320 / totalRows));
+  const maxY = pageHeight - marginTopBottom;
+  const committeeCount = Math.min(5, data.committee?.length || 3);
+  const footerH = 44 + committeeCount * 15.5; // officials + WPSII
 
+  const availH = maxY - curY - totalHeaderH - footerH - 8;
+  const lotRowH = Math.max(10, Math.min(18, availH / (perPage * lotsPerBlock)));
   const blockHeight = lotRowH * lotsPerBlock;
 
   function drawLotWiseHeader(y) {
@@ -3275,8 +3273,8 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
     doc.lineWidth(0.5).strokeColor('#000000');
     let x = labelX;
 
-    const offerNoStr = bidderData?.offerNo || `${blockIdx + 1}`;
-    const bidderNameStr = bidderData?.name || bidderData?.bidderName || '';
+    const offerNoStr = bidderData ? String(bidderData.offerNo || blockIdx + 1) : '';
+    const bidderNameStr = bidderData?.nameAndAddress || bidderData?.bidderNameAddress || bidderData?.name || '';
     const dupStr = bidderData?.duplicateReceived !== undefined && bidderData?.duplicateReceived !== null
       ? (bidderData.duplicateReceived === true || bidderData.duplicateReceived === 'Yes' || bidderData.duplicateReceived === 'Y' ? 'Yes' : (bidderData.duplicateReceived === false || bidderData.duplicateReceived === 'No' || bidderData.duplicateReceived === 'N' ? 'No' : String(bidderData.duplicateReceived)))
       : '';
@@ -3355,12 +3353,15 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
 
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
   for (let b = 0; b < totalBlocks; b++) {
-    const bottomNeeded = 95;
-    const isNearBottom = curY + blockHeight > pageHeight - marginTopBottom - (b === totalBlocks - 1 ? bottomNeeded : 15);
+    const reserve = b === totalBlocks - 1 ? footerH + 8 : 0;
+    const newPage = b > 0 && (b % perPage === 0 || curY + blockHeight > maxY - reserve);
 
-    if (isNearBottom) {
+    if (newPage) {
       doc.addPage();
       curY = marginTopBottom + 6;
+      doc.fontSize(9).font(fontBold).fillColor('#000000');
+      doc.text(`TENDER NUMBER: ${formattedTenderNo}  (Continuation)`, labelX, curY);
+      curY += 16;
       drawLotWiseHeader(curY);
       curY += totalHeaderH;
     }
@@ -3369,13 +3370,11 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
     curY += blockHeight;
   }
 
-  // 4. Bottom Section: BOC OFFICIALS (Left) + Receipt Block (Right)
   curY += 8;
-  if (curY + 95 > pageHeight - marginTopBottom) {
+  if (curY + footerH > maxY) {
     doc.addPage();
     curY = marginTopBottom + 6;
   }
-
   const officialsX = labelX;
   const officialsW = contentWidth * 0.58;
 
@@ -3437,7 +3436,7 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
   const footerText = data.footerText || 'WPSII';
   if (footerText) {
     doc.fontSize(9.5).font(fontBold);
-    doc.text(footerText, marginLeftRight, pageHeight - marginTopBottom - 6, {
+    doc.text(footerText, marginLeftRight, pageHeight - marginTopBottom - 14, {
       width: contentWidth,
       align: 'right'
     });
