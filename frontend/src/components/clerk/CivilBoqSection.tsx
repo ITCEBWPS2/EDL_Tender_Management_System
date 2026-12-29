@@ -643,7 +643,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx, verticalSlice }: CivilP
                     else if (item.id === 'c1_words') cellText = totals.inWords;
                   }
                   return (
-                    <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
+                    <td key={i} className="sheet-cell-data px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
                       {cellText}
                     </td>
                   );
@@ -658,7 +658,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx, verticalSlice }: CivilP
                   <td rowSpan={3} className="px-1 py-0.5 align-top text-left" style={{ border: '1px solid #000' }}>Bid Bond</td>
                   <td className="px-1 py-0.5 align-bottom text-left" style={{ border: '1px solid #000' }}>Bank/PIV</td>
                   {pageBidders.map(({ bidder }, i) => (
-                    <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                    <td key={i} className="sheet-cell-data px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       {bidder
                         ? formatBidSecurityText(
                             resolveBidSecurityValue(
@@ -674,7 +674,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx, verticalSlice }: CivilP
                 <tr style={{ height: `${compactRowH}px` }}>
                   <td className="px-1 py-0.5 align-bottom text-left" style={{ border: '1px solid #000' }}>Bond No.</td>
                   {pageBidders.map(({ bidder }, i) => (
-                    <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
+                    <td key={i} className="sheet-cell-data px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
                       {bidder?.bidBondNo || bidder?.values?.bidBondNo || ''}
                     </td>
                   ))}
@@ -682,7 +682,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx, verticalSlice }: CivilP
                 <tr style={{ height: `${compactRowH}px` }}>
                   <td className="px-1 py-0.5 align-bottom text-left" style={{ border: '1px solid #000' }}>Expire On</td>
                   {pageBidders.map(({ bidder }, i) => (
-                    <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
+                    <td key={i} className="sheet-cell-data px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
                       {formatBidBondExpiryForPrint(bidder?.bidBondExpiry || bidder?.values?.bidBondExpiry || '', formData.sheetType)}
                     </td>
                   ))}
@@ -694,7 +694,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx, verticalSlice }: CivilP
               <tr style={{ height: `${compactRowH}px` }}>
                 <td colSpan={2} className="px-1 py-0.5 align-bottom text-left" style={{ border: '1px solid #000' }}>Duplicate</td>
                 {pageBidders.map(({ bidder }, i) => (
-                  <td key={i} className="px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
+                  <td key={i} className="sheet-cell-data px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
                     {bidder?.duplicate || bidder?.values?.duplicate || ''}
                   </td>
                 ))}
@@ -705,7 +705,7 @@ export function CivilBoqPreviewPage({ formData, pageIdx, verticalSlice }: CivilP
               <tr style={{ height: remarksTall ? '38px' : `${compactRowH}px` }}>
                 <td colSpan={2} className="px-1 py-0.5 align-bottom text-left" style={{ border: '1px solid #000' }}>Remarks</td>
                 {pageBidders.map(({ bidder }, i) => (
-                  <td key={i} className="px-1 py-0.5 align-top text-center" style={{ border: '1px solid #000' }}>
+                  <td key={i} className="sheet-cell-data px-1 py-0.5 align-middle text-center" style={{ border: '1px solid #000' }}>
                     {bidder?.remarks || bidder?.values?.remarks || ''}
                   </td>
                 ))}

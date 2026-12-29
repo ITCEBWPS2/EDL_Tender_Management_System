@@ -247,6 +247,10 @@ const tenderOpeningSheetSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: null
     },
+    it_config: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null
+    },
     cb_delivery_place: {
       type: String,
       default: 'a) WPS II stores at Kolonnawa',

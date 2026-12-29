@@ -12,6 +12,25 @@ import {
   formatBoltsQuantity,
   computeBoltsRowFinancials
 } from '../../config/boltsNutsConfig';
+import {
+  ItBidderItem,
+  ItColumnDef,
+  ItConfig,
+  DEFAULT_IT_COLUMNS,
+  IT_MAX_ITEMS_PER_BIDDER,
+  IT_ESTIMATED_ROWS_FIT,
+  createDefaultItConfig,
+  normalizeItColumnWidths,
+  resolveMultiItemColumns,
+  resolveItBidderNameAddressLines,
+  buildItemRows,
+  createEmptyItItem,
+  computeItItemFinancials,
+  migrateLegacyItBidder,
+  syncFirstItItemToFlatFields,
+  validateItBidderItems,
+  createItItemId
+} from '../../config/itEquipmentConfig';
 import { formatPlCodeDisplay } from '../../config/plCodeRule';
 import { OpeningDateTimeValue } from './OpeningDateTimeValue';
 import { FieldHighlightProvider, useFieldHighlight } from '../../context/FieldHighlightContext';
@@ -248,6 +267,7 @@ interface OpeningSheetData {
   mergeSecurityColumns?: boolean;
   showPlCode?: boolean;
   boltsConfig?: BoltsConfig | null;
+  itConfig?: ItConfig | null;
   canteenShowApplicantNamesInHeader?: boolean;
   canteenShowTotalRow?: boolean;
   prices?: CanteenPricesMap;
@@ -315,6 +335,7 @@ interface OpeningSheetData {
     category?: string;
     openingSheetType?: string;
     bidders?: any[];
+    items?: any[];
   };
   generatedBy?: string;
   generatedAt?: string | null;
@@ -429,7 +450,7 @@ function OpeningSheetEditorInner({
   showBack = true
 }: OpeningSheetEditorProps = {}) {
   const { effectivePermissions } = useAuth();
-  const { focusField, blurField, triggerFlash, isFieldFlashing } = useFieldHighlight();
+  const { activeField, focusField, blurField, triggerFlash, isFieldFlashing } = useFieldHighlight();
   const canAddSupplier = Boolean(effectivePermissions?.suppliers?.add);
   const [canteenTenderNoEditing, setCanteenTenderNoEditing] = useState(false);
 
@@ -460,6 +481,10 @@ function OpeningSheetEditorInner({
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [unknownTemplateError, setUnknownTemplateError] = useState<string | null>(null);
   const [isBoltsDesignerOpen, setIsBoltsDesignerOpen] = useState(false);
+  const [isItDesignerOpen, setIsItDesignerOpen] = useState(false);
+  const [itFitScale, setItFitScale] = useState<number>(1);
+  const [itMaxRowsAtScale1, setItMaxRowsAtScale1] = useState<number>(IT_ESTIMATED_ROWS_FIT);
+  const [itRowHeightMm, setItRowHeightMm] = useState<number>(20);
 
   // Form State
   const [formData, setFormData] = useState<OpeningSheetData | null>(null);
@@ -620,6 +645,9 @@ function OpeningSheetEditorInner({
       if (!data.boltsConfig || !Array.isArray(data.boltsConfig.columns) || data.boltsConfig.columns.length === 0) {
         data.boltsConfig = createDefaultBoltsConfig();
       }
+      if (!data.itConfig || !Array.isArray(data.itConfig.columns) || data.itConfig.columns.length === 0) {
+        data.itConfig = createDefaultItConfig();
+      }
       data.showPlCode = Boolean(data.showPlCode);
 
       // If a template is specified in URL query, normalize and switch to it
@@ -674,6 +702,19 @@ function OpeningSheetEditorInner({
 
       const originalSavedSheetType = normalizeRegistryKey(data.sheetType || '');
       const effectiveSheetType = (targetTemplate || data.sheetType) as OpeningSheetData['sheetType'];
+
+      if (effectiveSheetType === 'it_related_items') {
+        const firstTenderDesc = String(data?.tenderDetails?.items?.[0]?.description || '').trim();
+        const defaultNewItem = { description: firstTenderDesc, qty: '', unit: 'Nos' };
+        const legacySheetItem =
+          data.isSaved && Array.isArray(data.items) && data.items.length > 0
+            ? data.items[0]
+            : null;
+        const migrationFallback = legacySheetItem || defaultNewItem;
+        data.bidders = data.bidders.map((b: any, idx: number) =>
+          syncFirstItItemToFlatFields(migrateLegacyItBidder(b, migrationFallback, idx))
+        );
+      }
 
       if (effectiveSheetType === 'bolts_nuts') {
         data.sheetType = 'bolts_nuts';
@@ -789,6 +830,7 @@ function OpeningSheetEditorInner({
         showPlCode: Boolean(data.showPlCode),
         mergeSecurityColumns: Boolean(data.mergeSecurityColumns),
         boltsConfig: data.boltsConfig || null,
+        itConfig: data.itConfig || null,
         prices: data.prices || {},
         bidders: data.bidders || []
       }));
@@ -1193,16 +1235,19 @@ function OpeningSheetEditorInner({
             { name: 'Mrs.D.H.G.A.Ariyadasa', designation: 'AA (Exp.)', order: 2 },
             { name: 'Mrs.T.A.T.E.Preathilaka', designation: 'Pro. Clerk 1', order: 3 }
           ];
-        const defaultItems = (prev.items && prev.items.length > 0)
-          ? prev.items
-          : [{ description: '', qty: '', unit: 'Nos' }];
+        const firstTenderDesc = String(prev?.tenderDetails?.items?.[0]?.description || '').trim();
+        const defaultItItem = { description: firstTenderDesc, qty: '', unit: 'Nos' };
+        const migratedBidders = (prev.bidders || []).map((b: any, idx: number) =>
+          syncFirstItItemToFlatFields(migrateLegacyItBidder(b, defaultItItem, idx))
+        );
         return {
           ...prev,
           sheetType: 'it_related_items',
           bidSecurityAmount: '',
           openingTime: prev.openingTime || '10.00 A.M.',
           footerText: prev.footerText || 'WPSII',
-          items: defaultItems,
+          bidders: migratedBidders,
+          itConfig: prev.itConfig?.columns?.length ? prev.itConfig : createDefaultItConfig(),
           sheetDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.sheetDescription,
           tenderDescription: wasDescriptionUnedited ? tenderComposedDesc : prev.tenderDescription,
           defaultSheetDescription: tenderComposedDesc,
@@ -1662,13 +1707,7 @@ function OpeningSheetEditorInner({
 
     if (type === 'it_related_items') {
       return [
-        { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' },
-        { key: 'makeModel', label: 'Make/Model', type: 'text' },
-        { key: 'unitPriceWithoutVat', label: 'Unit Price without VAT Rs.', type: 'currency' },
-        { key: 'totalPriceWithoutVat', label: 'Total Price without VAT Rs.', type: 'currency' },
-        { key: 'totalVat', label: 'Total VAT Rs.', type: 'currency' },
-        { key: 'totalPriceWithVat', label: 'Total Price with VAT', type: 'currency' },
-        { key: 'remarks', label: 'REMAKS', type: 'text' }
+        { key: 'bidderNameAddress', label: 'NAME & ADDRESS OF THE BIDDER', type: 'textarea' }
       ];
     }
 
@@ -1732,6 +1771,21 @@ function OpeningSheetEditorInner({
     }
     for (const [k, val] of Object.entries(bidder)) {
       if (['id', 'bidderId', '_id', 'values'].includes(k)) continue;
+      if (k === 'items' && Array.isArray(val)) {
+        if (val.length > 1) return true;
+        const hasItemData = val.some((it: any) =>
+          Boolean(
+            it &&
+            (String(it.makeModel || '').trim() ||
+              String(it.unitPrice || '').trim() ||
+              String(it.totalExcl || '').trim() ||
+              String(it.totalVat || '').trim() ||
+              String(it.totalIncl || '').trim())
+          )
+        );
+        if (hasItemData) return true;
+        continue;
+      }
       if (val !== null && val !== undefined && String(val).trim() !== '') return true;
     }
     return false;
@@ -1801,9 +1855,13 @@ function OpeningSheetEditorInner({
 
     if (clamped > currentCount) {
       const toAdd = clamped - currentCount;
+      const defaultItItem =
+        formData.sheetType === 'it_related_items'
+          ? getDefaultItNewItem(formData)
+          : null;
       const newEntries = Array.from({ length: toAdd }).map((_, i) => {
         const uniqueId = `b_${Date.now()}_${currentCount + i}_${Math.random().toString(36).substring(2, 6)}`;
-        return {
+        const base: any = {
           id: uniqueId,
           bidderId: uniqueId,
           name: '',
@@ -1811,6 +1869,12 @@ function OpeningSheetEditorInner({
           nameAndAddress: '',
           values: {}
         };
+        if (defaultItItem) {
+          base.remarks = '';
+          base.items = [createEmptyItItem(defaultItItem)];
+          return syncFirstItItemToFlatFields(base);
+        }
+        return base;
       });
       const updated = [...currentList, ...newEntries];
       setFormData(prev => prev ? {
@@ -1920,16 +1984,24 @@ function OpeningSheetEditorInner({
       return;
     }
     const uniqueId = `b_${Date.now()}_${insertIndex}_${Math.random().toString(36).substring(2, 6)}`;
+    const defaultItItem =
+      formData.sheetType === 'it_related_items'
+        ? getDefaultItNewItem(formData)
+        : null;
     const newBidder: any = {
       id: uniqueId,
       bidderId: uniqueId,
       name: '',
       address: '',
       nameAndAddress: '',
-      values: {}
+      values: {},
+      ...(defaultItItem
+        ? { remarks: '', items: [createEmptyItItem(defaultItItem)] }
+        : {})
     };
+    const finalNewBidder = defaultItItem ? syncFirstItItemToFlatFields(newBidder) : newBidder;
     const updated = [...currentList];
-    updated.splice(insertIndex, 0, newBidder);
+    updated.splice(insertIndex, 0, finalNewBidder);
     setFormData(prev => prev ? {
       ...prev,
       bidders: updated,
@@ -2022,7 +2094,7 @@ function OpeningSheetEditorInner({
     }
 
     updated[index] = b;
-    setFormData(prev => prev ? { ...prev, bidders: updated } : prev);
+    setFormData(prev => (prev ? { ...prev, bidders: updated } : prev));
   };
 
   const handleSecurityRowFieldChange = (
@@ -2156,6 +2228,131 @@ function OpeningSheetEditorInner({
     setFormData(prev => prev ? { ...prev, bidders: updated } : prev);
   };
 
+  // IT Equipment default item helper (uses tender.items[0].description if present; never reads removed sheet-level card)
+  const getDefaultItNewItem = (data: Pick<OpeningSheetData, 'tenderDetails'> | null | undefined) => ({
+    description: String(data?.tenderDetails?.items?.[0]?.description || '').trim(),
+    qty: '',
+    unit: 'Nos'
+  });
+
+  // IT Equipment per-bidder multi-item handlers
+  const handleItItemChange = (
+    bidderIdx: number,
+    itemIdx: number,
+    patch: Partial<ItBidderItem>
+  ) => {
+    setFormData((prev) => {
+      if (!prev) return prev;
+      const nextBidders = [...(prev.bidders || [])];
+      const target = { ...(nextBidders[bidderIdx] || {}) } as any;
+      const defaultItItem = getDefaultItNewItem(prev);
+      const currentItems: ItBidderItem[] =
+        Array.isArray(target.items) && target.items.length > 0
+          ? [...target.items]
+          : [createEmptyItItem(defaultItItem)];
+
+      const existing = currentItems[itemIdx] || createEmptyItItem(defaultItItem);
+      const merged: ItBidderItem = { ...existing, ...patch };
+      currentItems[itemIdx] = merged;
+
+      target.items = currentItems;
+      nextBidders[bidderIdx] = syncFirstItItemToFlatFields(target);
+      return { ...prev, bidders: nextBidders };
+    });
+  };
+
+  const handleAddItItem = (bidderIdx: number) => {
+    setFormData((prev) => {
+      if (!prev) return prev;
+      const nextBidders = [...(prev.bidders || [])];
+      const target = { ...(nextBidders[bidderIdx] || {}) } as any;
+      const defaultItItem = getDefaultItNewItem(prev);
+      const currentItems: ItBidderItem[] =
+        Array.isArray(target.items) && target.items.length > 0
+          ? [...target.items]
+          : [createEmptyItItem(defaultItItem)];
+      if (currentItems.length >= IT_MAX_ITEMS_PER_BIDDER) {
+        showToast(`Maximum ${IT_MAX_ITEMS_PER_BIDDER} items per bidder allowed.`, 'error');
+        return prev;
+      }
+      const newItemIdx = currentItems.length;
+      target.items = [...currentItems, createEmptyItItem(defaultItItem)];
+      nextBidders[bidderIdx] = syncFirstItItemToFlatFields(target);
+      const newFieldKey = `bidder-${bidderIdx}-item-${newItemIdx}-description`;
+      window.setTimeout(() => {
+        focusField(newFieldKey);
+        triggerFlash(newFieldKey);
+      }, 90);
+      return { ...prev, bidders: nextBidders };
+    });
+  };
+
+  const handleDuplicateItItem = (bidderIdx: number, itemIdx: number) => {
+    setFormData((prev) => {
+      if (!prev) return prev;
+      const nextBidders = [...(prev.bidders || [])];
+      const target = { ...(nextBidders[bidderIdx] || {}) } as any;
+      const currentItems: ItBidderItem[] = Array.isArray(target.items) ? [...target.items] : [];
+      if (currentItems.length >= IT_MAX_ITEMS_PER_BIDDER) {
+        showToast(`Maximum ${IT_MAX_ITEMS_PER_BIDDER} items per bidder allowed.`, 'error');
+        return prev;
+      }
+      const source = currentItems[itemIdx];
+      if (!source) return prev;
+      const copy: ItBidderItem = {
+        ...source,
+        id: createItItemId()
+      };
+      currentItems.splice(itemIdx + 1, 0, copy);
+      target.items = currentItems;
+      nextBidders[bidderIdx] = syncFirstItItemToFlatFields(target);
+      return { ...prev, bidders: nextBidders };
+    });
+  };
+
+  const handleRemoveItItem = (bidderIdx: number, itemIdx: number) => {
+    setFormData((prev) => {
+      if (!prev) return prev;
+      const nextBidders = [...(prev.bidders || [])];
+      const target = { ...(nextBidders[bidderIdx] || {}) } as any;
+      const currentItems: ItBidderItem[] = Array.isArray(target.items) ? [...target.items] : [];
+      if (currentItems.length <= 1) {
+        showToast('At least 1 item row is required per bidder.', 'error');
+        return prev;
+      }
+      target.items = currentItems.filter((_, idx) => idx !== itemIdx);
+      nextBidders[bidderIdx] = syncFirstItItemToFlatFields(target);
+      return { ...prev, bidders: nextBidders };
+    });
+  };
+
+  const handleCopyItItemsFromFirstBidder = (bidderIdx: number) => {
+    if (bidderIdx === 0) return;
+    setFormData((prev) => {
+      if (!prev || !Array.isArray(prev.bidders) || !prev.bidders[0]) return prev;
+      const firstBidderItems: ItBidderItem[] = Array.isArray(prev.bidders[0].items) && prev.bidders[0].items.length > 0
+        ? prev.bidders[0].items
+        : [createEmptyItItem(getDefaultItNewItem(prev))];
+      const nextBidders = [...prev.bidders];
+      const target = { ...(nextBidders[bidderIdx] || {}) } as any;
+      target.items = firstBidderItems.slice(0, IT_MAX_ITEMS_PER_BIDDER).map((it) => ({
+        id: createItItemId(),
+        description: it.description || '',
+        qty: it.qty || '',
+        unit: it.unit || 'Nos',
+        makeModel: '',
+        unitPrice: '',
+        totalExcl: '',
+        totalVat: '',
+        totalIncl: '',
+        remarks: ''
+      }));
+      nextBidders[bidderIdx] = syncFirstItItemToFlatFields(target);
+      return { ...prev, bidders: nextBidders };
+    });
+    showToast('Copied item list from Bidder #1.', 'success');
+  };
+
   // Committee management (1-5 members)
   const handleCommitteeChange = (index: number, field: 'name' | 'designation', value: string) => {
     setFormData(prev => {
@@ -2228,6 +2425,14 @@ function OpeningSheetEditorInner({
       }
     }
 
+    if (formData.sheetType === 'it_related_items') {
+      const itVal = validateItBidderItems(formData.bidders || []);
+      if (itVal.firstError) {
+        showToast(itVal.firstError, 'error');
+        return;
+      }
+    }
+
     setIsSaving(true);
     try {
       const defaultSec = formData.sheetType === 'poles_supply'
@@ -2291,6 +2496,10 @@ function OpeningSheetEditorInner({
         mergeSecurityColumns: Boolean(formData.mergeSecurityColumns),
         showPlCode: Boolean(formData.showPlCode),
         boltsConfig: formData.boltsConfig || createDefaultBoltsConfig(),
+        itConfig: formData.itConfig || createDefaultItConfig(),
+        measuredLayout: isItEquipment
+          ? { rowHeightMm: itRowHeightMm, fitScale: itFitScale, maxRowsAtScale1: itMaxRowsAtScale1 }
+          : undefined,
         canteenShowApplicantNamesInHeader: Boolean(formData.canteenShowApplicantNamesInHeader),
         canteenShowTotalRow: Boolean(formData.canteenShowTotalRow),
         prices: formData.prices || {},
@@ -2361,6 +2570,7 @@ function OpeningSheetEditorInner({
           showPlCode: Boolean(resData.data.showPlCode),
           mergeSecurityColumns: Boolean(resData.data.mergeSecurityColumns),
           boltsConfig: resData.data.boltsConfig || createDefaultBoltsConfig(),
+          itConfig: resData.data.itConfig || createDefaultItConfig(),
           prices: resData.data.prices || {},
           bidders: resData.data.bidders || []
         }));
@@ -2420,6 +2630,10 @@ function OpeningSheetEditorInner({
         mergeSecurityColumns: Boolean(formData.mergeSecurityColumns),
         showPlCode: Boolean(formData.showPlCode),
         boltsConfig: formData.boltsConfig || createDefaultBoltsConfig(),
+        itConfig: formData.itConfig || createDefaultItConfig(),
+        measuredLayout: isItEquipment
+          ? { rowHeightMm: itRowHeightMm, fitScale: itFitScale, maxRowsAtScale1: itMaxRowsAtScale1 }
+          : undefined,
         canteenShowApplicantNamesInHeader: Boolean(formData.canteenShowApplicantNamesInHeader),
         canteenShowTotalRow: Boolean(formData.canteenShowTotalRow),
         prices: formData.prices || {},
@@ -2522,6 +2736,13 @@ function OpeningSheetEditorInner({
     const typography = isCanteen ? '' : isCivil ? `
       .a4-landscape-page-inner, .a4-landscape-page-inner * { font-size: 11pt !important; line-height: 1.25 !important; }
       .a4-landscape-page-inner th, .a4-landscape-page-inner td { padding: 4px 5px !important; }
+    ` : isItEquipment ? `
+      [data-sheet-header] { margin-bottom: 6px !important; }
+      .it-equipment-table { border-collapse: collapse !important; width: 100% !important; table-layout: fixed !important; }
+      .it-equipment-table th { font-size: 9pt !important; line-height: 1.15 !important; padding: 3px !important; }
+      .it-equipment-table td { line-height: 1.15 !important; }
+      .sheet-cell-data { text-align: center !important; vertical-align: middle !important; }
+      [data-sheet-footer] { padding-top: 6px !important; }
     ` : `
       [data-sheet-header] { margin-bottom: 10px !important; }
       [data-sheet-header] > div.text-center { font-size: ${titlePt}pt !important; }
@@ -2585,8 +2806,8 @@ function OpeningSheetEditorInner({
         el = el.parentElement;
       }
 
-      // Stretch the table rows into the empty space
-      if (table && !isCanteen && (footer || isCivil)) {
+      // Stretch the table rows into the empty space (keep measured row heights intact on IT multi-item blocks)
+      if (table && !isCanteen && !isItEquipment && (footer || isCivil)) {
         const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tbody > tr'));
         let gap = 0;
 
@@ -2608,9 +2829,12 @@ function OpeningSheetEditorInner({
         }
       }
 
-      // Shrink only if the content is too big for the page
+      // Shrink only if the content is too big for the page (clamped down to min 0.65)
       const scale = Math.min(inner.clientWidth / inner.scrollWidth, inner.clientHeight / inner.scrollHeight);
-      if (scale < 0.99) inner.style.setProperty('zoom', String(scale));
+      if (scale < 0.99) {
+        const clampedPrintScale = isItEquipment ? Math.max(0.65, scale) : scale;
+        inner.style.setProperty('zoom', String(clampedPrintScale));
+      }
     });
 
     iframe.contentWindow!.addEventListener('afterprint', () => iframe.remove(), { once: true });
@@ -2767,6 +2991,9 @@ function OpeningSheetEditorInner({
   const isJanitorial = formData.sheetType === 'janitorial_services';
   const isVehicle = formData.sheetType === 'vehicle_hiring';
   const isSecurity = formData.sheetType === 'security_services';
+  const itItemValidation = isItEquipment
+    ? validateItBidderItems(formData.bidders || [])
+    : { firstError: null, errorsByKey: {} as Record<string, string> };
   const isCivilNumbered = formData.sheetType === 'civil_boq_numbered';
   const isCivilNamed = formData.sheetType === 'civil_boq_named';
   const isCivil = isCivilNumbered || isCivilNamed;
@@ -2803,6 +3030,7 @@ function OpeningSheetEditorInner({
     showPlCode: Boolean(formData.showPlCode),
     mergeSecurityColumns: Boolean(formData.mergeSecurityColumns),
     boltsConfig: formData.boltsConfig || null,
+    itConfig: formData.itConfig || null,
     prices: formData.prices || {},
     bidders: formData.bidders || []
   });
@@ -2813,10 +3041,10 @@ function OpeningSheetEditorInner({
     if (isCivil) return Math.max(1, Math.min(8, Number(formData.civilBiddersPerPage) || (isCivilNumbered ? 6 : 4)));
     if (isBoltsNuts) return 3;
     if (isCircuitBreakers) return 4;
-    if (isItEquipment) return 5;
+    if (isItEquipment) return 12;
     if (isCanteen) return 3;
     if (isJanitorial) return 2;
-    if (isLotWise) return 2;
+    if (isLotWise) return 4;
     if (isSecurity) return 3;
     if (isMaterials) return 3;
     if (isVehicle) return 4;
@@ -2989,7 +3217,7 @@ function OpeningSheetEditorInner({
                   return (
                     <tr key={rIdx} style={{ height: rowHeight }} className="group">
                       <td
-                        className="text-center align-middle font-normal relative"
+                        className="sheet-cell-data text-center align-middle font-normal relative"
                         style={{ border: '1px solid #000' }}
                       >
                         {bidder && renderRowHoverActions(globalRowIdx)}
@@ -3004,11 +3232,10 @@ function OpeningSheetEditorInner({
                             cellVal = formatAmount(cellVal);
                           }
                         }
-                        const isNumeric = /^[0-9,.]+(?:\s*(?:LKR|sqft|saft))?$/i.test(String(cellVal).trim());
                         return (
                           <td
                             key={cIdx}
-                            className={`p-2 align-middle font-normal whitespace-pre-line ${isNumeric ? 'text-right' : 'text-left'}`}
+                            className="sheet-cell-data p-2 align-middle text-center font-normal whitespace-pre-line"
                             style={{
                               border: '1px solid #000',
                               overflowWrap: 'anywhere',
@@ -3170,20 +3397,20 @@ function OpeningSheetEditorInner({
               const globalRowIdx = (pageIdx * 4) + rIdx;
               return (
                   <tr key={rIdx} style={{ height: 'var(--sheet-row-h, 64px)' }} className="group">
-                    <td style={{ border: '1px solid #000' }} className="text-center font-bold align-middle relative">
+                    <td style={{ border: '1px solid #000' }} className="sheet-cell-data text-center font-bold align-middle relative">
                       {renderRowHoverActions(globalRowIdx)}
                       {bidder ? serialNum : ''}
                     </td>
-                    <td style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-1 align-top font-normal text-left whitespace-pre-line">{bidderName}</td>
-                    <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{dupStr}</td>
-                    <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{formatAmount(getBidderFieldValue(bidder, 'unitPriceFigures'))}</td>
-                    <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{formatAmount(getBidderFieldValue(bidder, 'totalWithoutVat'))}</td>
-                    <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{formatAmount(getBidderFieldValue(bidder, 'totalVat'))}</td>
-                    <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{formatAmount(getBidderFieldValue(bidder, 'totalWithVat'))}</td>
-                    <td style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="text-center font-normal align-middle">{getBidderFieldValue(bidder, 'bankPiv')}</td>
-                    <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{getBidderFieldValue(bidder, 'bondNo')}</td>
-                    <td style={{ border: '1px solid #000' }} className="text-center font-normal align-middle">{formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredOn'), formData.sheetType)}</td>
-                    <td style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-1 align-top font-normal text-left">{getBidderFieldValue(bidder, 'remarks')}</td>
+                    <td style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="sheet-cell-data p-1 align-middle font-normal text-center whitespace-pre-line">{bidderName}</td>
+                    <td style={{ border: '1px solid #000' }} className="sheet-cell-data text-center font-normal align-middle">{dupStr}</td>
+                    <td style={{ border: '1px solid #000' }} className="sheet-cell-data text-center font-normal align-middle">{formatAmount(getBidderFieldValue(bidder, 'unitPriceFigures'))}</td>
+                    <td style={{ border: '1px solid #000' }} className="sheet-cell-data text-center font-normal align-middle">{formatAmount(getBidderFieldValue(bidder, 'totalWithoutVat'))}</td>
+                    <td style={{ border: '1px solid #000' }} className="sheet-cell-data text-center font-normal align-middle">{formatAmount(getBidderFieldValue(bidder, 'totalVat'))}</td>
+                    <td style={{ border: '1px solid #000' }} className="sheet-cell-data text-center font-normal align-middle">{formatAmount(getBidderFieldValue(bidder, 'totalWithVat'))}</td>
+                    <td style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="sheet-cell-data text-center font-normal align-middle">{getBidderFieldValue(bidder, 'bankPiv')}</td>
+                    <td style={{ border: '1px solid #000' }} className="sheet-cell-data text-center font-normal align-middle">{getBidderFieldValue(bidder, 'bondNo')}</td>
+                    <td style={{ border: '1px solid #000' }} className="sheet-cell-data text-center font-normal align-middle">{formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredOn'), formData.sheetType)}</td>
+                    <td style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="sheet-cell-data p-1 align-middle font-normal text-center">{getBidderFieldValue(bidder, 'remarks')}</td>
                   </tr>
               );
             })}
@@ -3237,8 +3464,9 @@ function OpeningSheetEditorInner({
     }
 
     if (isLotWise) {
-      const pageBidders = (formData.bidders || []).slice(pageIdx * 2, (pageIdx + 1) * 2);
-      const displayCount = pageBidders.length;
+      const perPage = 4;
+      const pageBidders = (formData.bidders || []).slice(pageIdx * perPage, (pageIdx + 1) * perPage);
+      const displayCount = perPage; // always draw 4 bidder blocks
       const lotsCount = formData.lotCount || 6;
 
       return (
@@ -3323,14 +3551,16 @@ function OpeningSheetEditorInner({
                 <tbody>
                   {Array.from({ length: displayCount }).map((_, bIdx) => {
                     const bidder = pageBidders[bIdx];
-                    const serialNum = (pageIdx * 2) + bIdx + 1;
-                    const globalRowIdx = (pageIdx * 2) + bIdx;
+
+                    const serialNum = (pageIdx * perPage) + bIdx + 1;
+                    const globalRowIdx = (pageIdx * perPage) + bIdx;
+
                     const offerNo = bidder?.offerNo || (bidder ? `${serialNum}` : '');
                     const bidderName = bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || '';
                     const dupReceived = bidder ? getBidderFieldValue(bidder, 'duplicateReceived') : '';
                     const remarks = bidder ? getBidderFieldValue(bidder, 'remarks') : '';
 
-                    const bidderLots = getBidderLots(bidder, lotsCount);
+                    const bidderLots = getBidderLots(bidder || {}, lotsCount); // safe for blank rows
                     const bLotsCount = bidderLots.length;
 
                     return bidderLots.map((lot, lIdx) => {
@@ -3340,27 +3570,27 @@ function OpeningSheetEditorInner({
                           {isFirstLot && (
                             <>
                               <td rowSpan={bLotsCount} className="p-1 text-center align-middle font-bold text-[10px] relative" style={{ border: '1px solid #000' }}>
-                                {renderRowHoverActions(globalRowIdx)}
+                                {bidder && renderRowHoverActions(globalRowIdx)}
                                 {offerNo}
                               </td>
-                              <td rowSpan={bLotsCount} className="p-1 text-left align-top font-normal text-[9.5px] leading-tight whitespace-pre-line" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                              <td rowSpan={bLotsCount} className="sheet-cell-data p-1 text-center align-middle font-normal text-[9.5px] leading-tight whitespace-pre-line" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                                 {bidderName}
                               </td>
-                              <td rowSpan={bLotsCount} className="p-1 text-center align-middle font-normal text-[9.5px]" style={{ border: '1px solid #000' }}>
+                              <td rowSpan={bLotsCount} className="sheet-cell-data p-1 text-center align-middle font-normal text-[9.5px]" style={{ border: '1px solid #000' }}>
                                 {dupReceived}
                               </td>
                             </>
                           )}
-                          <td className="p-0.5 text-center align-middle font-bold text-[9px]" style={{ border: '1px solid #000' }}>{lot.lotNo}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{lot.priceExclVat ? formatAmount(lot.priceExclVat) : ''}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{lot.priceInclVat ? formatAmount(lot.priceInclVat) : ''}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{formatBondTypeDisplay(lot.bondType, lot.bank)}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lot.bondType === 'piv' ? '' : (lot.branch || '')}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{lot.bondNo || ''}</td>
-                          <td className="p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{formatLotDateDot(lot.bidBondExpiredOn)}</td>
+                          <td className="sheet-cell-data p-0.5 text-center align-middle font-bold text-[9px]" style={{ border: '1px solid #000' }}>{lot.lotNo}</td>
+                          <td className="sheet-cell-data p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{lot.priceExclVat ? formatAmount(lot.priceExclVat) : ''}</td>
+                          <td className="sheet-cell-data p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{lot.priceInclVat ? formatAmount(lot.priceInclVat) : ''}</td>
+                          <td className="sheet-cell-data p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{formatBondTypeDisplay(lot.bondType, lot.bank)}</td>
+                          <td className="sheet-cell-data p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lot.bondType === 'piv' ? '' : (lot.branch || '')}</td>
+                          <td className="sheet-cell-data p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{lot.bondNo || ''}</td>
+                          <td className="sheet-cell-data p-0.5 text-center align-middle text-[9px]" style={{ border: '1px solid #000' }}>{formatLotDateDot(lot.bidBondExpiredOn)}</td>
                           {isFirstLot && (
                             <>
-                              <td rowSpan={bLotsCount} className="p-1 text-left align-top font-normal text-[9.5px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{remarks}</td>
+                              <td rowSpan={bLotsCount} className="sheet-cell-data p-1 text-center align-middle font-normal text-[9.5px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{remarks}</td>
                             </>
                           )}
                         </tr>
@@ -3455,7 +3685,7 @@ function OpeningSheetEditorInner({
         const firstLine = lines[0] || '';
         const restLines = lines.slice(1).join('\n');
         return (
-          <div className="text-left leading-[1.12]">
+          <div className="text-center leading-[1.12]">
             <div className="font-bold">{firstLine}</div>
             {restLines && <div className="font-normal whitespace-pre-wrap">{restLines}</div>}
           </div>
@@ -3667,6 +3897,7 @@ function OpeningSheetEditorInner({
                               <td
                                 key={col.id}
                                 rowSpan={itemsCount}
+                                className="sheet-cell-data"
                                 style={{
                                   borderTop: '1.5px solid #000',
                                   borderBottom: '1.5px solid #000',
@@ -3675,6 +3906,7 @@ function OpeningSheetEditorInner({
                                   padding: '2px',
                                   fontWeight: 700,
                                   position: 'relative',
+                                  textAlign: 'center',
                                   verticalAlign: 'middle'
                                 }}
                               >
@@ -3690,15 +3922,15 @@ function OpeningSheetEditorInner({
                               <td
                                 key={col.id}
                                 rowSpan={itemsCount}
-                                className="bolts-align-left bolts-align-top"
+                                className="sheet-cell-data"
                                 style={{
                                   borderTop: '1.5px solid #000',
                                   borderBottom: '1.5px solid #000',
                                   borderLeft: leftBorder,
                                   borderRight: rightBorder,
                                   padding: '2px 4px',
-                                  textAlign: 'left',
-                                  verticalAlign: 'top'
+                                  textAlign: 'center',
+                                  verticalAlign: 'middle'
                                 }}
                               >
                                 {renderBidderNameLines(bidderName)}
@@ -3716,14 +3948,15 @@ function OpeningSheetEditorInner({
                               <td
                                 key={col.id}
                                 rowSpan={itemsCount}
-                                className={col.key === 'remarks' ? 'bolts-align-left' : ''}
+                                className="sheet-cell-data"
                                 style={{
                                   borderTop: '1.5px solid #000',
                                   borderBottom: '1.5px solid #000',
                                   borderLeft: leftBorder,
                                   borderRight: rightBorder,
                                   padding: col.key === 'remarks' ? '2px 4px' : '2px',
-                                  textAlign: col.key === 'remarks' ? 'left' : 'center'
+                                  textAlign: 'center',
+                                  verticalAlign: 'middle'
                                 }}
                               >
                                 {getBidderLevelVal(col.key)}
@@ -3735,14 +3968,15 @@ function OpeningSheetEditorInner({
                             return (
                               <td
                                 key={col.id}
-                                className="bolts-align-left"
+                                className="sheet-cell-data"
                                 style={{
                                   borderTop: rowTopBorder,
                                   borderBottom: rowBottomBorder,
                                   borderLeft: leftBorder,
                                   borderRight: rightBorder,
                                   padding: '2px 4px',
-                                  textAlign: 'left',
+                                  textAlign: 'center',
+                                  verticalAlign: 'middle',
                                   lineHeight: 1.15
                                 }}
                               >
@@ -3755,6 +3989,7 @@ function OpeningSheetEditorInner({
                             return (
                               <td
                                 key={col.id}
+                                className="sheet-cell-data"
                                 style={{
                                   borderTop: rowTopBorder,
                                   borderBottom: rowBottomBorder,
@@ -3762,7 +3997,8 @@ function OpeningSheetEditorInner({
                                   borderRight: rightBorder,
                                   padding: '2px',
                                   fontWeight: 700,
-                                  textAlign: 'center'
+                                  textAlign: 'center',
+                                  verticalAlign: 'middle'
                                 }}
                               >
                                 {hasAnyData ? formatBoltsQuantity(item.qty) : ''}
@@ -3774,12 +4010,15 @@ function OpeningSheetEditorInner({
                             return (
                               <td
                                 key={col.id}
+                                className="sheet-cell-data"
                                 style={{
                                   borderTop: rowTopBorder,
                                   borderBottom: rowBottomBorder,
                                   borderLeft: leftBorder,
                                   borderRight: rightBorder,
-                                  padding: '2px'
+                                  padding: '2px',
+                                  textAlign: 'center',
+                                  verticalAlign: 'middle'
                                 }}
                               >
                                 {fin.makeModel}
@@ -3804,14 +4043,15 @@ function OpeningSheetEditorInner({
                             return (
                               <td
                                 key={col.id}
-                                className="bolts-align-right"
+                                className="sheet-cell-data"
                                 style={{
                                   borderTop: rowTopBorder,
                                   borderBottom: rowBottomBorder,
                                   borderLeft: leftBorder,
                                   borderRight: rightBorder,
                                   padding: '2px 4px',
-                                  textAlign: 'right'
+                                  textAlign: 'center',
+                                  verticalAlign: 'middle'
                                 }}
                               >
                                 {moneyVal}
@@ -3822,14 +4062,15 @@ function OpeningSheetEditorInner({
                           return (
                             <td
                               key={col.id}
-                              className={col.key === 'remarks' ? 'bolts-align-left' : ''}
+                              className="sheet-cell-data"
                               style={{
                                 borderTop: rowTopBorder,
                                 borderBottom: rowBottomBorder,
                                 borderLeft: leftBorder,
                                 borderRight: rightBorder,
                                 padding: col.key === 'remarks' ? '2px 4px' : '2px',
-                                textAlign: col.key === 'remarks' ? 'left' : 'center'
+                                textAlign: 'center',
+                                verticalAlign: 'middle'
                               }}
                             >
                               {getBidderLevelVal(col.key)}
@@ -3892,15 +4133,7 @@ function OpeningSheetEditorInner({
     }
 
     if (isItEquipment) {
-      const pageBidders = (formData.bidders || []).slice(pageIdx * 5, (pageIdx + 1) * 5);
-      const firstItem =
-        formData.items && formData.items.length > 0
-          ? formData.items[0]
-          : { description: '', qty: '', unit: 'Nos' };
-      const itemDesc = firstItem?.description || '';
-      const rawItQty = String(firstItem?.qty || '').trim();
-      const rawItUnit = String(firstItem?.unit || '').trim();
-      const itemQty = rawItQty ? (rawItUnit ? `${rawItQty} ${rawItUnit}` : rawItQty) : '';
+      const pageBidders = (formData.bidders || []).slice(pageIdx * 12, (pageIdx + 1) * 12);
       const rawDesc =
         formData.sheetDescription && formData.sheetDescription.trim()
           ? formData.sheetDescription
@@ -3908,14 +4141,27 @@ function OpeningSheetEditorInner({
       const descVal = rawDesc ? buildSheetDescription(rawDesc) : '';
       const openDateStr = formData.openingDateFormatted || formatDotDate(formData.openingDate);
       const openTimeStr = formData.openingTime ?? '';
-      const itColPcts = [25.0, 12.0, 4.5, 8.0, 9.5, 10.5, 8.5, 11.0, 11.0];
-      const formatItNum = (v: string) => {
-        if (!v || !String(v).trim()) return '';
-        const cleaned = String(v).replace(/,/g, '').replace(/[^\d.-]/g, '').trim();
-        const num = Number(cleaned);
-        if (!cleaned || !Number.isFinite(num)) return v;
-        return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      const allCols = resolveMultiItemColumns(formData.itConfig);
+      const visibleCols = allCols.filter((c) => c && c.visible !== false);
+      const colFieldNameMap: Record<string, string> = {
+        bidder_name_address: 'name',
+        description: 'description',
+        qty: 'qty',
+        make_model: 'makeModel',
+        unit_price_no_vat: 'unitPrice',
+        total_price_no_vat: 'totalExcl',
+        total_vat: 'totalVat',
+        total_price_with_vat: 'totalIncl',
+        remarks: 'remarks'
       };
+      const isCellHighlighted = (key: string) => activeField === key || isFieldFlashing(key);
+
+      const builtRows = buildItemRows(pageBidders, {
+        defaultItem: { description: '', qty: '', unit: 'Nos' },
+        padItem: { description: '', qty: '', unit: 'Nos' },
+        padToMinRows: 5
+      });
 
       return (
         <div className="flex flex-col justify-between flex-1 h-full bg-white">
@@ -3959,85 +4205,329 @@ function OpeningSheetEditorInner({
 
           <div className="flex-1 min-h-0">
             <table
+              data-sheet-table
               className="it-equipment-table w-full border-collapse"
-              style={{ tableLayout: 'fixed', border: '2px solid #000' }}
+              style={{ tableLayout: 'fixed', border: '1.5px solid #000' }}
             >
               <colgroup>
-                {itColPcts.map((wPct, cIdx) => (
-                  <col key={cIdx} style={{ width: `${wPct}%` }} />
+                {visibleCols.map((col) => (
+                  <col key={col.id} style={{ width: `${col.widthPct}%` }} />
                 ))}
               </colgroup>
-              <thead>
-                <tr style={{ height: '42px', backgroundColor: '#ffffff' }}>
-                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', borderLeft: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>NAME &amp; ADDRESS OF THE BIDDER</th>
-                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Description of Items</th>
-                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Qty</th>
-                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Make/Model</th>
-                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Unit Price without VAT Rs.</th>
-                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Total Price without VAT Rs.</th>
-                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Total VAT Rs.</th>
-                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>Total Price with VAT</th>
-                  <th style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', borderRight: '2px solid #000', fontSize: '9pt', fontWeight: 700, padding: '3px' }}>REMAKS</th>
+              <thead data-sheet-table-head>
+                <tr style={{ height: '40px', backgroundColor: '#ffffff' }}>
+                  {visibleCols.map((col, cIdx) => (
+                    <th
+                      key={col.id}
+                      style={{
+                        border: '0.75px solid #000',
+                        borderTop: '1.5px solid #000',
+                        borderBottom: '1.5px solid #000',
+                        borderLeft: cIdx === 0 ? '1.5px solid #000' : '0.75px solid #000',
+                        borderRight: cIdx === visibleCols.length - 1 ? '1.5px solid #000' : '0.75px solid #000',
+                        fontSize: '9pt',
+                        fontWeight: 700,
+                        padding: '3px'
+                      }}
+                    >
+                      {col.label}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {Array.from({ length: 5 }).map((_, rIdx) => {
-                  const bidder = pageBidders[rIdx] || null;
-                  const globalIdx = pageIdx * 5 + rIdx;
-                  const nameAddr = bidder ? getBidderFieldValue(bidder, 'bidderNameAddress') : '';
-                  const makeModel = bidder ? getBidderFieldValue(bidder, 'makeModel') : '';
-                  const unitPrice = bidder ? formatItNum(getBidderFieldValue(bidder, 'unitPriceWithoutVat')) : '';
-                  const totalExcl = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalPriceWithoutVat')) : '';
-                  const totalVat = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalVat')) : '';
-                  const totalIncl = bidder ? formatItNum(getBidderFieldValue(bidder, 'totalPriceWithVat')) : '';
-                  const remarks = bidder ? getBidderFieldValue(bidder, 'remarks') : '';
-                  const hasBidder = Boolean(bidder && bidderHasData(bidder));
+                {builtRows.map((row) => {
+                  const bidder = row.bidder;
+                  const item = row.item;
+                  const rIdx = row.itemIndex;
+                  const isFirstRow = row.isFirstOfBlock;
+                  const isLastRow = row.isLastOfBlock;
+                  const blockRowCount = row.blockSize;
+                  const globalIdx = pageIdx * 12 + row.bidderIndex;
+                  const remarks = row.cells.remarks || '';
+                  const { companyName, addressLines, combined } = resolveItBidderNameAddressLines(bidder);
+                  const fin = row.financials;
 
                   return (
-                    <tr key={rIdx} className="group relative" style={{ height: 'var(--sheet-row-h, 74px)' }}>
-                      <td
-                        className="it-align-left it-align-top"
-                        style={{
-                          border: '1px solid #000',
-                          borderTop: '2px solid #000',
-                          borderBottom: '2px solid #000',
-                          borderLeft: '2px solid #000',
-                          padding: '4px 5px',
-                          fontSize: '9pt',
-                          verticalAlign: 'top',
-                          textAlign: 'left',
-                          whiteSpace: 'pre-wrap',
-                          position: 'relative'
-                        }}
+                      <tr
+                        key={`${bidder?.id || bidder?.bidderId || globalIdx}_${item.id || rIdx}`}
+                        className={isFirstRow ? 'group relative' : undefined}
+                        style={{ height: 'var(--sheet-row-h, 74px)' }}
                       >
-                        {nameAddr}
-                        {bidder && renderRowHoverActions(globalIdx)}
-                      </td>
-                      <td className="it-align-left" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px 5px', fontSize: '8pt', textAlign: 'left' }}>
-                        {hasBidder ? itemDesc : ''}
-                      </td>
-                      <td style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px 2px', fontSize: '8pt', textAlign: 'center' }}>
-                        {hasBidder ? itemQty : ''}
-                      </td>
-                      <td style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt' }}>
-                        {makeModel}
-                      </td>
-                      <td className="it-align-right" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'right' }}>
-                        {unitPrice}
-                      </td>
-                      <td className="it-align-right" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'right' }}>
-                        {totalExcl}
-                      </td>
-                      <td className="it-align-right" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'right' }}>
-                        {totalVat}
-                      </td>
-                      <td className="it-align-right" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'right' }}>
-                        {totalIncl}
-                      </td>
-                      <td className="it-align-left" style={{ border: '1px solid #000', borderTop: '2px solid #000', borderBottom: '2px solid #000', borderRight: '2px solid #000', padding: '4px', fontSize: '8pt', textAlign: 'left' }}>
-                        {remarks}
-                      </td>
-                    </tr>
+                        {visibleCols.map((col, cIdx) => {
+                          const isLeftEdge = cIdx === 0;
+                          const isRightEdge = cIdx === visibleCols.length - 1;
+
+                          if (col.mergeRows) {
+                            if (!isFirstRow) return null;
+                            const mergedBorderStyle: React.CSSProperties = {
+                              borderTop: '1.5px solid #000',
+                              borderBottom: '1.5px solid #000',
+                              borderLeft: isLeftEdge ? '1.5px solid #000' : '0.75px solid #000',
+                              borderRight: isRightEdge ? '1.5px solid #000' : '0.75px solid #000',
+                              position: 'relative'
+                            };
+
+                            if (col.key === 'bidder_name_address') {
+                              const fKey = `bidder-${globalIdx}-name`;
+                              return (
+                                <td
+                                  key={col.id}
+                                  rowSpan={blockRowCount}
+                                  data-field={fKey}
+                                  className={`sheet-cell-data ${isCellHighlighted(fKey) ? 'bg-amber-100/90 outline outline-2 outline-amber-400' : ''}`}
+                                  style={{
+                                    ...mergedBorderStyle,
+                                    padding: '4px 5px',
+                                    fontSize: '9pt',
+                                    verticalAlign: 'middle',
+                                    textAlign: 'center',
+                                    whiteSpace: 'pre-wrap'
+                                  }}
+                                >
+                                  <div
+                                    data-shrink-bidder-cell
+                                    data-base-pt="9"
+                                    data-min-pt="6.5"
+                                    style={{ lineHeight: 1.15, wordBreak: 'normal', overflowWrap: 'break-word', textAlign: 'center' }}
+                                  >
+                                    {companyName ? <div className="font-bold">{companyName}</div> : null}
+                                    {addressLines.length > 0 ? <div>{addressLines.join('\n')}</div> : null}
+                                    {!companyName && !addressLines.length && combined ? <div>{combined}</div> : null}
+                                  </div>
+                                  {bidder && row.bidderIndex < pageBidders.length && renderRowHoverActions(globalIdx)}
+                                </td>
+                              );
+                            }
+
+                            if (col.key === 'remarks') {
+                              const fKey = `bidder-${globalIdx}-remarks`;
+                              return (
+                                <td
+                                  key={col.id}
+                                  rowSpan={blockRowCount}
+                                  data-field={fKey}
+                                  className={`sheet-cell-data ${isCellHighlighted(fKey) ? 'bg-amber-100/90 outline outline-2 outline-amber-400' : ''}`}
+                                  style={{
+                                    ...mergedBorderStyle,
+                                    padding: '4px 5px',
+                                    fontSize: '8pt',
+                                    verticalAlign: 'middle',
+                                    textAlign: 'center',
+                                    whiteSpace: 'pre-wrap',
+                                    wordBreak: 'normal',
+                                    overflowWrap: 'break-word'
+                                  }}
+                                >
+                                  {remarks}
+                                </td>
+                              );
+                            }
+
+                            const customMergedKey = `bidder-${globalIdx}-${col.key}`;
+                            const customMergedVal = String(row.cells[col.key] || '');
+                            return (
+                              <td
+                                key={col.id}
+                                rowSpan={blockRowCount}
+                                data-field={customMergedKey}
+                                className={`sheet-cell-data ${isCellHighlighted(customMergedKey) ? 'bg-amber-100/90 outline outline-2 outline-amber-400' : ''}`}
+                                style={{
+                                  ...mergedBorderStyle,
+                                  padding: '4px 5px',
+                                  fontSize: '8pt',
+                                  verticalAlign: 'middle',
+                                  textAlign: 'center',
+                                  whiteSpace: 'pre-wrap'
+                                }}
+                              >
+                                {customMergedVal}
+                              </td>
+                            );
+                          }
+
+                          // Item-level cell (1 per item row)
+                          const itemBorderStyle: React.CSSProperties = {
+                            borderTop: isFirstRow ? '1.5px solid #000' : '0.75px solid #000',
+                            borderBottom: isLastRow ? '1.5px solid #000' : '0.75px solid #000',
+                            borderLeft: isLeftEdge ? '1.5px solid #000' : '0.75px solid #000',
+                            borderRight: isRightEdge ? '1.5px solid #000' : '0.75px solid #000'
+                          };
+                          const fieldCol = colFieldNameMap[col.key] || col.key;
+                          const fKey = `bidder-${globalIdx}-item-${rIdx}-${fieldCol}`;
+                          const hlCls = isCellHighlighted(fKey)
+                            ? 'bg-amber-100/90 outline outline-2 outline-amber-400'
+                            : '';
+
+                          if (col.key === 'bidder_name_address') {
+                            return (
+                              <td
+                                key={col.id}
+                                data-field={fKey}
+                                className={`sheet-cell-data ${hlCls}`}
+                                style={{
+                                  ...itemBorderStyle,
+                                  padding: '4px 5px',
+                                  fontSize: '9pt',
+                                  verticalAlign: 'middle',
+                                  textAlign: 'center',
+                                  whiteSpace: 'pre-wrap',
+                                  position: 'relative'
+                                }}
+                              >
+                                {isFirstRow && (
+                                  <>
+                                    {companyName ? <div className="font-bold">{companyName}</div> : null}
+                                    {addressLines.length > 0 ? <div>{addressLines.join('\n')}</div> : null}
+                                    {bidder && row.bidderIndex < pageBidders.length && renderRowHoverActions(globalIdx)}
+                                  </>
+                                )}
+                              </td>
+                            );
+                          }
+
+                          if (col.key === 'description') {
+                            return (
+                              <td
+                                key={col.id}
+                                data-field={fKey}
+                                className={`sheet-cell-data ${hlCls}`}
+                                style={{
+                                  ...itemBorderStyle,
+                                  padding: '3px 5px',
+                                  fontSize: '8.5pt',
+                                  verticalAlign: 'middle',
+                                  textAlign: 'center'
+                                }}
+                              >
+                                <div
+                                  data-shrink-cell
+                                  data-base-pt="8.5"
+                                  data-min-pt="6.5"
+                                  data-max-lines="3"
+                                  style={{
+                                    lineHeight: 1.15,
+                                    wordBreak: 'normal',
+                                    overflowWrap: 'break-word',
+                                    textAlign: 'center'
+                                  }}
+                                >
+                                  {row.cells.description}
+                                </div>
+                              </td>
+                            );
+                          }
+
+                          if (col.key === 'qty') {
+                            return (
+                              <td
+                                key={col.id}
+                                data-field={fKey}
+                                className={`sheet-cell-data ${hlCls}`}
+                                style={{
+                                  ...itemBorderStyle,
+                                  padding: '3px 2px',
+                                  fontSize: '8pt',
+                                  verticalAlign: 'middle',
+                                  textAlign: 'center'
+                                }}
+                              >
+                                {row.cells.qty}
+                              </td>
+                            );
+                          }
+
+                          if (col.key === 'make_model') {
+                            return (
+                              <td
+                                key={col.id}
+                                data-field={fKey}
+                                className={`sheet-cell-data ${hlCls}`}
+                                style={{
+                                  ...itemBorderStyle,
+                                  padding: '3px 4px',
+                                  fontSize: '8pt',
+                                  verticalAlign: 'middle',
+                                  textAlign: 'center'
+                                }}
+                              >
+                                {fin.makeModel}
+                              </td>
+                            );
+                          }
+
+                          if (
+                            col.key === 'unit_price_no_vat' ||
+                            col.key === 'total_price_no_vat' ||
+                            col.key === 'total_vat' ||
+                            col.key === 'total_price_with_vat'
+                          ) {
+                            const moneyText =
+                              col.key === 'unit_price_no_vat'
+                                ? fin.unitPrice
+                                : col.key === 'total_price_no_vat'
+                                  ? fin.totalExcl
+                                  : col.key === 'total_vat'
+                                    ? fin.totalVat
+                                    : fin.totalIncl;
+                            return (
+                              <td
+                                key={col.id}
+                                data-field={fKey}
+                                className={`sheet-cell-data ${hlCls}`}
+                                style={{
+                                  ...itemBorderStyle,
+                                  padding: '3px 4px',
+                                  fontSize: '8pt',
+                                  verticalAlign: 'middle',
+                                  textAlign: 'center'
+                                }}
+                              >
+                                {moneyText}
+                              </td>
+                            );
+                          }
+
+                          if (col.key === 'remarks') {
+                            const rowRemark = row.cells.remarks || '';
+                            return (
+                              <td
+                                key={col.id}
+                                data-field={fKey}
+                                className={`sheet-cell-data ${hlCls}`}
+                                style={{
+                                  ...itemBorderStyle,
+                                  padding: '3px 5px',
+                                  fontSize: '8pt',
+                                  verticalAlign: 'middle',
+                                  textAlign: 'center',
+                                  whiteSpace: 'pre-wrap'
+                                }}
+                              >
+                                {rowRemark}
+                              </td>
+                            );
+                          }
+
+                          const customVal = String(row.cells[col.key] || '');
+                          return (
+                            <td
+                              key={col.id}
+                              data-field={fKey}
+                              className={`sheet-cell-data ${hlCls}`}
+                              style={{
+                                ...itemBorderStyle,
+                                padding: '3px 4px',
+                                fontSize: '8pt',
+                                verticalAlign: 'middle',
+                                textAlign: 'center'
+                              }}
+                            >
+                              {customVal}
+                            </td>
+                          );
+                        })}
+                      </tr>
                   );
                 })}
               </tbody>
@@ -4178,33 +4668,33 @@ function OpeningSheetEditorInner({
                         {itemsList.map((it, iIdx) => (
                           <tr key={iIdx} style={{ height: itemsPerBlock === 1 ? 'var(--sheet-row-h, 64px)' : `calc(var(--sheet-row-h, 64px) / ${itemsPerBlock})` }} className="group">
                             {iIdx === 0 && (
-                              <td rowSpan={itemsPerBlock} className="p-1 align-middle text-center font-normal relative" style={{ border: '1px solid #000' }}>
+                              <td rowSpan={itemsPerBlock} className="sheet-cell-data p-1 align-middle text-center font-normal relative" style={{ border: '1px solid #000' }}>
                                 {renderRowHoverActions(globalRowIdx)}
                                 {bidder ? serialNum : ''}
                               </td>
                             )}
                             {iIdx === 0 && (
-                              <td rowSpan={itemsPerBlock} className="p-2 align-middle text-left font-normal whitespace-pre-line" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                              <td rowSpan={itemsPerBlock} className="sheet-cell-data p-2 align-middle text-center font-normal whitespace-pre-line" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                                 {bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || ''}
                               </td>
                             )}
-                            <td className="p-2 align-top text-left font-normal" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                            <td className="sheet-cell-data p-2 align-middle text-center font-normal" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                               {bidder && bidderHasData(bidder) ? (it.description || getBidderFieldValue(bidder, 'itemDescription')) : ''}
                             </td>
-                            <td className="p-1 align-top text-center font-normal" style={{ border: '1px solid #000' }}>
+                            <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>
                               {bidder && bidderHasData(bidder) ? (it.qty ? `${it.qty} ${it.unit || 'Nos'}`.trim() : getBidderFieldValue(bidder, 'qty')) : ''}
                             </td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'unitPriceWithoutVat')) : ''}</td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'totalPriceWithoutVat')) : ''}</td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'totalVat')) : ''}</td>
-                            <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8.5px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'totalPriceWithVat')) : ''}</td>
+                            <td style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8.5px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'unitPriceWithoutVat')) : ''}</td>
+                            <td style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8.5px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'totalPriceWithoutVat')) : ''}</td>
+                            <td style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8.5px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'totalVat')) : ''}</td>
+                            <td style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8.5px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'totalPriceWithVat')) : ''}</td>
                             {iIdx === 0 && (
                               <>
-                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
-                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
-                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
-                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpieredOn'), formData.sheetType) : ''}</td>
-                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-1 text-left align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
+                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
+                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
+                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal">{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpieredOn'), formData.sheetType) : ''}</td>
+                                <td rowSpan={itemsPerBlock} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="sheet-cell-data p-1 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
                               </>
                             )}
                           </tr>
@@ -4426,7 +4916,7 @@ function OpeningSheetEditorInner({
                                 {iIdx === 0 && (
                                     <td
                                         rowSpan={itemsPerBlock}
-                                        className="p-1 align-middle text-center font-normal relative"
+                                        className="sheet-cell-data p-1 align-middle text-center font-normal relative"
                                         style={{ border: '1px solid #000' }}
                                     >
                                       {bidder && renderRowHoverActions(globalRowIdx)}
@@ -4436,44 +4926,44 @@ function OpeningSheetEditorInner({
                                 {iIdx === 0 && (
                                     <td
                                         rowSpan={itemsPerBlock}
-                                        className="cb-align-left p-1.5 align-middle text-left font-normal whitespace-pre-line"
+                                        className="sheet-cell-data p-1.5 align-middle text-center font-normal whitespace-pre-line"
                                         style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
                                     >
                                       {bidder ? (bidder.nameAndAddress || bidder.bidderNameAddress || bidder.name || '') : ''}
                                     </td>
                                 )}
                                 <td
-                                    className="cb-align-left p-1.5 align-middle text-left font-normal"
+                                    className="sheet-cell-data p-1.5 align-middle text-center font-normal"
                                     style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
                                 >
                                   {hasAnyBidderData ? (it.description || (bidder ? getBidderFieldValue(bidder, 'itemDescription') : '')) : ''}
                                 </td>
                                 <td
-                                    className="p-1 align-middle text-center font-normal"
+                                    className="sheet-cell-data p-1 align-middle text-center font-normal"
                                     style={{ border: '1px solid #000' }}
                                 >
                                   {hasAnyBidderData ? (it.qty || (bidder ? getBidderFieldValue(bidder, 'qty') : '')) : ''}
                                 </td>
                                 <td
                                     style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
-                                    className="p-1 text-center align-middle font-normal"
+                                    className="sheet-cell-data p-1 text-center align-middle font-normal"
                                 >
                                   {bidder ? getBidderFieldValue(bidder, 'partModelNo') : ''}
                                 </td>
                                 <td
-                                    className="cb-align-right p-1 text-right align-middle font-normal"
+                                    className="sheet-cell-data p-1 text-center align-middle font-normal"
                                     style={{ border: '1px solid #000' }}
                                 >
                                   {bidder ? formatAmount(getBidderFieldValue(bidder, 'unitExFactoryPrice')) : ''}
                                 </td>
                                 <td
-                                    className="cb-align-right p-1 text-right align-middle font-normal"
+                                    className="sheet-cell-data p-1 text-center align-middle font-normal"
                                     style={{ border: '1px solid #000' }}
                                 >
                                   {bidder ? formatAmount(getBidderFieldValue(bidder, 'totalExFactoryPriceLkr')) : ''}
                                 </td>
                                 <td
-                                    className="cb-align-right p-1 text-right align-middle font-normal"
+                                    className="sheet-cell-data p-1 text-center align-middle font-normal"
                                     style={{ border: '1px solid #000' }}
                                 >
                                   {bidder ? formatAmount(getBidderFieldValue(bidder, 'transportChargesLkr')) : ''}
@@ -4483,28 +4973,28 @@ function OpeningSheetEditorInner({
                                       <td
                                           rowSpan={itemsPerBlock}
                                           style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
-                                          className="p-0.5 text-center align-middle font-normal"
+                                          className="sheet-cell-data p-0.5 text-center align-middle font-normal"
                                       >
                                         {bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}
                                       </td>
                                       <td
                                           rowSpan={itemsPerBlock}
                                           style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
-                                          className="p-0.5 text-center align-middle font-normal"
+                                          className="sheet-cell-data p-0.5 text-center align-middle font-normal"
                                       >
                                         {bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}
                                       </td>
                                       <td
                                           rowSpan={itemsPerBlock}
                                           style={{ border: '1px solid #000' }}
-                                          className="p-0.5 text-center align-middle font-normal"
+                                          className="sheet-cell-data p-0.5 text-center align-middle font-normal"
                                       >
                                         {bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpieredOn'), formData.sheetType) : ''}
                                       </td>
                                       <td
                                           rowSpan={itemsPerBlock}
                                           style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}
-                                          className="cb-align-left p-1 text-left align-middle font-normal"
+                                          className="sheet-cell-data p-1 text-center align-middle font-normal"
                                       >
                                         {bidder ? getBidderFieldValue(bidder, 'remarks') : ''}
                                       </td>
@@ -4749,11 +5239,11 @@ function OpeningSheetEditorInner({
                     return (
                       <td
                         key={slotIdx}
-                        className={disp.isNumeric ? 'canteen-align-right' : 'canteen-align-center'}
+                        className="sheet-cell-data"
                         style={{
                           border: '0.75pt solid #000',
                           padding: '1px 3px',
-                          textAlign: disp.isNumeric ? 'right' : 'center',
+                          textAlign: 'center',
                           verticalAlign: 'middle',
                           fontSize: cellFont,
                           fontFamily: '"Times New Roman", Times, serif',
@@ -4793,11 +5283,12 @@ function OpeningSheetEditorInner({
                     return (
                       <td
                         key={slotIdx}
-                        className="canteen-align-right"
+                        className="sheet-cell-data"
                         style={{
                           border: '0.75pt solid #000',
                           padding: '2px 3px',
-                          textAlign: 'right',
+                          textAlign: 'center',
+                          verticalAlign: 'middle',
                           fontWeight: 700,
                           fontSize: totalStr.length > 11 ? '6.5pt' : '7.5pt',
                           fontFamily: '"Times New Roman", Times, serif'
@@ -5000,30 +5491,30 @@ function OpeningSheetEditorInner({
                           {locs.map((loc, lIdx) => (
                               <tr key={lIdx} style={{ height: '21px' }} className="group">
                                 {lIdx === 0 && (
-                                    <td rowSpan={rowsInBlock} className="p-1 align-middle text-left font-normal whitespace-pre-line relative" style={BW}>
+                                    <td rowSpan={rowsInBlock} className="sheet-cell-data p-1 align-middle text-center font-normal whitespace-pre-line relative" style={BW}>
                                       {bidder && renderRowHoverActions(globalRowIdx)}
                                       {bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || ''}
                                     </td>
                                 )}
                                 <td className="p-0.5 align-middle text-left font-normal text-[7.5px] leading-tight" style={BW}>{loc.locationName || ''}</td>
                                 {lIdx === 0 && (
-                                    <td rowSpan={nLocs} className="p-0.5 align-middle text-center font-normal" style={B}>
+                                    <td rowSpan={nLocs} className="sheet-cell-data p-0.5 align-middle text-center font-normal" style={B}>
                                       {bidder ? getBidderFieldValue(bidder, 'duplicateReceived') : ''}
                                     </td>
                                 )}
-                                <td className="p-0.5 align-middle text-center font-normal" style={B}>{loc.janitors || ''}</td>
-                                <td className="p-0.5 align-middle text-center font-normal" style={B}>{loc.supervisors || ''}</td>
-                                <td className="px-1 py-0.5 align-middle text-right whitespace-nowrap font-normal" style={B}>{money(loc.totalPricePerMonth)}</td>
-                                <td className="px-1 py-0.5 align-middle text-right whitespace-nowrap font-normal" style={B}>{money(loc.materialsPrice)}</td>
-                                <td className="px-1 py-0.5 align-middle text-right whitespace-nowrap font-normal" style={B}>{money(loc.janitorialPrice)}</td>
-                                <td className="px-1 py-0.5 align-middle text-right whitespace-nowrap font-normal" style={B}>{money(loc.vatComponent)}</td>
-                                <td className="px-1 py-0.5 align-middle text-right whitespace-nowrap font-normal" style={B}>{money(loc.totalPerYear)}</td>
+                                <td className="sheet-cell-data p-0.5 align-middle text-center font-normal" style={B}>{loc.janitors || ''}</td>
+                                <td className="sheet-cell-data p-0.5 align-middle text-center font-normal" style={B}>{loc.supervisors || ''}</td>
+                                <td className="sheet-cell-data px-1 py-0.5 align-middle text-center whitespace-nowrap font-normal" style={B}>{money(loc.totalPricePerMonth)}</td>
+                                <td className="sheet-cell-data px-1 py-0.5 align-middle text-center whitespace-nowrap font-normal" style={B}>{money(loc.materialsPrice)}</td>
+                                <td className="sheet-cell-data px-1 py-0.5 align-middle text-center whitespace-nowrap font-normal" style={B}>{money(loc.janitorialPrice)}</td>
+                                <td className="sheet-cell-data px-1 py-0.5 align-middle text-center whitespace-nowrap font-normal" style={B}>{money(loc.vatComponent)}</td>
+                                <td className="sheet-cell-data px-1 py-0.5 align-middle text-center whitespace-nowrap font-normal" style={B}>{money(loc.totalPerYear)}</td>
                                 {lIdx === 0 && (
                                     <>
-                                      <td rowSpan={rowsInBlock} style={BW} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
-                                      <td rowSpan={rowsInBlock} style={B} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
-                                      <td rowSpan={rowsInBlock} style={B} className="p-0.5 text-center align-middle font-normal">{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredDate'), formData.sheetType) : ''}</td>
-                                      <td rowSpan={rowsInBlock} style={BW} className="p-1 text-left align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
+                                      <td rowSpan={rowsInBlock} style={BW} className="sheet-cell-data p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                                      <td rowSpan={rowsInBlock} style={B} className="sheet-cell-data p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
+                                      <td rowSpan={rowsInBlock} style={B} className="sheet-cell-data p-0.5 text-center align-middle font-normal">{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredDate'), formData.sheetType) : ''}</td>
+                                      <td rowSpan={rowsInBlock} style={BW} className="sheet-cell-data p-1 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
                                     </>
                                 )}
                               </tr>
@@ -5032,7 +5523,7 @@ function OpeningSheetEditorInner({
                           {SHOW_TOTAL_ROW && (
                               <tr style={{ height: '28px' }}>
                                 <td colSpan={8} className="p-0.5 align-middle text-left font-normal text-[7.5px] leading-tight" style={BW}>{totalLabel}</td>
-                                <td className="px-1 py-0.5 align-middle text-right whitespace-nowrap font-bold" style={B}>{money(yearTotal)}</td>
+                                <td className="sheet-cell-data px-1 py-0.5 align-middle text-center whitespace-nowrap font-bold" style={B}>{money(yearTotal)}</td>
                               </tr>
                           )}
                         </React.Fragment>
@@ -5173,43 +5664,43 @@ function OpeningSheetEditorInner({
                     return (
                       <React.Fragment key={bIdx}>
                         <tr style={{ height: displayCount <= 3 ? '26px' : '22px' }} className="group">
-                          <td rowSpan={2} className="text-center align-top pt-1 font-normal relative" style={{ border: '1px solid #000' }}>
+                          <td rowSpan={2} className="sheet-cell-data text-center align-middle font-normal relative" style={{ border: '1px solid #000' }}>
                             {renderRowHoverActions(globalRowIdx)}
                             {bidder ? serialNum : ''}
                           </td>
-                          <td rowSpan={2} className="p-1 align-middle text-left font-normal whitespace-pre-line" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                          <td rowSpan={2} className="sheet-cell-data p-1 align-middle text-center font-normal whitespace-pre-line" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                             {bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || ''}
                           </td>
-                          <td rowSpan={2} className="p-0.5 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>
+                          <td rowSpan={2} className="sheet-cell-data p-0.5 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>
                             {bidder ? getBidderFieldValue(bidder, 'duplicateReceived') : ''}
                           </td>
                           <td className="p-1 align-middle text-left font-normal text-[8px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                             {formData.descriptionRowA || 'Per Person per 12 hr. shift Without firearms'}
                           </td>
-                          <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal text-[8px]">
+                          <td rowSpan={2} style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8px]">
                             {bidder ? getBidderFieldValue(bidder, 'noOfShifts') : ''}
                           </td>
-                          <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'ratesShiftWithoutFirearms')) : ''}</td>
-                          <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'priceC')) : ''}</td>
+                          <td style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'ratesShiftWithoutFirearms')) : ''}</td>
+                          <td style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'priceC')) : ''}</td>
                           {(['epfEmployeeD', 'etfEmployeeE', 'epfShiftF', 'priceInclEpfCF', 'commission12Hr', 'totalCostExclVat', 'vatComponent'] as const).map((colKey) => (
-                            <td key={colKey} style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]">
+                            <td key={colKey} style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8px]">
                               {bidder ? formatAmount(getBidderFieldValue(bidder, colKey)) : ''}
                             </td>
                           ))}
-                          <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
-                          <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
-                          <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
-                          <td rowSpan={2} style={{ border: '1px solid #000' }} className="p-0.5 text-center align-middle font-normal">{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredOn'), formData.sheetType) : ''}</td>
-                          <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="p-1 text-left align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
+                          <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                          <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'branch') : ''}</td>
+                          <td rowSpan={2} style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
+                          <td rowSpan={2} style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal">{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpiredOn'), formData.sheetType) : ''}</td>
+                          <td rowSpan={2} style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }} className="sheet-cell-data p-1 text-center align-middle font-normal">{bidder ? getBidderFieldValue(bidder, 'remarks') : ''}</td>
                         </tr>
                         <tr style={{ height: displayCount <= 3 ? '26px' : '22px' }}>
                           <td className="p-1 align-middle text-left font-normal text-[8px]" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                             {formData.descriptionRowB || 'Total amount for 366 days & 4 Units(Excluding Taxes)'}
                           </td>
-                          <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'totalCostExclVat')) : ''}</td>
-                          <td style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'vatComponent')) : ''}</td>
+                          <td style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'totalCostExclVat')) : ''}</td>
+                          <td style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8px]">{bidder ? formatAmount(getBidderFieldValue(bidder, 'vatComponent')) : ''}</td>
                           {Array.from({ length: 7 }).map((__, c) => (
-                            <td key={c} style={{ border: '1px solid #000' }} className="p-0.5 text-center font-normal text-[8px]"></td>
+                            <td key={c} style={{ border: '1px solid #000' }} className="sheet-cell-data p-0.5 text-center align-middle font-normal text-[8px]"></td>
                           ))}
                         </tr>
                       </React.Fragment>
@@ -5343,24 +5834,24 @@ function OpeningSheetEditorInner({
                     const globalRowIdx = (pageIdx * 4) + rIdx;
                     return (
                       <tr key={rIdx} style={{ height: displayCount <= 3 ? '72px' : '55px' }} className="group">
-                        <td className="text-center align-middle font-normal relative" style={{ border: '1px solid #000' }}>
+                        <td className="sheet-cell-data text-center align-middle font-normal relative" style={{ border: '1px solid #000' }}>
                           {renderRowHoverActions(globalRowIdx)}
                           {bidder ? (bidder?.offerNo || serialNum) : ''}
                         </td>
-                        <td className="p-1 align-middle text-left font-normal whitespace-pre-line" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal whitespace-pre-line" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                           {bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || ''}
                         </td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'duplicateReceived') : ''}</td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? formatAmount(getBidderFieldValue(bidder, 'capitalCost')) : ''}</td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? formatAmount(getBidderFieldValue(bidder, 'runningCost')) : ''}</td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'fuelEconomy') : ''}</td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? formatAmount(getBidderFieldValue(bidder, 'bidPrices2000km')) : ''}</td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'vehicleNo') : ''}</td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'yearOfRegistra') : ''}</td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'vehicleType') : ''}</td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
-                        <td className="p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpierdOn'), formData.sheetType) : ''}</td>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'duplicateReceived') : ''}</td>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? formatAmount(getBidderFieldValue(bidder, 'capitalCost')) : ''}</td>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? formatAmount(getBidderFieldValue(bidder, 'runningCost')) : ''}</td>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'fuelEconomy') : ''}</td>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? formatAmount(getBidderFieldValue(bidder, 'bidPrices2000km')) : ''}</td>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'vehicleNo') : ''}</td>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'yearOfRegistra') : ''}</td>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'vehicleType') : ''}</td>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{bidder ? getBidderFieldValue(bidder, 'bankPiv') : ''}</td>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? getBidderFieldValue(bidder, 'bondNo') : ''}</td>
+                        <td className="sheet-cell-data p-1 align-middle text-center font-normal" style={{ border: '1px solid #000' }}>{bidder ? formatBidBondExpiryForPrint(getBidderFieldValue(bidder, 'bidBondExpierdOn'), formData.sheetType) : ''}</td>
                       </tr>
                     );
                   })}
@@ -6368,70 +6859,179 @@ function OpeningSheetEditorInner({
               </div>
             )}
 
-            {/* IT Equipment Item & Quantity Fields */}
+            {/* IT Equipment Table Designer (Columns & Merge rows) */}
             {isItEquipment && (() => {
-              const firstIt = (formData.items && formData.items[0]) || { description: '', qty: '', unit: 'Nos' };
-              const updateFirstIt = (field: 'description' | 'qty' | 'unit', val: string) => {
-                setFormData(prev => {
-                  if (!prev) return prev;
-                  const nextItems = Array.isArray(prev.items) && prev.items.length > 0
-                    ? [...prev.items]
-                    : [{ description: '', qty: '', unit: 'Nos' }];
-                  nextItems[0] = { ...nextItems[0], [field]: val };
-                  return { ...prev, items: nextItems };
-                });
+              const itCols: ItColumnDef[] =
+                formData.itConfig?.columns && formData.itConfig.columns.length > 0
+                  ? formData.itConfig.columns
+                  : DEFAULT_IT_COLUMNS;
+              const normalizedPreview = normalizeItColumnWidths(itCols);
+              const widthLookup = new Map(normalizedPreview.map((c) => [c.id, c.widthPct]));
+              const updateItColumns = (nextCols: ItColumnDef[]) => {
+                setFormData((prev) => (prev ? { ...prev, itConfig: { columns: nextCols } } : prev));
               };
+
               return (
-                <div className="space-y-3 p-3.5 bg-slate-50 rounded-lg border border-slate-200">
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-                      Item &amp; Quantity
-                    </label>
-                    <p className="text-[10.5px] text-slate-500">
-                      Prefilled from tender items; enter Qty here for the opening sheet.
-                    </p>
+                <div className="p-3.5 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsItDesignerOpen((v) => !v)}
+                      className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider hover:text-[#8B0A2B]"
+                    >
+                      {isItDesignerOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      <span>Table Designer — Columns ({itCols.filter((c) => c.visible !== false).length}/{itCols.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!window.confirm('Reset columns and merge settings to official IT Equipment default?')) return;
+                        setFormData((prev) => {
+                          if (!prev) return prev;
+                          const defaultRow = getDefaultItNewItem(prev);
+                          const resetBidders = (prev.bidders || []).map((b: any) =>
+                            Array.isArray(b?.items) && b.items.length > 0
+                              ? b
+                              : syncFirstItItemToFlatFields({ ...b, items: [createEmptyItItem(defaultRow)] })
+                          );
+                          return {
+                            ...prev,
+                            itConfig: createDefaultItConfig(),
+                            bidders: resetBidders
+                          };
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      Reset to Excel Default
+                    </button>
                   </div>
-                  <div className="space-y-2">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Description of Items
-                      </label>
-                      <input
-                        type="text"
-                        value={firstIt.description || ''}
-                        onChange={(e) => updateFirstIt('description', e.target.value)}
-                        placeholder="e.g. Desktop Computer"
-                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs"
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Qty
-                        </label>
-                        <input
-                          type="text"
-                          value={firstIt.qty || ''}
-                          onChange={(e) => updateFirstIt('qty', e.target.value)}
-                          placeholder="e.g. 4"
-                          className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs"
-                        />
+
+                        {isItDesignerOpen && (
+                          <div className="space-y-2 bg-white p-2.5 rounded-lg border border-slate-200">
+                            <div className="flex items-center justify-between text-[11px] text-slate-500 pb-1 border-b border-slate-100">
+                              <span>Show/hide, rename, reorder, add custom columns, or toggle &ldquo;Merge rows&rdquo;.</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const customKey = `custom_${Date.now()}`;
+                                  updateItColumns([
+                                    ...itCols,
+                                    {
+                                      id: customKey,
+                                      key: customKey,
+                                      label: 'Custom Column',
+                                      widthPct: 6,
+                                      rowSpan: 1,
+                                      visible: true,
+                                      mergeRows: false,
+                                      isCustom: true,
+                                      type: 'text',
+                                      align: 'left'
+                                    }
+                                  ]);
+                                }}
+                                className="inline-flex items-center gap-1 text-xs text-[#8B0A2B] font-semibold hover:underline shrink-0 ml-2"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                Add Column
+                              </button>
+                            </div>
+
+                            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                              {itCols.map((col, cIdx) => {
+                                const pct = widthLookup.get(col.id);
+                                return (
+                                  <div key={col.id} className="flex items-center gap-1.5 p-1.5 rounded border border-slate-200 bg-slate-50/70 text-[11px]">
+                                    <input
+                                      type="checkbox"
+                                      checked={col.visible !== false}
+                                      disabled={col.locked}
+                                      onChange={(e) => {
+                                        const next = [...itCols];
+                                        next[cIdx] = { ...col, visible: e.target.checked };
+                                        updateItColumns(next);
+                                      }}
+                                      title={col.locked ? 'Core column cannot be hidden' : 'Show column'}
+                                      className="rounded border-slate-300 text-[#8B0A2B]"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={col.label}
+                                      onChange={(e) => {
+                                        const next = [...itCols];
+                                        next[cIdx] = { ...col, label: e.target.value };
+                                        updateItColumns(next);
+                                      }}
+                                      className="flex-1 min-w-0 px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[11px]"
+                                    />
+                                    <span className="w-11 text-right font-mono text-[10px] text-slate-500">
+                                      {col.visible !== false && pct !== undefined ? `${pct.toFixed(1)}%` : 'Hidden'}
+                                    </span>
+                                    <label
+                                      className="inline-flex items-center gap-1 text-[10px] text-slate-600 cursor-pointer shrink-0"
+                                      title="Merge bidder-level cell vertically across all item rows in a bidder block"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={Boolean(col.mergeRows)}
+                                        onChange={(e) => {
+                                          const next = [...itCols];
+                                          next[cIdx] = { ...col, mergeRows: e.target.checked };
+                                          updateItColumns(next);
+                                        }}
+                                        className="rounded border-slate-300 text-[#8B0A2B]"
+                                      />
+                                      <span>Merge rows</span>
+                                    </label>
+                                    <button
+                                      type="button"
+                                      disabled={cIdx === 0}
+                                      onClick={() => {
+                                        if (cIdx === 0) return;
+                                        const next = [...itCols];
+                                        const [m] = next.splice(cIdx, 1);
+                                        next.splice(cIdx - 1, 0, m);
+                                        updateItColumns(next);
+                                      }}
+                                      className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                      title="Move column left"
+                                    >
+                                      <ArrowUp className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={cIdx >= itCols.length - 1}
+                                      onClick={() => {
+                                        if (cIdx >= itCols.length - 1) return;
+                                        const next = [...itCols];
+                                        const [m] = next.splice(cIdx, 1);
+                                        next.splice(cIdx + 1, 0, m);
+                                        updateItColumns(next);
+                                      }}
+                                      className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                      title="Move column right"
+                                    >
+                                      <ArrowDown className="w-3 h-3" />
+                                    </button>
+                                    {col.isCustom && (
+                                      <button
+                                        type="button"
+                                        onClick={() => updateItColumns(itCols.filter((_, idx) => idx !== cIdx))}
+                                        className="p-0.5 text-slate-400 hover:text-red-500"
+                                        title="Remove custom column"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Unit
-                        </label>
-                        <input
-                          type="text"
-                          value={firstIt.unit || ''}
-                          onChange={(e) => updateFirstIt('unit', e.target.value)}
-                          placeholder="Nos"
-                          className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
               );
             })()}
 
@@ -6729,7 +7329,7 @@ function OpeningSheetEditorInner({
             <div className="space-y-3 pt-3 border-t border-slate-200">
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <label className="text-xs font-bold text-slate-800 uppercase tracking-wider">
                       BIDDER DETAILS ({(formData.bidders || []).length})
                     </label>
@@ -6738,24 +7338,42 @@ function OpeningSheetEditorInner({
                         ? `Max 24 (${getBiddersPerPage()} per page)`
                         : isCanteen
                           ? 'Max 3 per page'
-                          : isJanitorial
-                            ? 'Max 6 (2 on 1 page)'
-                            : isMaterials
-                              ? 'Max 8 (2 on 1 page)'
-                              : isSecurity
-                                ? 'Max 8 (Up to 4 on 1 page)'
-                                : isVehicle
-                                  ? 'Max 10 (Up to 5 on 1 page)'
-                                  : isPoles || isLotWise
-                                    ? 'Max 10 (Up to 4 on 1 page)'
-                                    : 'Max 12 (Up to 5 on 1 page)'}
+                          : isItEquipment
+                            ? (() => {
+                                const totalItRows = (formData.bidders || []).reduce(
+                                  (sum: number, b: any) => sum + Math.max(1, Array.isArray(b?.items) ? b.items.length : 1),
+                                  0
+                                );
+                                return `${totalItRows} item row${totalItRows === 1 ? '' : 's'} — Up to about ${itMaxRowsAtScale1} rows fit on 1 page`;
+                              })()
+                            : isJanitorial
+                              ? 'Max 6 (2 on 1 page)'
+                              : isMaterials
+                                ? 'Max 8 (2 on 1 page)'
+                                : isSecurity
+                                  ? 'Max 8 (Up to 4 on 1 page)'
+                                  : isVehicle
+                                    ? 'Max 10 (Up to 5 on 1 page)'
+                                    : isPoles || isLotWise
+                                      ? 'Max 10 (Up to 4 on 1 page)'
+                                      : 'Max 12 (Up to 5 on 1 page)'}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500">
                     {isCanteen
                       ? 'Each bidder fills one Applicant slot (Applicant 01, 02, 03) in the opening sheet.'
-                      : 'Enter details per bidder. Each entry fills one row in the opening sheet.'}
+                      : isItEquipment
+                        ? 'Enter details per bidder and item rows. Extra item rows appear directly inside each bidder block.'
+                        : 'Enter details per bidder. Each entry fills one row in the opening sheet.'}
                   </p>
+                  {isItEquipment && itFitScale < 0.8 && (
+                    <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        Many item rows are scaling the page down ({Math.round(itFitScale * 100)}%) to fit on 1 page.
+                      </span>
+                    </div>
+                  )}
                   {isCanteen && (
                     <label className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer select-none">
                       <input
@@ -6938,37 +7556,42 @@ function OpeningSheetEditorInner({
                                       );
                                     })()
                                   ) : isBidderNameField ? (
-                                    <BidderSelect
-                                      value={{
-                                        bidderId: bidder.bidderId || null,
-                                        name: bidder.name || '',
-                                        address: bidder.address || '',
-                                        nameAddressText: val,
-                                        isEditedSnapshot: Boolean(bidder.isEditedSnapshot)
-                                      }}
-                                      alreadySelectedIds={formData.bidders
-                                        .map((b: any) => b?.bidderId)
-                                        .filter(Boolean)}
-                                      onChange={(next: BidderSelectionValue) => {
-                                        setFormData((prev: any) => {
-                                          const nextBidders = [...prev.bidders];
-                                          const current = { ...(nextBidders[bIdx] || {}) };
-                                          current.bidderId = next.bidderId || null;
-                                          current.name = next.name || '';
-                                          current.address = next.address || '';
-                                          current.nameAddressText = next.nameAddressText;
-                                          current.isEditedSnapshot = Boolean(next.isEditedSnapshot);
-                                          if (field.key === 'col_0') {
-                                            current.values = { ...(current.values || {}), col_0: next.nameAddressText };
-                                          } else {
-                                            current[field.key] = next.nameAddressText;
-                                          }
-                                          nextBidders[bIdx] = current;
-                                          return { ...prev, bidders: nextBidders };
-                                        });
-
-                                      }}
-                                    />
+                                    <div
+                                      onFocusCapture={isItEquipment ? () => focusField(`bidder-${bIdx}-name`) : undefined}
+                                      onBlurCapture={isItEquipment ? blurField : undefined}
+                                    >
+                                      <BidderSelect
+                                        value={{
+                                          bidderId: bidder.bidderId || null,
+                                          name: bidder.name || '',
+                                          address: bidder.address || '',
+                                          nameAddressText: val,
+                                          isEditedSnapshot: Boolean(bidder.isEditedSnapshot)
+                                        }}
+                                        alreadySelectedIds={formData.bidders
+                                          .map((b: any) => b?.bidderId)
+                                          .filter(Boolean)}
+                                        onChange={(next: BidderSelectionValue) => {
+                                          setFormData((prev: any) => {
+                                            const nextBidders = [...prev.bidders];
+                                            const current = { ...(nextBidders[bIdx] || {}) };
+                                            current.bidderId = next.bidderId || null;
+                                            current.name = next.name || '';
+                                            current.address = next.address || '';
+                                            current.nameAddressText = next.nameAddressText;
+                                            current.isEditedSnapshot = Boolean(next.isEditedSnapshot);
+                                            if (field.key === 'col_0') {
+                                              current.values = { ...(current.values || {}), col_0: next.nameAddressText };
+                                            } else {
+                                              current[field.key] = next.nameAddressText;
+                                            }
+                                            nextBidders[bIdx] = current;
+                                            return { ...prev, bidders: nextBidders };
+                                          });
+                                          if (isItEquipment) triggerFlash(`bidder-${bIdx}-name`);
+                                        }}
+                                      />
+                                    </div>
                                   ) : field.type === 'textarea' ? (
                                     <textarea
                                       rows={2}
@@ -7783,6 +8406,342 @@ function OpeningSheetEditorInner({
                               </div>
                             );
                           })()}
+                          {isItEquipment && (() => {
+                            const defaultItItem = getDefaultItNewItem(formData);
+                            const bidderItems: ItBidderItem[] =
+                              Array.isArray(bidder.items) && bidder.items.length > 0
+                                ? bidder.items
+                                : [createEmptyItItem(defaultItItem)];
+
+                            return (
+                              <div className="pt-2 border-t border-slate-100 space-y-2.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider">
+                                      ITEMS ({bidderItems.length})
+                                    </span>
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">
+                                      Max {IT_MAX_ITEMS_PER_BIDDER}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    {bIdx > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyItItemsFromFirstBidder(bIdx)}
+                                        className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded transition-colors"
+                                        title="Copy item descriptions, quantities, and units from Bidder #1"
+                                      >
+                                        <Copy className="w-3 h-3" />
+                                        Copy items from bidder #1
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAddItItem(bIdx)}
+                                      disabled={bidderItems.length >= IT_MAX_ITEMS_PER_BIDDER}
+                                      className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] font-semibold text-[#8B0A2B] bg-[#8B0A2B]/5 hover:bg-[#8B0A2B]/10 border border-[#8B0A2B]/20 rounded disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                      Add item row
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                  {bidderItems.map((item, rIdx) => {
+                                    const fin = computeItItemFinancials(item);
+                                    const errDesc = itItemValidation.errorsByKey[`${bIdx}-${rIdx}-description`];
+                                    const errQty = itItemValidation.errorsByKey[`${bIdx}-${rIdx}-qty`];
+                                    const errUnitPrice = itItemValidation.errorsByKey[`${bIdx}-${rIdx}-unitPrice`];
+                                    const errTotalExcl = itItemValidation.errorsByKey[`${bIdx}-${rIdx}-totalExcl`];
+                                    const errTotalVat = itItemValidation.errorsByKey[`${bIdx}-${rIdx}-totalVat`];
+                                    const errTotalIncl = itItemValidation.errorsByKey[`${bIdx}-${rIdx}-totalIncl`];
+
+                                    return (
+                                      <div
+                                        key={item.id || `${bIdx}-${rIdx}`}
+                                        className="p-2.5 bg-slate-50/80 border border-slate-200 rounded-md space-y-2"
+                                      >
+                                        <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-200/80">
+                                          <div className="flex items-center gap-1.5 min-w-0">
+                                            <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                                              Item #{rIdx + 1}
+                                            </span>
+                                            {item.description?.trim() && (
+                                              <span className="text-[11px] font-medium text-slate-600 truncate">
+                                                {item.description.trim()}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="flex items-center gap-1 shrink-0">
+                                            <button
+                                              type="button"
+                                              onClick={() => handleDuplicateItItem(bIdx, rIdx)}
+                                              disabled={bidderItems.length >= IT_MAX_ITEMS_PER_BIDDER}
+                                              title="Duplicate item row"
+                                              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                                            >
+                                              <Copy className="w-3 h-3" />
+                                              Duplicate
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleRemoveItItem(bIdx, rIdx)}
+                                              disabled={bidderItems.length <= 1}
+                                              title={bidderItems.length <= 1 ? 'At least 1 item row is required' : 'Delete item row'}
+                                              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 hover:text-red-600 bg-white border border-slate-200 rounded disabled:opacity-35 disabled:cursor-not-allowed"
+                                            >
+                                              <Trash2 className="w-3 h-3" />
+                                              Delete
+                                            </button>
+                                          </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                          <div className="sm:col-span-6 space-y-0.5">
+                                            <label className="text-[10.5px] font-semibold text-slate-700 flex items-center justify-between">
+                                              <span>Description of Items</span>
+                                              {(item.description || '').length > 250 && (
+                                                <span className="text-[9.5px] font-normal text-slate-400">
+                                                  {(item.description || '').length}/300
+                                                </span>
+                                              )}
+                                            </label>
+                                            <input
+                                              type="text"
+                                              autoComplete="off"
+                                              maxLength={300}
+                                              value={item.description || ''}
+                                              onFocus={() => focusField(`bidder-${bIdx}-item-${rIdx}-description`)}
+                                              onBlur={() => {
+                                                blurField();
+                                                const trimmed = (item.description || '').trim();
+                                                if (trimmed !== (item.description || '')) {
+                                                  handleItItemChange(bIdx, rIdx, { description: trimmed });
+                                                }
+                                              }}
+                                              onChange={(e) => handleItItemChange(bIdx, rIdx, { description: e.target.value })}
+                                              placeholder="e.g. Desktop Computer"
+                                              className={`w-full px-2 py-1 bg-white border rounded text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] ${
+                                                errDesc ? 'border-red-400 focus:ring-red-500' : 'border-slate-200'
+                                              }`}
+                                            />
+                                            {errDesc && (
+                                              <p className="text-[10px] text-red-600 font-medium">{errDesc}</p>
+                                            )}
+                                          </div>
+
+                                          <div className="sm:col-span-3 space-y-0.5">
+                                            <label className="text-[10.5px] font-semibold text-slate-700 block">
+                                              Qty
+                                            </label>
+                                            <input
+                                              type="text"
+                                              value={item.qty || ''}
+                                              onFocus={() => focusField(`bidder-${bIdx}-item-${rIdx}-qty`)}
+                                              onBlur={blurField}
+                                              onChange={(e) => handleItItemChange(bIdx, rIdx, { qty: e.target.value })}
+                                              placeholder="e.g. 4"
+                                              className={`w-full px-2 py-1 bg-white border rounded text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] ${
+                                                errQty ? 'border-red-400 focus:ring-red-500' : 'border-slate-200'
+                                              }`}
+                                            />
+                                            {errQty && (
+                                              <p className="text-[10px] text-red-600 font-medium">{errQty}</p>
+                                            )}
+                                          </div>
+
+                                          <div className="sm:col-span-3 space-y-0.5">
+                                            <label className="text-[10.5px] font-semibold text-slate-700 block">
+                                              Unit
+                                            </label>
+                                            <input
+                                              type="text"
+                                              value={item.unit ?? 'Nos'}
+                                              onFocus={() => focusField(`bidder-${bIdx}-item-${rIdx}-qty`)}
+                                              onBlur={blurField}
+                                              onChange={(e) => handleItItemChange(bIdx, rIdx, { unit: e.target.value })}
+                                              placeholder="Nos"
+                                              className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                            />
+                                          </div>
+
+                                          <div className="sm:col-span-4 space-y-0.5">
+                                            <label className="text-[10.5px] font-semibold text-slate-700 block">
+                                              Make/Model
+                                            </label>
+                                            <input
+                                              type="text"
+                                              value={item.makeModel || ''}
+                                              onFocus={() => focusField(`bidder-${bIdx}-item-${rIdx}-makeModel`)}
+                                              onBlur={blurField}
+                                              onChange={(e) => handleItItemChange(bIdx, rIdx, { makeModel: e.target.value })}
+                                              placeholder="e.g. Dell OptiPlex"
+                                              className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                            />
+                                          </div>
+
+                                          <div className="sm:col-span-4 space-y-0.5">
+                                            <label className="text-[10.5px] font-semibold text-slate-700 flex items-center justify-between">
+                                              <span>Unit Price without VAT</span>
+                                              <span className="text-[9.5px] text-slate-400 font-normal">Rs.</span>
+                                            </label>
+                                            <AmountInput
+                                              formatDecimalsOnBlur
+                                              value={item.unitPrice || ''}
+                                              onFocus={() => focusField(`bidder-${bIdx}-item-${rIdx}-unitPrice`)}
+                                              onBlur={blurField}
+                                              onValueChange={(raw) => handleItItemChange(bIdx, rIdx, { unitPrice: raw })}
+                                              placeholder="0.00"
+                                              className={`w-full px-2 py-1 bg-white border rounded text-right text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] ${
+                                                errUnitPrice ? 'border-red-400 focus:ring-red-500' : 'border-slate-200'
+                                              }`}
+                                            />
+                                            {errUnitPrice && (
+                                              <p className="text-[10px] text-red-600 font-medium">{errUnitPrice}</p>
+                                            )}
+                                          </div>
+
+                                          <div className="sm:col-span-4 space-y-0.5">
+                                            <label className="text-[10.5px] font-semibold text-slate-700 flex items-center justify-between">
+                                              <span>Total Price without VAT</span>
+                                              <span className="text-[9.5px] text-slate-400 font-normal">Rs.</span>
+                                            </label>
+                                            <AmountInput
+                                              formatDecimalsOnBlur
+                                              value={item.totalExcl || ''}
+                                              onFocus={() => focusField(`bidder-${bIdx}-item-${rIdx}-totalExcl`)}
+                                              onBlur={blurField}
+                                              onValueChange={(raw) => handleItItemChange(bIdx, rIdx, { totalExcl: raw })}
+                                              placeholder="0.00"
+                                              className={`w-full px-2 py-1 bg-white border rounded text-right text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] ${
+                                                errTotalExcl ? 'border-red-400 focus:ring-red-500' : 'border-slate-200'
+                                              }`}
+                                            />
+                                            {errTotalExcl && (
+                                              <p className="text-[10px] text-red-600 font-medium">{errTotalExcl}</p>
+                                            )}
+                                          </div>
+
+                                          <div className="sm:col-span-6 space-y-0.5">
+                                            <label className="text-[10.5px] font-semibold text-slate-700 flex items-center justify-between">
+                                              <span>Total VAT</span>
+                                              <span className="text-[9.5px] text-slate-400 font-normal">Rs.</span>
+                                            </label>
+                                            <AmountInput
+                                              formatDecimalsOnBlur
+                                              value={item.totalVat || ''}
+                                              onFocus={() => focusField(`bidder-${bIdx}-item-${rIdx}-totalVat`)}
+                                              onBlur={blurField}
+                                              onValueChange={(raw) => handleItItemChange(bIdx, rIdx, { totalVat: raw })}
+                                              placeholder="0.00"
+                                              className={`w-full px-2 py-1 bg-white border rounded text-right text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] ${
+                                                errTotalVat ? 'border-red-400 focus:ring-red-500' : 'border-slate-200'
+                                              }`}
+                                            />
+                                            {errTotalVat && (
+                                              <p className="text-[10px] text-red-600 font-medium">{errTotalVat}</p>
+                                            )}
+                                          </div>
+
+                                          <div className="sm:col-span-6 space-y-0.5">
+                                            <label className="text-[10.5px] font-semibold text-slate-700 flex items-center justify-between">
+                                              <span>Total Price with VAT</span>
+                                              <span className="text-[9.5px] text-slate-400 font-normal">Rs.</span>
+                                            </label>
+                                            <AmountInput
+                                              formatDecimalsOnBlur
+                                              value={item.totalIncl || ''}
+                                              onFocus={() => focusField(`bidder-${bIdx}-item-${rIdx}-totalIncl`)}
+                                              onBlur={blurField}
+                                              onValueChange={(raw) => handleItItemChange(bIdx, rIdx, { totalIncl: raw })}
+                                              placeholder="0.00"
+                                              className={`w-full px-2 py-1 bg-white border rounded text-right text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B] ${
+                                                errTotalIncl ? 'border-red-400 focus:ring-red-500' : 'border-slate-200'
+                                              }`}
+                                            />
+                                            {errTotalIncl && (
+                                              <p className="text-[10px] text-red-600 font-medium">{errTotalIncl}</p>
+                                            )}
+                                          </div>
+
+                                          <div className="sm:col-span-12 space-y-0.5">
+                                            <label className="text-[10.5px] font-semibold text-slate-700 block">
+                                              Remarks
+                                            </label>
+                                            <input
+                                              type="text"
+                                              value={item.remarks || ''}
+                                              onFocus={() => focusField(`bidder-${bIdx}-item-${rIdx}-remarks`)}
+                                              onBlur={blurField}
+                                              onChange={(e) => handleItItemChange(bIdx, rIdx, { remarks: e.target.value })}
+                                              placeholder="Enter remarks..."
+                                              className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                            />
+                                          </div>
+
+                                          {(formData.itConfig?.columns || [])
+                                            .filter((c) => c.visible !== false && c.isCustom && !c.mergeRows)
+                                            .map((customCol) => (
+                                              <div key={customCol.id} className="sm:col-span-6 space-y-0.5">
+                                                <label className="text-[10.5px] font-semibold text-slate-700 block">
+                                                  {customCol.label}
+                                                </label>
+                                                <input
+                                                  type="text"
+                                                  value={String(item.customValues?.[customCol.key] || '')}
+                                                  onFocus={() => focusField(`bidder-${bIdx}-item-${rIdx}-${customCol.key}`)}
+                                                  onBlur={blurField}
+                                                  onChange={(e) => {
+                                                    const nextCustom = {
+                                                      ...(item.customValues || {}),
+                                                      [customCol.key]: e.target.value
+                                                    };
+                                                    handleItItemChange(bIdx, rIdx, { customValues: nextCustom });
+                                                  }}
+                                                  placeholder={`Enter ${customCol.label.toLowerCase()}...`}
+                                                  className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                                />
+                                              </div>
+                                            ))}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+
+                                {(formData.itConfig?.columns || [])
+                                  .filter((c) => c.visible !== false && c.isCustom && c.mergeRows)
+                                  .map((customCol) => (
+                                    <div key={customCol.id} className="space-y-1 pt-1">
+                                      <label className="text-[11px] font-semibold text-slate-700 block">
+                                        {customCol.label}
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={String(bidder.customValues?.[customCol.key] || '')}
+                                        onFocus={() => focusField(`bidder-${bIdx}-${customCol.key}`)}
+                                        onBlur={blurField}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setFormData((prev) => {
+                                            if (!prev) return prev;
+                                            const nextBidders = [...(prev.bidders || [])];
+                                            const target = { ...(nextBidders[bIdx] || {}) } as any;
+                                            target.customValues = { ...(target.customValues || {}), [customCol.key]: val };
+                                            nextBidders[bIdx] = target;
+                                            return { ...prev, bidders: nextBidders };
+                                          });
+                                        }}
+                                        placeholder={`Enter ${customCol.label.toLowerCase()}...`}
+                                        className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B0A2B]"
+                                      />
+                                    </div>
+                                  ))}
+                              </div>
+                            );
+                          })()}
                           {isCivil && civilRawBillItems.length > 0 && (
                             <details className="pt-2 border-t border-slate-100" open>
                               <summary className="text-[11px] font-semibold text-slate-600 cursor-pointer select-none hover:text-[#8B0A2B]">
@@ -8198,6 +9157,10 @@ function OpeningSheetEditorInner({
                 white-space: normal !important;
                 overflow-wrap: break-word !important;
               }
+              #opening-sheet-print-container td.sheet-cell-data {
+                text-align: center !important;
+                vertical-align: middle !important;
+              }
               #opening-sheet-print-container table th.officials-name-col,
               #opening-sheet-print-container table td.officials-name-col {
                 text-align: left !important;
@@ -8218,39 +9181,8 @@ function OpeningSheetEditorInner({
   line-height: 1.15 !important;
   padding: 3px 3px !important;
 }
-#opening-sheet-print-container .circuit-breakers-table td.cb-align-left {
-  text-align: left !important;
-}
-#opening-sheet-print-container .circuit-breakers-table td.cb-align-right {
-  text-align: right !important;
-}
-
-              #opening-sheet-print-container .bolts-nuts-table td.bolts-align-left {
-                text-align: left !important;
-              }
-              #opening-sheet-print-container .bolts-nuts-table td.bolts-align-right {
-                text-align: right !important;
-              }
-              #opening-sheet-print-container .bolts-nuts-table td.bolts-align-top {
-                vertical-align: top !important;
-              }
-              #opening-sheet-print-container .it-equipment-table td.it-align-left {
-                text-align: left !important;
-              }
-              #opening-sheet-print-container .it-equipment-table td.it-align-right {
-                text-align: right !important;
-              }
-              #opening-sheet-print-container .it-equipment-table td.it-align-top {
-                vertical-align: top !important;
-              }
               #opening-sheet-print-container .canteen-items-table td.canteen-align-left {
                 text-align: left !important;
-              }
-              #opening-sheet-print-container .canteen-items-table td.canteen-align-right {
-                text-align: right !important;
-              }
-              #opening-sheet-print-container .canteen-items-table td.canteen-align-center {
-                text-align: center !important;
               }
               #opening-sheet-print-container .canteen-sheet-page table th,
               #opening-sheet-print-container .canteen-sheet-page table td {
@@ -8437,7 +9369,15 @@ function OpeningSheetEditorInner({
                           sheetType={formData.sheetType}
                           rowCount={
                             isItEquipment
-                              ? 5
+                              ? (() => {
+                                  const bs = (formData.bidders || []).slice(pageIdx * 12, (pageIdx + 1) * 12);
+                                  const rawTotal = bs.reduce(
+                                    (s: number, b: any) => s + Math.max(1, Array.isArray(b?.items) ? b.items.length : 1),
+                                    0
+                                  );
+                                  const allSingle = bs.every((b: any) => !Array.isArray(b?.items) || b.items.length <= 1);
+                                  return allSingle && bs.length < 5 ? 5 : Math.max(1, rawTotal);
+                                })()
                               : isSecurity
                               ? SHEET_LAYOUT.BIDDER_ROW_COUNT
                                     : isBoltsNuts
@@ -8455,7 +9395,7 @@ function OpeningSheetEditorInner({
                                             )
                           }
                           printableWidthPx={activePageWidthPx - 44}
-                          printableHeightPx={733}
+                          printableHeightPx={isItEquipment ? activePageHeightPx - 44 : 733}
                           zoomScale={currentScale}
                           recomputeKey={[
                             formData.sheetType,
@@ -8466,7 +9406,13 @@ function OpeningSheetEditorInner({
                             formData.openingTime,
                             formData.showPlCode ? 'pl1' : 'pl0',
                             (formData.boltsConfig?.columns || []).filter((c) => c.visible !== false).length,
-                            (formData.bidders || []).map((b: any) => `${b?.nameAndAddress || b?.bidderNameAddress || b?.name || ''}|${b?.remarks || ''}`).join(';'),
+                            (formData.itConfig?.columns || []).map((c) => `${c.id}:${c.visible !== false ? 1 : 0}:${c.mergeRows ? 1 : 0}:${c.label}`).join(','),
+                            (formData.bidders || []).map((b: any) => {
+                              const itStr = Array.isArray(b?.items)
+                                ? b.items.map((it: any) => `${it?.description || ''}|${it?.qty || ''}|${it?.makeModel || ''}|${it?.unitPrice || ''}|${it?.remarks || ''}`).join(',')
+                                : '';
+                              return `${b?.nameAndAddress || b?.bidderNameAddress || b?.name || ''}|${b?.remarks || ''}|${itStr}`;
+                            }).join(';'),
                             (formData.items || []).map((it: any) => it?.description || '').join(';'),
                             (formData.civilBillItems || []).map((it: any) => `${it?.billNo || ''}|${it?.description || ''}`).join(';'),
                             (formData.committee || []).map((c: any) => `${c?.name || ''}|${c?.designation || ''}`).join(';'),
@@ -8475,6 +9421,13 @@ function OpeningSheetEditorInner({
                             securityConfig.officials.length,
                             pageIdx
                           ].join('||')}
+                          onFitMetricsChange={({ fitScale, maxRowsAtScale1, rowHeightMm }) => {
+                            if (isItEquipment) {
+                              setItFitScale(fitScale);
+                              setItMaxRowsAtScale1(maxRowsAtScale1);
+                              setItRowHeightMm(rowHeightMm);
+                            }
+                          }}
                           onOverflowChange={(overflowing) => {
                             setPageOverflowMap((prev) =>
                               prev[pageIdx] === overflowing ? prev : { ...prev, [pageIdx]: overflowing }

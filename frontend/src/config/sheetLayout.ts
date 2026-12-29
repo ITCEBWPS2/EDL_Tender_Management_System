@@ -43,7 +43,7 @@ export interface TemplateRowBounds {
 }
 
 export const TEMPLATE_ROW_BOUNDS: Record<string, TemplateRowBounds> = {
-  it_related_items: { minMm: 14, maxMm: 30, defaultRowsPerPage: 5 },
+  it_related_items: { minMm: 9, maxMm: 30, defaultRowsPerPage: 5 },
   security_services: { minMm: 16, maxMm: 45, defaultRowsPerPage: 3, isBlockTemplate: true },
   circuit_breakers: { minMm: 14, maxMm: 34, defaultRowsPerPage: 4 },
   material_1: { minMm: 14, maxMm: 34, defaultRowsPerPage: 3 },
