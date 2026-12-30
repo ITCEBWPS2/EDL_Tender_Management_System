@@ -3368,30 +3368,18 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
 
   curY += 6;
 
-  // 3. Table Layout
-  // 11 logical columns (0-10); NO OF PAGES removed (check the extra 0.08 col below to confirm labels):
-  // 0: OFFER NO (5.0%)
-  // 1: NAME & ADDRESS OF THE BIDDER (23.0%)
-  // 2: DUPLICATE RECEIVED (6.5%)
-  // Group BID PRICES:
-  // 3: Lot No. (3.5%)
-  // 4: Price (Excluding VAT) (10.0%)
-  // 5: Price (Including VAT) (10.0%)
-  // Group VALUE OF THE BID SECURITY {bidSecurityAmount}:
-  // 6: BANK / PIV (6.5%)
-  // 7: BOND NO: (8.5%)
-  // 8: (verify label for this 8.0% col in the header code below)
-  // 9: BID BOND EXPIERED ON (8.0%) [exact spelling]
-  // 10: REMAKS (11.0%) [exact spelling]
-  const pctWidths = [0.05, 0.23, 0.065, 0.035, 0.10, 0.10, 0.065, 0.085, 0.08, 0.08, 0.11];
-  const colWidths = pctWidths.map(p => Math.floor(contentWidth * p));
-  let allocated = colWidths.reduce((a, b) => a + b, 0);
-  colWidths[1] += (contentWidth - allocated); // assign rounding diff to bidder name
+  // 3. Table Layout (10 columns)
+  const { getBidderLots } = require('./lotWiseCalc');
+  const { getLotSpan, getLotCount } = require('./lotMerge');
 
+  const pctWidths = [0.05, 0.26, 0.065, 0.035, 0.10, 0.10, 0.085, 0.11, 0.085, 0.11];
+  const colWidths = pctWidths.map((p) => Math.floor(contentWidth * p));
+  colWidths[1] += contentWidth - colWidths.reduce((a, b) => a + b, 0);
+  const colXs = colWidths.map((_, i) => labelX + colWidths.slice(0, i).reduce((a, b) => a + b, 0));
+
+  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
   const perPage = 4;
-  const bidderCount = Array.isArray(data.bidders) ? data.bidders.length : 0;
-  const totalBlocks = Math.ceil(Math.max(bidderCount, 1) / perPage) * perPage; // 4, 8, 12
-  const lotsPerBlock = Math.max(1, Math.min(20, parseInt(data.lotCount, 10) || 6));
+  const totalBlocks = Math.ceil(Math.max(bidders.length, 1) / perPage) * perPage;
 
   const headerH1 = 15;
   const headerH2 = 22;
@@ -3399,175 +3387,98 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
 
   const maxY = pageHeight - marginTopBottom;
   const committeeCount = Math.min(5, data.committee?.length || 3);
-  const footerH = 44 + committeeCount * 15.5; // officials + WPSII
+  const footerH = 44 + committeeCount * 15.5;
 
+  // Row height is based on the page with the most lot rows
+  let maxPageLots = 0;
+  for (let p = 0; p < totalBlocks; p += perPage) {
+    let lotsOnPage = 0;
+    for (let i = p; i < p + perPage; i++) lotsOnPage += getLotCount(bidders[i]);
+    maxPageLots = Math.max(maxPageLots, lotsOnPage);
+  }
   const availH = maxY - curY - totalHeaderH - footerH - 8;
-  const lotRowH = Math.max(10, Math.min(18, availH / (perPage * lotsPerBlock)));
-  const blockHeight = lotRowH * lotsPerBlock;
+  const lotRowH = Math.max(10, Math.min(18, availH / maxPageLots));
+
+  // Bordered box with centred text; shrinks the font if the text is too tall
+  const drawCell = (text, x, y, w, h, { font = fontRegular, size = 7 } = {}) => {
+    doc.lineWidth(0.5).rect(x, y, w, h).stroke('#000000');
+    const str = String(text ?? '').trim();
+    if (!str) return;
+    const opts = { width: w - 4, align: 'center' };
+    let fz = size;
+    doc.font(font).fontSize(fz).fillColor('#000000');
+    let textH = doc.heightOfString(str, opts);
+    while (textH > h - 1 && fz > 4.5) {
+      fz -= 0.25;
+      doc.fontSize(fz);
+      textH = doc.heightOfString(str, opts);
+    }
+    doc.text(str, x + 2, y + Math.max(0.5, (h - textH) / 2), opts);
+  };
 
   function drawLotWiseHeader(y) {
-    doc.lineWidth(0.5).strokeColor('#000000');
-    let x = labelX;
+    const bold = { font: fontBold, size: 7 };
+    const span = (from, to) => colWidths.slice(from, to + 1).reduce((a, b) => a + b, 0);
 
-    // Col 0: OFFER NO (spans 2 rows)
-    doc.rect(x, y, colWidths[0], totalHeaderH).stroke();
-    doc.fontSize(7.5).font(fontBold);
-    doc.text('OFFER NO', x + 2, y + 13, { width: colWidths[0] - 4, align: 'center' });
-    x += colWidths[0];
+    drawCell('OFFER\nNO', colXs[0], y, colWidths[0], totalHeaderH, bold);
+    drawCell('NAME & ADDRESS OF THE BIDDER', colXs[1], y, colWidths[1], totalHeaderH, bold);
+    drawCell('DUPLICATE\nRECEIVED', colXs[2], y, colWidths[2], totalHeaderH, bold);
+    drawCell('BID PRICES', colXs[3], y, span(3, 5), headerH1, bold);
 
-    // Col 1: NAME & ADDRESS OF THE BIDDER (spans 2 rows)
-    doc.rect(x, y, colWidths[1], totalHeaderH).stroke();
-    doc.text('NAME & ADDRESS OF THE BIDDER', x + 2, y + 13, { width: colWidths[1] - 4, align: 'center' });
-    x += colWidths[1];
+    const amount = String(data.bidSecurityAmount || '').trim();
+    drawCell(`VALUE OF THE BID SECURITY ${amount}`, colXs[6], y, span(6, 8), headerH1, bold);
 
-    // Col 2: DUPLICATE RECEIVED (spans 2 rows)
-    doc.rect(x, y, colWidths[2], totalHeaderH).stroke();
-    doc.text('DUPLICATE\nRECEIVED', x + 2, y + 9, { width: colWidths[2] - 4, align: 'center' });
-    x += colWidths[2];
+    const subLabels = [
+      'Lot\nNo.', 'Price\n(Excluding VAT)', 'Price\n(Including VAT)',
+      'BANK / PIV', 'BOND NO:', 'BID BOND\nEXPIRED ON'
+    ];
+    subLabels.forEach((label, i) => {
+      drawCell(label, colXs[i + 3], y + headerH1, colWidths[i + 3], headerH2, bold);
+    });
 
-    // Group 1: BID PRICES (spans cols 3, 4, 5)
-    const bidPricesGroupW = colWidths[3] + colWidths[4] + colWidths[5];
-    doc.rect(x, y, bidPricesGroupW, headerH1).stroke();
-    doc.text('BID PRICES', x + 2, y + 4, { width: bidPricesGroupW - 4, align: 'center' });
-
-    // Sub-col 3: Lot No.
-    doc.rect(x, y + headerH1, colWidths[3], headerH2).stroke();
-    doc.fontSize(7).text('Lot\nNo.', x + 1, y + headerH1 + 3, { width: colWidths[3] - 2, align: 'center' });
-    x += colWidths[3];
-
-    // Sub-col 4: Price (Excluding VAT)
-    doc.rect(x, y + headerH1, colWidths[4], headerH2).stroke();
-    doc.text('Price\n(Excluding VAT)', x + 2, y + headerH1 + 3, { width: colWidths[4] - 4, align: 'center' });
-    x += colWidths[4];
-
-    // Sub-col 5: Price (Including VAT)
-    doc.rect(x, y + headerH1, colWidths[5], headerH2).stroke();
-    doc.text('Price\n(Including VAT)', x + 2, y + headerH1 + 3, { width: colWidths[5] - 4, align: 'center' });
-    x += colWidths[5];
-
-    // Group 2: VALUE OF THE BID SECURITY {bidSecurityAmount} (spans cols 6, 7, 8, 9)
-    const secGroupW = colWidths[6] + colWidths[7] + colWidths[8] + colWidths[9];
-    const secLabel = data.bidSecurityAmount && data.bidSecurityAmount.trim()
-      ? `VALUE OF THE BID SECURITY ${data.bidSecurityAmount.trim()}`
-      : 'VALUE OF THE BID SECURITY';
-    doc.rect(x, y, secGroupW, headerH1).stroke();
-    doc.fontSize(7.5).text(secLabel, x + 2, y + 4, { width: secGroupW - 4, align: 'center' });
-
-    // Sub-col 6: BANK / PIV
-    doc.rect(x, y + headerH1, colWidths[6], headerH2).stroke();
-    doc.fontSize(7).text('BANK / PIV', x + 2, y + headerH1 + 7, { width: colWidths[6] - 4, align: 'center' });
-    x += colWidths[6];
-
-    // Sub-col 7: Branch
-    doc.rect(x, y + headerH1, colWidths[7], headerH2).stroke();
-    doc.text('Branch', x + 2, y + headerH1 + 7, { width: colWidths[7] - 4, align: 'center' });
-    x += colWidths[7];
-
-    // Sub-col 8: BOND NO:
-    doc.rect(x, y + headerH1, colWidths[8], headerH2).stroke();
-    doc.text('BOND NO:', x + 2, y + headerH1 + 7, { width: colWidths[8] - 4, align: 'center' });
-    x += colWidths[8];
-
-    // Sub-col 9: BID BOND EXPIRED ON
-    doc.rect(x, y + headerH1, colWidths[9], headerH2).stroke();
-    doc.text('BID BOND\nEXPIRED ON', x + 2, y + headerH1 + 3, { width: colWidths[9] - 4, align: 'center' });
-    x += colWidths[9];
-
-
-
-    // Col 11: REMAKS (spans 2 rows, exact spelling)
-    doc.rect(x, y, colWidths[10], totalHeaderH).stroke();
-    doc.text('REMAKS', x + 2, y + 13, { width: colWidths[10] - 4, align: 'center' });
+    drawCell('REMAKS', colXs[9], y, colWidths[9], totalHeaderH, bold);
   }
 
-  function drawLotWiseBidderBlock(blockY, blockIdx, bidderData) {
-    doc.lineWidth(0.5).strokeColor('#000000');
-    let x = labelX;
+  function drawLotWiseBidderBlock(blockY, blockIdx, bidder) {
+    const lots = getBidderLots(bidder || {}, getLotCount(bidder));
+    const merges = bidder?.lotMerges || [];
+    const blockH = lotRowH * lots.length;
 
-    const offerNoStr = bidderData ? String(bidderData.offerNo || blockIdx + 1) : '';
-    const bidderNameStr = bidderData?.nameAndAddress || bidderData?.bidderNameAddress || bidderData?.name || '';
-    const dupStr = bidderData?.duplicateReceived !== undefined && bidderData?.duplicateReceived !== null
-      ? (bidderData.duplicateReceived === true || bidderData.duplicateReceived === 'Yes' || bidderData.duplicateReceived === 'Y' ? 'Yes' : (bidderData.duplicateReceived === false || bidderData.duplicateReceived === 'No' || bidderData.duplicateReceived === 'N' ? 'No' : String(bidderData.duplicateReceived)))
-      : '';
-    const remarksStr = bidderData?.remarks || bidderData?.remaks || '';
+    const dup = bidder?.duplicateReceived ?? bidder?.duplicate ?? '';
+    const dupText = dup === true || dup === 'Y' ? 'Yes' : (dup === false || dup === 'N' ? 'No' : String(dup));
 
-    // Col 0: OFFER NO (vertically merged across lots)
-    doc.rect(x, blockY, colWidths[0], blockHeight).stroke();
-    doc.fontSize(8.5).font(fontBold);
-    doc.text(offerNoStr, x + 2, blockY + (blockHeight / 2) - 5, { width: colWidths[0] - 4, align: 'center' });
-    x += colWidths[0];
+    const full = (col, text, opts) => drawCell(text, colXs[col], blockY, colWidths[col], blockH, opts);
+    full(0, bidder ? String(bidder.offerNo || blockIdx + 1) : '', { font: fontBold, size: 8.5 });
+    full(1, bidder?.nameAndAddress || bidder?.bidderNameAddress || bidder?.name || '', { size: 8 });
+    full(2, dupText, { size: 8 });
+    full(9, bidder?.remarks || bidder?.remaks || '', { size: 8 });
 
-    // Col 1: NAME & ADDRESS (vertically merged)
-    doc.rect(x, blockY, colWidths[1], blockHeight).stroke();
-    if (bidderNameStr) {
-      doc.fontSize(8).font(fontRegular);
-      doc.text(bidderNameStr, x + 3, blockY + 3, { width: colWidths[1] - 6, align: 'left' });
-    }
-    x += colWidths[1];
+    lots.forEach((lot, l) => {
+      const rowY = blockY + l * lotRowH;
+      const one = (col, text, opts) => drawCell(text, colXs[col], rowY, colWidths[col], lotRowH, opts);
+      one(3, String(lot.lotNo || l + 1), { font: fontBold, size: 7.5 });
+      one(4, lot.priceExclVat || '');
+      one(5, lot.priceInclVat || '');
 
-    // Col 2: DUPLICATE RECEIVED (vertically merged)
-    doc.rect(x, blockY, colWidths[2], blockHeight).stroke();
-    if (dupStr) {
-      doc.fontSize(8).font(fontRegular);
-      doc.text(dupStr, x + 2, blockY + (blockHeight / 2) - 5, { width: colWidths[2] - 4, align: 'center' });
-    }
-    x += colWidths[2];
-
-    const middleColsXStart = x;
-    const middleColsTotalW = colWidths[3] + colWidths[4] + colWidths[5] + colWidths[6] + colWidths[7] + colWidths[8] + colWidths[9];
-
-    // Draw lot rows for middle columns (cols 3..9)
-    const bLots = require('./lotWiseCalc').getBidderLots(bidderData, lotsPerBlock);
-    for (let l = 0; l < lotsPerBlock; l++) {
-      const lot = bLots[l] || { lotNo: l + 1 };
-      const rowY = blockY + (l * lotRowH);
-      let subX = middleColsXStart;
-
-      // Col 3: Lot No. (1..N)
-      doc.rect(subX, rowY, colWidths[3], lotRowH).stroke();
-      doc.fontSize(7.5).font(fontBold);
-      doc.text(String(lot.lotNo || l + 1), subX + 1, rowY + (lotRowH / 2) - 4, { width: colWidths[3] - 2, align: 'center' });
-      subX += colWidths[3];
-
-      // Cols 4-9: Per-lot values
-      const lotVals = [
-        lot.priceExclVat || '',
-        lot.priceInclVat || '',
-        formatBondTypeDisplay(lot.bondType, lot.bank),
-        lot.bondType === 'piv' ? '' : (lot.branch || ''),
-        lot.bondNo || '',
-        lot.bidBondExpiredOn || ''
-      ];
-      for (let c = 4; c <= 9; c++) {
-        doc.rect(subX, rowY, colWidths[c], lotRowH).stroke();
-        const v = lotVals[c - 4];
-        if (v) {
-          doc.fontSize(7).font(fontRegular);
-          doc.text(String(v), subX + 1, rowY + (lotRowH / 2) - 4, { width: colWidths[c] - 2, align: 'center' });
-        }
-        subX += colWidths[c];
-      }
-    }
-
-    x = middleColsXStart + middleColsTotalW;
-
-    // Col 11: REMAKS (vertically merged across lots)
-    doc.rect(x, blockY, colWidths[10], blockHeight).stroke();
-    if (remarksStr) {
-      doc.fontSize(8).font(fontRegular);
-      doc.text(remarksStr, x + 3, blockY + 3, { width: colWidths[10] - 6, align: 'left' });
-    }
+      const mergeable = (field, col, text) => {
+        const rows = getLotSpan(merges, field, l, lots.length);
+        if (rows > 0) drawCell(text, colXs[col], rowY, colWidths[col], rows * lotRowH);
+      };
+      mergeable('bank', 6, formatBondTypeDisplay(lot.bondType, lot.bank));
+      mergeable('bondNo', 7, lot.bondNo);
+      mergeable('expiry', 8, lot.bidBondExpiredOn);
+    });
   }
 
   drawLotWiseHeader(curY);
   curY += totalHeaderH;
 
-  const bidders = Array.isArray(data.bidders) ? data.bidders : [];
   for (let b = 0; b < totalBlocks; b++) {
+    const bidder = bidders[b] || null;
+    const blockHeight = lotRowH * getLotCount(bidder);
     const reserve = b === totalBlocks - 1 ? footerH + 8 : 0;
-    const newPage = b > 0 && (b % perPage === 0 || curY + blockHeight > maxY - reserve);
 
-    if (newPage) {
+    if (b > 0 && (b % perPage === 0 || curY + blockHeight > maxY - reserve)) {
       doc.addPage();
       curY = marginTopBottom + 6;
       doc.fontSize(9).font(fontBold).fillColor('#000000');
@@ -3577,7 +3488,7 @@ function renderLotWiseBidsPdf(doc, data, metrics) {
       curY += totalHeaderH;
     }
 
-    drawLotWiseBidderBlock(curY, b, bidders[b] || null);
+    drawLotWiseBidderBlock(curY, b, bidder);
     curY += blockHeight;
   }
 
