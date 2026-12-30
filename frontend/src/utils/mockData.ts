@@ -11,7 +11,7 @@ export const mockRecords: Record[] = [{
   bidClosingDate: '2023-10-15',
   fileSentToTecDate: '2023-10-16',
   bidBondNumber: 'BB-2023-001',
-  bidBondBank: 'Bank of Ceylon',
+  bidBondBank: 'BOC',
   bidValidityPeriod: '2024-01-15',
   remark: 'Under Evaluation',
   status: 'Under Evaluation',

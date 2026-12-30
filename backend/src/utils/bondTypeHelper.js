@@ -7,30 +7,28 @@
 const BOND_TYPE_LABELS = {
   bank: 'Bank',
   piv: 'PIV',
-  cheque: 'Cheque'
+  cheque: 'Cheque',
 };
 
 const VALID_BOND_TYPES = ['bank', 'piv', 'cheque'];
 
 const KNOWN_BANKS = [
-  'Bank of Ceylon',
+  'BOC',
   "People's Bank",
-  'National Savings Bank',
-  'Commercial Bank of Ceylon',
-  'Hatton National Bank',
+  'NSB',
+  'Commercial Bank ',
+  'HNB',
   'Sampath Bank',
   'Seylan Bank',
   'Nations Trust Bank',
   'DFCC Bank',
-  'National Development Bank',
   'NDB Bank',
   'Pan Asia Bank',
   'Union Bank',
   'Cargills Bank',
   'Amana Bank',
   'HSBC',
-  'Standard Chartered Bank',
-  'Regional Development Bank',
+  'RDB',
   'EDL'
 ];
 
@@ -43,7 +41,7 @@ function matchPredefinedBank(candidate) {
 
 /**
  * Strips any legacy ", <branch>" suffix when a known bank precedes the comma
- * (e.g. "Bank of Ceylon, Horana" -> "Bank of Ceylon").
+ * (e.g. "BOC, Horana" -> "BOC").
  */
 function stripLegacyBranchFromBank(rawBank) {
   const trimmed = String(rawBank || '').trim();

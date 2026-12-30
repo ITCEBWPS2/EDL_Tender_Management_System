@@ -1130,7 +1130,7 @@ export function BondExtendLetterPage({ bondType }: BondExtendLetterPageProps) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <Input
                     label="Bank Name"
-                    placeholder="e.g. Bank of Ceylon"
+                    placeholder="e.g. BOC"
                     value={activeLetter.bankName}
                     onChange={(e) => handleUpdateActiveLetter('bankName', e.target.value)}
                   />
@@ -1148,7 +1148,7 @@ export function BondExtendLetterPage({ bondType }: BondExtendLetterPageProps) {
                   </label>
                   <textarea
                     rows={2}
-                    placeholder="No. 04, Bank of Ceylon Mawatha,&#10;Colombo 01."
+                    placeholder="No. 04, BOC Mawatha,&#10;Colombo 01."
                     value={activeLetter.bankAddress}
                     onChange={(e) => handleUpdateActiveLetter('bankAddress', e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#8B0A2B] focus:border-[#8B0A2B]"

@@ -1,9 +1,9 @@
 export const SRI_LANKAN_BANKS: string[] = [
-  'Bank of Ceylon',
+  'BOC',
   "People's Bank",
-  'National Savings Bank',
-  'Commercial Bank of Ceylon',
-  'Hatton National Bank',
+  'NSB',
+  'Commercial Bank',
+  'HNB',
   'Sampath Bank',
   'Seylan Bank',
   'Nations Trust Bank',
@@ -14,8 +14,7 @@ export const SRI_LANKAN_BANKS: string[] = [
   'Cargills Bank',
   'Amana Bank',
   'HSBC',
-  'Standard Chartered Bank',
-  'Regional Development Bank',
+  'RDB',
   'Other'
 ];
 

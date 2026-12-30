@@ -245,7 +245,7 @@ async function runLiveTests() {
         body: JSON.stringify({
           status: 'Close',
           performanceBondNumber: 'PB-2026-001',
-          performanceBondBank: 'Bank of Ceylon'
+          performanceBondBank: 'BOC'
         })
       }
     );
