@@ -215,7 +215,7 @@ export function BidBondSection({
               name="bidBondIssuer"
               value={bidBondIssuer}
               onChange={(e) => onBidBondIssuerChange(e.target.value)}
-              placeholder="e.g. Bank of Ceylon / Commercial Bank"
+              placeholder="e.g. BOC / Commercial Bank"
               disabled={disabled}
               error={errors.bidBondIssuer}
             />
