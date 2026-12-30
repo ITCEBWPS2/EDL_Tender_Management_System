@@ -16,14 +16,15 @@ const {
 } = require('./shared');
 const { HeightRule } = require('docx');
 const { getBidderLots } = require('../lotWiseCalc');
+const { getLotSpan, getLotCount } = require('../lotMerge');
 
 const BIDDERS_PER_PAGE = 4;
 const FONT = 'Times New Roman';
 const BODY_SIZE = 16;   // 8pt
 const HEADER_SIZE = 14; // 7pt
 
-// 11 columns, total 15138 DXA
-const COL = [750, 3488, 950, 550, 1500, 1500, 1000, 1100, 1300, 1250, 1750];
+// 10 columns, total 15138 DXA
+const COL = [750, 3788, 950, 550, 1500, 1500, 1200, 1600, 1350, 1950];
 
 const TIGHT = { before: 0, after: 0, line: 240 };
 
@@ -35,6 +36,7 @@ const cell = (text, col, opts = {}) => textCell(text, {
   font: FONT,
   size: BODY_SIZE,
   alignment: AlignmentType.CENTER,
+  verticalAlign: 'center',
   ...opts
 });
 
@@ -58,8 +60,8 @@ function buildHeaderRows(data) {
         head('NAME & ADDRESS OF THE BIDDER', 1, { rowSpan: 2 }),
         head('DUPLICATE RECEIVED', 2, { rowSpan: 2 }),
         head('BID PRICES', 3, { width: COL[3] + COL[4] + COL[5], columnSpan: 3 }),
-        head(secLabel, 6, { width: COL[6] + COL[7] + COL[8] + COL[9], columnSpan: 4 }),
-        head('REMAKS', 10, { rowSpan: 2 })
+        head(secLabel, 6, { width: COL[6] + COL[7] + COL[8], columnSpan: 3 }),
+        head('REMAKS', 9, { rowSpan: 2 })
       ]
     }),
     new TableRow({
@@ -70,17 +72,17 @@ function buildHeaderRows(data) {
         head('Price (Excluding VAT)', 4),
         head('Price (Including VAT)', 5),
         head('BANK / PIV', 6),
-        head('Branch', 7),
-        head('BOND NO:', 8),
-        head('BID BOND EXPIRED ON', 9)
+        head('BOND NO:', 7),
+        head('BID BOND EXPIRED ON', 8)
       ]
     })
   ];
 }
 
-function buildBidderRows(bData, index, lotsPerBlock, rowHeight) {
-  const lots = getBidderLots(bData || {}, lotsPerBlock);
+function buildBidderRows(bData, index, rowHeight) {
+  const lots = getBidderLots(bData || {}, getLotCount(bData));
   const span = lots.length;
+  const merges = bData?.lotMerges || [];
 
   const offerNo = bData ? String(bData.offerNo || index + 1) : '';
   const name = bData?.nameAndAddress || bData?.bidderNameAddress || bData?.name || bData?.bidderName || '';
@@ -101,15 +103,19 @@ function buildBidderRows(bData, index, lotsPerBlock, rowHeight) {
     cells.push(
         lotCell(String(lot.lotNo), 3, { bold: true }),
         lotCell(lot.priceExclVat || '', 4),
-        lotCell(lot.priceInclVat || '', 5),
-        lotCell(formatBondTypeDisplay(lot.bondType, lot.bank), 6),
-        lotCell(lot.bondType === 'piv' ? '' : (lot.branch || ''), 7),
-        lotCell(lot.bondNo || '', 8),
-        lotCell(lot.bidBondExpiredOn || '', 9)
+        lotCell(lot.priceInclVat || '', 5)
     );
 
+    const addMergeable = (field, col, text) => {
+      const rows = getLotSpan(merges, field, l, span);
+      if (rows > 0) cells.push(lotCell(text, col, { rowSpan: rows }));
+    };
+    addMergeable('bank', 6, formatBondTypeDisplay(lot.bondType, lot.bank));
+    addMergeable('bondNo', 7, lot.bondNo || '');
+    addMergeable('expiry', 8, lot.bidBondExpiredOn || '');
+
     if (l === 0) {
-      cells.push(cell(remarks, 10, { rowSpan: span }));
+      cells.push(cell(remarks, 9, { rowSpan: span }));
     }
 
     return new TableRow({
@@ -123,12 +129,7 @@ function buildBidderRows(bData, index, lotsPerBlock, rowHeight) {
 function buildLotWiseBidsDocx(data) {
   const content = [];
   const bidders = Array.isArray(data.bidders) ? data.bidders : [];
-  const lotsPerBlock = Math.max(1, Math.min(20, parseInt(data.lotCount, 10) || 6));
   const pageCount = Math.max(1, Math.ceil(bidders.length / BIDDERS_PER_PAGE));
-
-  // About 4800 DXA is used by the heading, table header, officials and footer
-  const rowHeight = Math.max(200, Math.min(300,
-      Math.floor((PRINTABLE_HEIGHT_DXA - 4800) / (BIDDERS_PER_PAGE * lotsPerBlock))));
 
   for (let page = 0; page < pageCount; page++) {
     if (page === 0) {
@@ -162,11 +163,13 @@ function buildLotWiseBidsDocx(data) {
       }));
     }
 
+    const indexes = Array.from({ length: BIDDERS_PER_PAGE }, (_, i) => page * BIDDERS_PER_PAGE + i);
+    const pageLots = indexes.reduce((sum, i) => sum + getLotCount(bidders[i]), 0);
+    // About 4800 DXA is used by the heading, table header, officials and footer
+    const rowHeight = Math.max(200, Math.min(300, Math.floor((PRINTABLE_HEIGHT_DXA - 4800) / pageLots)));
+
     const rows = buildHeaderRows(data);
-    for (let i = 0; i < BIDDERS_PER_PAGE; i++) {
-      const index = page * BIDDERS_PER_PAGE + i;
-      rows.push(...buildBidderRows(bidders[index] || null, index, lotsPerBlock, rowHeight));
-    }
+    indexes.forEach((i) => rows.push(...buildBidderRows(bidders[i] || null, i, rowHeight)));
 
     content.push(new Table({
       rows,
