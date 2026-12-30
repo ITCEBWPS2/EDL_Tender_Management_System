@@ -3040,7 +3040,7 @@ function OpeningSheetEditorInner({
     if (isLotWise) return 4;
     if (isSecurity) return 3;
     if (isMaterials) return 3;
-    if (isVehicle) return 4;
+    if (isVehicle) return 3;
     if (isPoles) return 4;
     return 5;
   };
@@ -5755,7 +5755,8 @@ function OpeningSheetEditorInner({
     }
 
     if (isVehicle) {
-      const pageBidders = (formData.bidders || []).slice(pageIdx * 4, (pageIdx + 1) * 4);
+      const perPage = biddersPerPage; // 3
+      const pageBidders = (formData.bidders || []).slice(pageIdx * perPage, (pageIdx + 1) * perPage);
       const displayCount = pageBidders.length;
 
       return (
@@ -5830,12 +5831,12 @@ function OpeningSheetEditorInner({
                   </tr>
                 </thead>
                 <tbody>
-                  {Array.from({ length: Math.max(4, displayCount) }).map((_, rIdx) => {
-                    const bidder = pageBidders[rIdx];
-                    const serialNum = (pageIdx * 4) + rIdx + 1;
-                    const globalRowIdx = (pageIdx * 4) + rIdx;
-                    return (
-                      <tr key={rIdx} style={{ height: displayCount <= 3 ? '72px' : '55px' }} className="group">
+                {Array.from({ length: Math.max(perPage, displayCount) }).map((_, rIdx) => {
+                  const bidder = pageBidders[rIdx];
+                  const serialNum = (pageIdx * perPage) + rIdx + 1;
+                  const globalRowIdx = (pageIdx * perPage) + rIdx;
+                  return (
+                      <tr key={rIdx} style={{ height: '72px' }} className="group">
                         <td className="sheet-cell-data text-center align-middle font-normal relative" style={{ border: '1px solid #000' }}>
                           {renderRowHoverActions(globalRowIdx)}
                           {bidder ? (bidder?.offerNo || serialNum) : ''}
@@ -7327,7 +7328,7 @@ function OpeningSheetEditorInner({
                                 : isSecurity
                                   ? 'Max 8 (Up to 4 on 1 page)'
                                   : isVehicle
-                                    ? 'Max 10 (Up to 5 on 1 page)'
+                                    ? 'Max 10 (3 per page)'
                                     : isPoles || isLotWise
                                       ? 'Max 10 (Up to 4 on 1 page)'
                                       : 'Max 12 (Up to 5 on 1 page)'}
